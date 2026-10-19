@@ -1,0 +1,14 @@
+// Publicación en Cloudflare Workers, solo archivos estáticos (sin código de
+// servidor). La tarea «Página» (.github/workflows/pagina.yml) copia docs/ a site/,
+// le suma los datos automáticos y sube site/ con `wrangler deploy`.
+{
+  "name": "analisis-bdp",
+  "compatibility_date": "2026-10-01",
+  "assets": {
+    "directory": "./site"
+  },
+  // La página queda en analisis-bdp.<subdominio>.workers.dev, detrás de Cloudflare Access.
+  "workers_dev": true,
+  // Sin direcciones de vista previa por versión: quedarían fuera de Access.
+  "preview_urls": false
+}
