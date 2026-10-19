@@ -3,7 +3,7 @@
 // únicamente para leer y escribir archivos JSON dentro de docs/data/.
 const API = 'https://api.github.com';
 const KEY = 'bdp:github';
-const DEFAULTS = { repo: 'MarkosAZ/Analisis-bdp---New-market', branch: 'main', token: '' };
+const DEFAULTS = { repo: 'LuisP11127/Analisis-BDP---New-Market-2', branch: 'main', token: '' };
 const WRITABLE = /^docs\/data\/[\w\-./]+\.json$/;
 // Solo archivos JSON dentro de docs/data/, sin partes vacías, "." ni ".." (la URL de
 // la API los resolvería y la ruta saldría de esa carpeta).

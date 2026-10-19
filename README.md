@@ -3,7 +3,7 @@
 Página web para analizar partidos de fútbol, básquet y béisbol, encontrar las
 mejores cuotas de Apuesta Total y Betano por nivel de confianza y llevar el
 historial de resultados. Funciona en el **celular y en la PC**:
-<https://markosaz.github.io/Analisis-bdp---New-market/>
+<https://luisp11127.github.io/Analisis-BDP---New-Market-2/>
 
 - **Partidos**: fútbol, básquet y béisbol, agrupados por país y liga, con los
   países de la A a la Z (en cada país, la liga más importante primero). El pin 📌
@@ -511,7 +511,7 @@ node scripts/historico/calibracion.mjs                   # calibra los mercados 
 
 ## Cómo se usa
 
-1. Abre <https://markosaz.github.io/Analisis-bdp---New-market/> en el celular o en la PC.
+1. Abre <https://luisp11127.github.io/Analisis-BDP---New-Market-2/> en el celular o en la PC.
 2. Pega tu token de GitHub en **⚙ Ajustes** (una vez en cada dispositivo; ver
    abajo) para que el historial se guarde en el repositorio.
 3. Marca partidos o ligas y pulsa **Análisis estadístico**, **Análisis red
@@ -535,7 +535,7 @@ del repositorio y lo ves igual en el celular y en la PC:
    subirlos.
 
 El token se guarda solo en ese navegador (lo pueden leer las páginas de
-`markosaz.github.io`, que son tuyas) y la página solo lo usa para escribir
+`luisp11127.github.io`, que son tuyas) y la página solo lo usa para escribir
 archivos JSON dentro de `docs/data/`. Para quitarlo: **Olvidar token**. El
 repositorio es público, así que el historial también lo es. En la PC también
 puedes guardar el token en la extensión (clic en su ícono → Guardar en GitHub).
