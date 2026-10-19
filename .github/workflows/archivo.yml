@@ -8,7 +8,7 @@ name: Archivo diario
 # calibrar con ese archivo (scripts/historico/calibracion.mjs).
 on:
   schedule:
-    - cron: '47 8 * * *'
+    - cron: '41 8 * * *'
   workflow_dispatch:
 
 permissions:
