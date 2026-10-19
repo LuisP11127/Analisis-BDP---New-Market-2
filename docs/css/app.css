@@ -246,6 +246,9 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .version-bar .segmented button { white-space: normal; }
 .chip.version-old { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--muted); }
 .market-group .market-stats { margin: -4px 0 8px; }
+/* Aciertos por tipo de mercado en la fila del día: los nombres largos pasan a otra línea en el celular. */
+.chip.market-chip { white-space: normal; }
+.chip.market-chip .lvl-pct { white-space: nowrap; }
 tr.total td { font-weight: 700; border-bottom: 0; }
 tr.aparte td { color: var(--muted); border-top: 2px solid var(--line); }
 .compare { margin-bottom: 14px; }
