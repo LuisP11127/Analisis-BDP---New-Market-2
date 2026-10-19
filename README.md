@@ -3,7 +3,8 @@
 Página web para analizar partidos de fútbol, básquet y béisbol, encontrar las
 mejores cuotas de Apuesta Total y Betano por nivel de confianza y llevar el
 historial de resultados. Funciona en el **celular y en la PC**:
-<https://luisp11127.github.io/Analisis-BDP---New-Market-2/>
+<https://analisis-bdp.marcaoficialf.workers.dev/> (detrás de Cloudflare Access: solo entran las personas
+autorizadas).
 
 - **Partidos**: fútbol, básquet y béisbol, agrupados por país y liga, con los
   países de la A a la Z (en cada país, la liga más importante primero). El pin 📌
@@ -511,7 +512,7 @@ node scripts/historico/calibracion.mjs                   # calibra los mercados 
 
 ## Cómo se usa
 
-1. Abre <https://luisp11127.github.io/Analisis-BDP---New-Market-2/> en el celular o en la PC.
+1. Abre <https://analisis-bdp.marcaoficialf.workers.dev/> en el celular o en la PC.
 2. Pega tu token de GitHub en **⚙ Ajustes** (una vez en cada dispositivo; ver
    abajo) para que el historial se guarde en el repositorio.
 3. Marca partidos o ligas y pulsa **Análisis estadístico**, **Análisis red
@@ -534,10 +535,11 @@ del repositorio y lo ves igual en el celular y en la PC:
 3. Si ya tenías datos en el navegador, en Historial aparece el botón para
    subirlos.
 
-El token se guarda solo en ese navegador (lo pueden leer las páginas de
-`luisp11127.github.io`, que son tuyas) y la página solo lo usa para escribir
-archivos JSON dentro de `docs/data/`. Para quitarlo: **Olvidar token**. El
-repositorio es público, así que el historial también lo es. En la PC también
+El token se guarda solo en ese navegador (solo lo puede leer esta página: cada
+dirección de `workers.dev` tiene su propio almacenamiento) y la página solo lo usa
+para escribir archivos JSON dentro de `docs/data/`. Para quitarlo: **Olvidar
+token**. Con el repositorio privado y la página detrás de Cloudflare Access, el
+historial solo lo ven las personas autorizadas. En la PC también
 puedes guardar el token en la extensión (clic en su ícono → Guardar en GitHub).
 
 ### Extensión (opcional, solo PC)
@@ -571,7 +573,7 @@ Configuración (una vez):
    `CLOUDFLARE_API_TOKEN` con el token; en *Variables*, `CLOUDFLARE_ACCOUNT_ID`
    con el ID de la cuenta de Cloudflare. Sin esa variable el workflow no corre.
 3. **Actions → Página → Run workflow**. El paso *Publicar en Cloudflare* muestra
-   la dirección (`analisis-bdp.<subdominio>.workers.dev`).
+   la dirección (`analisis-bdp.marcaoficialf.workers.dev`).
 4. Access: activa Zero Trust en la cuenta (plan gratuito, hasta 50 usuarios) y,
    en **Workers & Pages → analisis-bdp → Access → Protect this Worker behind
    Access**, elige **All traffic** y la política **Cloudflare account** (solo los
