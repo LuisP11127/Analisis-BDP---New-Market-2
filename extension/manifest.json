@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Análisis BDP - Conector",
-  "version": "0.5.5",
+  "version": "0.5.6",
   "description": "Obtiene partidos, estadísticas y cuotas desde tu navegador para la página Análisis BDP.",
   "permissions": [
     "scripting",
@@ -30,7 +30,7 @@
   "content_scripts": [
     {
       "matches": [
-        "https://luisp11127.github.io/*",
+        "https://analisis-bdp.marcaoficialf.workers.dev/*",
         "http://localhost/*",
         "http://127.0.0.1/*"
       ],

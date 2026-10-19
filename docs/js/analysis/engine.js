@@ -3,7 +3,7 @@
 //     cuotas de referencia, vía la extensión) o de los datos automáticos que
 //     publica GitHub Actions (partidos "fs:" de Flashscore: últimos partidos y H2H).
 //  2) Cuotas de Apuesta Total y Betano (emparejando cada partido). Sin la
-//     extensión se usan las cuotas de Apuesta Total publicadas cada hora.
+//     extensión se usan las cuotas de Apuesta Total publicadas cada 3 horas.
 //  3) xG de Understat (fútbol, 5 grandes ligas).
 //  4) Solo los mercados de picks.MARKETS y, en cada casa, su línea .5 más
 //     pareja (la de menos diferencia entre sus dos cuotas).
@@ -401,7 +401,7 @@ async function understatXg(events, sources, progress) {
 }
 
 // Noticias de Flashscore, ESPN y FotMob (con la extensión, al momento; sin
-// ella, las publicadas cada hora). Solo las usa la red neuronal.
+// ella, las publicadas cada 3 horas). Solo las usa la red neuronal.
 async function loadArticles(withExt, sources, progress) {
   progress('Noticias: Flashscore, ESPN y FotMob', 0.84);
   const articles = [];

@@ -1,11 +1,13 @@
 name: Página
 
-# Publica la página (docs/ → GitHub Pages) con los datos automáticos al día:
-# partidos y resultados de Flashscore, cuotas de Apuesta Total y xG de
-# Understat (scripts/collect-data.mjs → data/fuente/). Corre cada hora (GitHub suele
-# atrasar o saltarse corridas programadas: así quedan cada 1 a 3 horas) para que la
-# página funcione en el celular y en la PC sin la extensión.
-# Solo despliega si GitHub Pages está activado con «Source: GitHub Actions».
+# Publica la página (docs/ → Cloudflare Workers, ver wrangler.jsonc) con los datos
+# automáticos al día: partidos y resultados de Flashscore, cuotas de Apuesta Total y
+# xG de Understat (scripts/collect-data.mjs → data/fuente/). Corre cada 3 horas (en
+# un repositorio privado los minutos de GitHub Actions son limitados; GitHub a veces
+# atrasa o se salta corridas programadas) para que la página funcione en el celular y
+# en la PC sin la extensión.
+# Solo despliega si están el secreto CLOUDFLARE_API_TOKEN y la variable
+# CLOUDFLARE_ACCOUNT_ID (Settings → Secrets and variables → Actions; ver README).
 on:
   push:
     branches: [main]
@@ -16,46 +18,24 @@ on:
       - extension/lib/**
       - extension/sources/**
       - .github/workflows/pagina.yml
+      - wrangler.jsonc
   schedule:
-    - cron: "7 * * * *" # cada hora (UTC)
+    - cron: "7 */3 * * *" # cada 3 horas (UTC)
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
   cancel-in-progress: true
 
 jobs:
-  check:
-    runs-on: ubuntu-latest
-    outputs:
-      enabled: ${{ steps.pages.outputs.enabled }}
-    steps:
-      - id: pages
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          build_type=$(gh api "repos/${{ github.repository }}/pages" --jq .build_type 2>/dev/null || true)
-          echo "GitHub Pages: ${build_type:-desactivado}"
-          if [ "$build_type" = "workflow" ]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=Página sin publicar::Activa GitHub Pages con «Source: GitHub Actions» (ver README)."
-          fi
-
   deploy:
-    needs: check
-    if: needs.check.outputs.enabled == 'true'
+    # Sin la cuenta de Cloudflare configurada no corre (y no gasta minutos).
+    if: vars.CLOUDFLARE_ACCOUNT_ID != ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
 
@@ -87,9 +67,10 @@ jobs:
           node scripts/collect-data.mjs site
           du -sh site/data/fuente
 
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
-
-      - id: deployment
-        uses: actions/deploy-pages@v4
+      # Sube site/ (wrangler.jsonc); solo manda los archivos que cambiaron.
+      - name: Publicar en Cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: npx --yes wrangler@4.148.0 deploy

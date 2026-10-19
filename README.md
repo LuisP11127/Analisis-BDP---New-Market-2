@@ -3,7 +3,8 @@
 Página web para analizar partidos de fútbol, básquet y béisbol, encontrar las
 mejores cuotas de Apuesta Total y Betano por nivel de confianza y llevar el
 historial de resultados. Funciona en el **celular y en la PC**:
-<https://luisp11127.github.io/Analisis-BDP---New-Market-2/>
+<https://analisis-bdp.marcaoficialf.workers.dev/> (detrás de Cloudflare Access: solo entran las personas
+autorizadas).
 
 - **Partidos**: fútbol, básquet y béisbol, agrupados por país y liga, con los
   países de la A a la Z (en cada país, la liga más importante primero). El pin 📌
@@ -12,7 +13,7 @@ historial de resultados. Funciona en el **celular y en la PC**:
   - **Automático** (celular y PC, sin instalar nada): partidos de hoy y mañana de
     Flashscore con los mercados analizados de Apuesta Total, últimos partidos, H2H
     y estadísticas promedio de cada equipo (córners, tarjetas, tiros...) y xG de
-    Understat/Flashscore. GitHub Actions los actualiza **cada hora**. Los
+    Understat/Flashscore. GitHub Actions los actualiza **cada 3 horas**. Los
     partidos con cuotas llevan la marca *cuotas*.
   - **Sofascore** (PC con la extensión): cualquier día, con forma, bajas y votos
     de Sofascore. Al analizar, la extensión suma las estadísticas de equipo de
@@ -373,14 +374,14 @@ de Lima; al terminar empieza el entrenamiento de las redes, *Entrenar redes*):
   tiempo, tarjetas, remates, tiros al arco, faltas, posesión, xG) y los jugadores
   del básquet con Más/Menos de jugador. Cada partido lleva **la línea y la cuota
   real de Apuesta Total** de todos sus mercados en la última publicación antes del
-  inicio: la publicación de cada hora las guarda en su caché
+  inicio: cada publicación (cada 3 horas) las guarda en su caché
   (`scripts/historico/archivo.mjs`) y el archivo diario las junta con el resultado.
   Mismo formato que los históricos de ESPN y de la Euroliga (`k`: cuotas reales,
   `ka`: cuándo se leyeron). Se revisan los últimos 3 días: un partido que terminó
   tarde o cuyas estadísticas todavía no estaban se completa al día siguiente. Unos
   800 partidos con cuotas por día (unos 150–250 MB por año). Cada partido lleva
   también la **probabilidad del análisis estadístico** en esas líneas (`kp`): la
-  publicación de cada hora la calcula como la página, con los mismos datos, junto
+  publicación la calcula como la página, con los mismos datos, junto
   a la cuota. Con eso `scripts/historico/calibracion.mjs` calibra los mercados sin
   calibrar sin esperar los resultados de los análisis propios. La prueba
   retrospectiva y el entrenamiento de las redes todavía no leen el archivo: los
@@ -511,13 +512,13 @@ node scripts/historico/calibracion.mjs                   # calibra los mercados 
 
 ## Cómo se usa
 
-1. Abre <https://luisp11127.github.io/Analisis-BDP---New-Market-2/> en el celular o en la PC.
+1. Abre <https://analisis-bdp.marcaoficialf.workers.dev/> en el celular o en la PC.
 2. Pega tu token de GitHub en **⚙ Ajustes** (una vez en cada dispositivo; ver
    abajo) para que el historial se guarde en el repositorio.
 3. Marca partidos o ligas y pulsa **Análisis estadístico**, **Análisis red
    neuronal** o **Ambos análisis**. Cada análisis se guarda solo en el historial.
 4. Al día siguiente, en **Historial**, pulsa **Actualizar resultados**. Los
-   partidos automáticos se liquidan con los resultados publicados (cada hora);
+   partidos automáticos se liquidan con los resultados publicados (cada 3 horas);
    los de Sofascore necesitan la extensión.
 
 ### Guardar en GitHub
@@ -534,10 +535,11 @@ del repositorio y lo ves igual en el celular y en la PC:
 3. Si ya tenías datos en el navegador, en Historial aparece el botón para
    subirlos.
 
-El token se guarda solo en ese navegador (lo pueden leer las páginas de
-`luisp11127.github.io`, que son tuyas) y la página solo lo usa para escribir
-archivos JSON dentro de `docs/data/`. Para quitarlo: **Olvidar token**. El
-repositorio es público, así que el historial también lo es. En la PC también
+El token se guarda solo en ese navegador (solo lo puede leer esta página: cada
+dirección de `workers.dev` tiene su propio almacenamiento) y la página solo lo usa
+para escribir archivos JSON dentro de `docs/data/`. Para quitarlo: **Olvidar
+token**. Con el repositorio privado y la página detrás de Cloudflare Access, el
+historial solo lo ven las personas autorizadas. En la PC también
 puedes guardar el token en la extensión (clic en su ícono → Guardar en GitHub).
 
 ### Extensión (opcional, solo PC)
@@ -548,21 +550,39 @@ la página suma Sofascore (cualquier día) y Betano. Instrucciones en
 
 ## Publicar la página
 
-En el repositorio: **Settings → Pages → Build and deployment → Source: GitHub
-Actions**. El workflow **Página** (`.github/workflows/pagina.yml`) publica
-`docs/` junto con los datos automáticos cada hora (GitHub a veces atrasa o se
-salta corridas programadas: en la práctica, cada 1 a 3 horas) y cada vez que cambia
-la página en `main`. Para publicar en el momento: **Actions → Página → Run
-workflow**. Si Flashscore devuelve muchos menos partidos que la corrida anterior
-(bloqueo, firma o formato nuevos) o falla con algún deporte de hoy o mañana (aun
-después de un segundo intento), no se publica: queda la página anterior y la
-corrida sale en rojo (GitHub avisa por correo). Si faltan cuotas de Apuesta Total,
-se publica con un aviso. La página avisa cuando los datos tienen 3 horas o más.
+La página se publica en **Cloudflare Workers** (solo archivos estáticos, entra en
+el plan gratuito) y queda detrás de **Cloudflare Access**: solo entran las
+personas autorizadas. El workflow **Página** (`.github/workflows/pagina.yml`)
+copia `docs/`, le suma los datos automáticos y la sube con Wrangler
+(`wrangler.jsonc`) cada 3 horas y cada vez que cambia la página en `main`. Es cada
+3 horas y no cada hora porque en un repositorio privado GitHub Actions da 2000
+minutos al mes y cada publicación tarda unos 5; además, GitHub a veces atrasa o
+se salta corridas programadas. Para publicar en el momento: **Actions → Página →
+Run workflow**. Si Flashscore devuelve muchos menos partidos que la corrida
+anterior (bloqueo, firma o formato nuevos) o falla con algún deporte de hoy o
+mañana (aun después de un segundo intento), no se publica: queda la página
+anterior y la corrida sale en rojo (GitHub avisa por correo). Si faltan cuotas de
+Apuesta Total, se publica con un aviso. La página avisa cuando los datos tienen 4
+horas o más.
+
+Configuración (una vez):
+
+1. En Cloudflare, crea un token de API de la cuenta con el rol **Admin** en
+   **Workers** (la primera publicación crea el Worker; después bastaría Editor).
+2. En GitHub: **Settings → Secrets and variables → Actions**. En *Secrets*,
+   `CLOUDFLARE_API_TOKEN` con el token; en *Variables*, `CLOUDFLARE_ACCOUNT_ID`
+   con el ID de la cuenta de Cloudflare. Sin esa variable el workflow no corre.
+3. **Actions → Página → Run workflow**. El paso *Publicar en Cloudflare* muestra
+   la dirección (`analisis-bdp.marcaoficialf.workers.dev`).
+4. Access: activa Zero Trust en la cuenta (plan gratuito, hasta 50 usuarios) y,
+   en **Workers & Pages → analisis-bdp → Access → Protect this Worker behind
+   Access**, elige **All traffic** y la política **Cloudflare account** (solo los
+   miembros de la cuenta).
 
 ## Estructura
 
 ```
-docs/                 página web (GitHub Pages)
+docs/                 página web (Cloudflare Workers)
   index.html, css/    interfaz
   js/app.js           une todo
   js/views/           pestañas Partidos, Datos, Errores de cuota, Análisis e Historial (barras.js: gráfico de barras)
@@ -590,6 +610,7 @@ extension/            extensión de Chrome (Sofascore, Betano) y conectores de l
 scripts/              recolección de datos y prueba de las fuentes (GitHub Actions)
   historico/          descarga de partidos históricos, archivo diario, reproducción, ajustes y entrenamiento
 tests/                pruebas unitarias y de punta a punta
+wrangler.jsonc        publicación en Cloudflare Workers (workflow Página)
 ```
 
 ## Pruebas

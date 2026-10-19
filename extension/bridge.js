@@ -1,10 +1,7 @@
-// Puente entre la página web (GitHub Pages o localhost) y la extensión.
+// Puente entre la página web (Cloudflare Workers o localhost) y la extensión.
 // La página envía window.postMessage({ bdp: 'request', id, action, params })
 // y recibe window.postMessage({ bdp: 'response', id, ok, data | error }).
 (() => {
-  // En github.io solo se conecta con la página de este proyecto.
-  if (location.hostname.endsWith('github.io') && !location.pathname.toLowerCase().startsWith('/analisis-bdp---new-market-2')) return;
-
   const announce = () =>
     window.postMessage({ bdp: 'ready', version: chrome.runtime.getManifest().version }, window.location.origin);
 
