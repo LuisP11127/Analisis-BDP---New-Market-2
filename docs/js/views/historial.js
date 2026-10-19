@@ -277,6 +277,25 @@ function statChips(st) {
   ];
 }
 
+// Aciertos de un día por tipo de mercado (vista "Por tipo de mercado"): "⚽ Goles 9/16 · 56%"
+// (acertadas / resueltas), en el orden de la lista y del deporte elegido.
+function marketChips(byMarket, sport = 'todos') {
+  return sortedMarketTypes(byMarket)
+    .filter((t) => sport === 'todos' || t.sport === sport)
+    .map((t) => {
+      const st = t.stats;
+      const resolved = st.won + st.lost;
+      const title = `${t.name}: ${st.won} acertadas de ${resolved} resueltas${st.pending ? `, ${st.pending} pendientes` : ''}${st.void ? `, ${st.void} nulas` : ''}`;
+      return h(
+        'span',
+        { class: `chip market-chip${resolved ? (st.won >= st.lost ? ' ok' : ' err') : ''}`, title },
+        `${sportOf(t.sport).icon} ${t.name} ${st.won}/${resolved}`,
+        hitPct(st),
+        st.pending ? h('span', { class: 'note' }, ` +${st.pending}`) : null,
+      );
+    });
+}
+
 // Apuesta dentro de su tipo de mercado: partido, selección, cuota, nivel y de dónde salió.
 const marketLine = (b) =>
   legLine(b, [], [oddsNote(b), b.level ? h('span', { class: 'lvl', style: `color:var(--${LEVEL_COLOR[b.level] || 'mod'})` }, LEVEL_NAME[b.level]) : null, ...originTags(b.from)]);
@@ -614,6 +633,7 @@ export function renderHistorial(root, app) {
     const open = state.openDays.has(date);
     const byMethod = filter === 'ambos' || filter === 'mercado' ? () => true : (id) => filter === id;
     const lines = filter === 'random' ? [] : s.methods ? METHODS.filter(([id]) => s.methods[id] && byMethod(id)).map(([id]) => [SHORT[id], s.methods[id]]) : [['', s]];
+    const markets = filter === 'mercado' ? marketChips(s.byMarket, sport) : [];
     const head = h(
       'button',
       { class: 'day-head', onclick: () => app.toggleDay(date) },
@@ -643,6 +663,7 @@ export function renderHistorial(root, app) {
               s.errores.staked ? money(s.errores.profit) : null,
             )
           : null,
+        markets.length ? h('span', { class: 'day-line' }, h('b', {}, 'Por mercado'), ...markets) : null,
         s.random?.n && filter === 'random'
           ? h(
               'span',
