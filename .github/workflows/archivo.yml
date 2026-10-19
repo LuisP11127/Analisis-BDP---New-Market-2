@@ -1,0 +1,61 @@
+name: Archivo diario
+
+# Cada día (al terminar empieza el entrenamiento de las redes): completa los
+# históricos (MLB, NBA y las ligas de ESPN) y guarda en data/historico/flashscore los
+# partidos terminados de los últimos días de Flashscore con la última cuota de
+# Apuesta Total antes de cada uno (de la caché de la publicación de cada hora) y sus
+# estadísticas (scripts/historico/archivo-diario.mjs); después calibra los mercados sin
+# calibrar con ese archivo (scripts/historico/calibracion.mjs).
+on:
+  schedule:
+    - cron: '47 8 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# El mismo grupo que "Datos históricos": los dos reescriben las temporadas en curso.
+concurrency:
+  group: historico
+  cancel-in-progress: false
+
+jobs:
+  archivo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Solo se lee la caché de la publicación (las cuotas de antes de cada partido y
+      # los feeds de partidos terminados); no se guarda, para no pisar la de la página.
+      - uses: actions/cache/restore@v4
+        with:
+          path: .cache
+          key: datos-
+          restore-keys: datos-
+
+      - name: Configurar git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: MLB, NBA y fútbol de ESPN
+        run: node scripts/historico/descargar.mjs mlb nba futbol
+      - name: Guardar históricos
+        if: always()
+        run: scripts/historico/guardar.sh "Datos históricos (actualización diaria)"
+
+      - name: Partidos de Flashscore con cuotas de Apuesta Total
+        run: node scripts/historico/archivo-diario.mjs
+      - name: Guardar archivo
+        if: always()
+        run: scripts/historico/guardar.sh "Archivo diario de partidos"
+
+      # Los mercados sin calibrar, con los resultados del archivo (al llegar a 300).
+      - name: Calibración con el archivo
+        run: node scripts/historico/calibracion.mjs
+      - name: Guardar calibración
+        run: scripts/historico/guardar.sh "Calibración con el archivo diario" docs/data/modelo/calibracion.json
