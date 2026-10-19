@@ -20,7 +20,7 @@ on:
       - .github/workflows/pagina.yml
       - wrangler.jsonc
   schedule:
-    - cron: "7 */3 * * *" # cada 3 horas (UTC)
+    - cron: "13 */3 * * *"
   workflow_dispatch:
 
 permissions:
