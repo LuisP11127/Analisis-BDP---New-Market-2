@@ -1,5 +1,58 @@
 {
- "generated": "2026-10-20T04:49:49.579Z",
+ "generated": "2026-10-20T13:51:24.870Z",
  "min": 300,
- "markets": {}
+ "markets": {
+  "baseball:HCP": {
+   "n": 1,
+   "apply": false
+  },
+  "baseball:ML": {
+   "n": 1,
+   "apply": false
+  },
+  "baseball:OU": {
+   "n": 1,
+   "apply": false
+  },
+  "basketball:HCP": {
+   "n": 28,
+   "apply": false
+  },
+  "basketball:HCP@h1": {
+   "n": 42,
+   "apply": false
+  },
+  "basketball:OU": {
+   "n": 31,
+   "apply": false
+  },
+  "basketball:OU@h1": {
+   "n": 42,
+   "apply": false
+  },
+  "football:BTTS": {
+   "n": 136,
+   "apply": false
+  },
+  "football:HCP.corners": {
+   "n": 11,
+   "apply": false
+  },
+  "football:OU": {
+   "n": 136,
+   "apply": false
+  },
+  "football:OU.cards": {
+   "n": 11,
+   "apply": false
+  },
+  "football:OU.corners": {
+   "n": 56,
+   "apply": false
+  },
+  "football:OU.corners@h1": {
+   "n": 21,
+   "apply": false
+  }
+ }
 }
