@@ -120,8 +120,8 @@ function chip(cls, text, title) {
 }
 
 // Versión de la extensión con todos los mercados de Betano y Flashscore.
-const EXT_LATEST = '0.5.7';
-// Compara mayor, menor y parche (0.5.6 < 0.5.7: la 0.5.7 lee los tiros al arco y los remates de Apuesta Total).
+const EXT_LATEST = '0.5.8';
+// Compara mayor, menor y parche (0.5.7 < 0.5.8: la 0.5.8 abre las pestañas de mercados de Betano: Goles, Córners, Tiros...).
 const extOutdated = (v) => Boolean(v) && !/prueba/.test(v) && versionBefore(v, EXT_LATEST);
 
 function renderHeader() {
