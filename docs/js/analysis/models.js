@@ -115,14 +115,18 @@ export function scoreOutcomes(m) {
 //    (<1 acerca al 50 %: el modelo se pasaba de seguro); bttsShift: corrección del
 //    nivel de ambos anotan.
 //  h1Share: parte de los goles esperados que cae en el 1.er tiempo (la misma de la
-//    simulación); bttsH1T / bttsH1Shift: calibración de ambos anotan en el 1.er tiempo.
+//    simulación); bttsH1T / bttsH1Shift: calibración de ambos anotan en el 1.er tiempo
+//    con 470 000 partidos con el marcador de cada tiempo (hasta jun 2025; probado con
+//    62 000 posteriores: pérdida 0.4939, sin calibrar 0.4947, frecuencia fija 0.4976).
+//    Sin cuotas reales de la casa para compararla: el mercado sigue sin calibrar en
+//    picks.MARKETS.
 // Elegidos con la prueba retrospectiva de unos 15 000 partidos (ver README). formN,
 // prior, decay y la calibración (ouT, bttsT, bttsShift), con las líneas reales de la
 // casa (jul 2023 - jun 2025, probado desde jul 2025): con 30 partidos de cada equipo en
 // vez de 10 la pérdida baja en goles (0.6897 → 0.6875) y en ambos anotan (0.6863 →
 // 0.6851), en cada temporada; la referencia de la liga y la fuerza de los rivales no
 // mejoraron frente a esas líneas.
-export const FOOTBALL = { prior: 10, ha: 1.3, xgWeight: 0.7, rho: -0.12, venue: 0.2, decay: 0.97, formN: 30, stretch: 1.1, totalScale: 1, ouT: 0.6, bttsT: 0.6, bttsShift: 0, h1Share: 0.45, bttsH1T: 1, bttsH1Shift: 0 };
+export const FOOTBALL = { prior: 10, ha: 1.3, xgWeight: 0.7, rho: -0.12, venue: 0.2, decay: 0.97, formN: 30, stretch: 1.1, totalScale: 1, ouT: 0.6, bttsT: 0.6, bttsShift: 0, h1Share: 0.45, bttsH1T: 0.59, bttsH1Shift: -0.61 };
 const GOALS = { prior: 3, xgWeight: 0.5, rho: -0.08, venue: 0.4, decay: DECAY, stretch: 1, totalScale: 1, ouT: 1, bttsT: 1, bttsShift: 0 };
 // p → sigmoid(t · logit(p) + shift): t < 1 acerca al 50 %.
 export const calibrate = (p, t = 1, shift = 0) => (t === 1 && !shift ? p : sigmoid(t * logit(clamp(p, 1e-6, 1 - 1e-6)) + shift));

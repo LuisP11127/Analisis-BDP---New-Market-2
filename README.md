@@ -446,6 +446,13 @@ moneda) se ajustó el análisis estadístico con los partidos hasta junio de
   Sofascore (61 000 partidos de prueba en vez de 7 000) los mismos ajustes
   siguen ganando a la frecuencia fija en todos los mercados (goles 0.6850
   contra 0.6875, ambos anotan 0.6863, córners 0.6839, tarjetas 0.6835).
+- **Ambos anotan en el 1.er tiempo** (octubre de 2026): con los goles esperados
+  del modelo y el 45 % de ellos en el 1.er tiempo, calibrado con los 470 000
+  partidos hasta junio de 2025 que tienen el marcador de cada tiempo y probado con
+  62 000 posteriores: 0.4939 contra 0.4976 de la frecuencia fija (ambos anotan en
+  el 1.er tiempo en el 19 % de los partidos) y 0.4947 sin calibrar; gana en cada
+  temporada. No hay cuotas reales de la casa de este mercado en los históricos,
+  así que no se sabe cuánto gana frente a ella: queda sin calibrar.
 - **NBA**: frente a una línea puesta con la media reciente el modelo casi no
   tiene ventaja, así que sus desvíos se ampliaron: ya no inventa ventajas.
 - **MLB**: el modelo (ajustado con 2026) también gana a la frecuencia fija en
