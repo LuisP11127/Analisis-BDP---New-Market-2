@@ -36,7 +36,7 @@ function sourceChip(id, s) {
   // Casas: cuántos mercados se leyeron y cuántos no se analizan (de jugador, de torneo...).
   const m = s.markets;
   if (m) {
-    const parts = [[m.ok, 'analizados'], [m.player, 'de jugador'], [m.outright, 'de torneo'], [m.special, 'especiales sin datos'], [m.unknown, 'sin reconocer']].filter(([n]) => n);
+    const parts = [[m.ok, 'analizados'], [m.player, 'de jugador'], [m.outright, 'de torneo'], [m.special, 'especiales sin datos'], [m.unknown, 'sin reconocer'], [m.empty, 'sin cuotas']].filter(([n]) => n);
     title = `Mercados: ${parts.map(([n, t]) => `${n} ${t}`).join(' · ')}${s.pages ? ` · páginas de partido abiertas: ${s.pages}` : ''}`;
   }
   // Por deporte (Betano): cuántos partidos trae su lista, cuántos se emparejaron y de qué ligas.
