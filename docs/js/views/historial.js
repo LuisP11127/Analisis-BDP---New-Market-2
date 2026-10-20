@@ -411,7 +411,7 @@ function networkPanel(app) {
     h(
       'p',
       { class: 'note' },
-      `Una red por mercado y, en los Más/Menos de jugador, una por estadística (puntos, rebotes, asistencias, triples, tiros de campo intentados...): ninguna aprende de otro mercado. Cada una empieza a corregir con ${MIN_SAMPLES} resultados de su mercado y solo si mejora en los partidos más recientes, que no usó para entrenar, con cuotas reales de la casa (al menos ${MIN_REAL_TEST} apuestas: ganarle a una línea simulada no cuenta); mientras tanto, su mercado usa la probabilidad estadística. Se reentrenan cada día en GitHub Actions con los resultados de tus análisis y los partidos históricos.`,
+      `Una red por mercado y, en los Más/Menos de jugador, una por estadística (puntos, rebotes, asistencias, triples, tiros de campo intentados...): ninguna aprende de otro mercado. Cada una empieza a corregir con ${MIN_SAMPLES} resultados de su mercado y solo si mejora en los partidos más recientes, que no usó para entrenar, con cuotas reales de la casa (al menos ${MIN_REAL_TEST} apuestas: ganarle a una línea simulada no cuenta); mientras tanto, su mercado usa la probabilidad estadística. Se reentrenan los lunes, miércoles y viernes en GitHub Actions con los resultados de tus análisis y los partidos históricos.`,
       origin,
       list.length ? ` Corrigen ${on} de ${list.length}.` : '',
     ),

@@ -923,7 +923,7 @@ export async function saveRandomDraw(date, n, { now = Date.now(), rand = randomI
 
 // ---- Redes especializadas ----
 
-// Las redes que entrena GitHub Actions cada día (docs/data/modelo/redes.json). En
+// Las redes que entrena GitHub Actions (lunes, miércoles y viernes; docs/data/modelo/redes.json). En
 // modo local (solo el navegador) se usan las publicadas en la página.
 export async function loadNetwork() {
   const json = store.getMode() === 'local' ? (await store.readPublished(MODEL)) ?? (await store.read(MODEL).catch(() => null)) : await store.read(MODEL).catch(() => null);
