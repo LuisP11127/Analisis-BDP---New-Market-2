@@ -106,40 +106,81 @@ async function collectInPage(waitMs) {
   return { title: document.title, url: location.href, text: (document.body?.innerText || '').slice(0, 200), hooked: Boolean(window.__bdpHook), sources };
 }
 
+// Pestañas de grupos de mercados de la página de un partido con lo que se analiza
+// ("Goles", "Córners", "Tarjetas", "Tiros", "Jugadores"...; la vista inicial ya trae
+// los principales). Se reconocen por el texto: en la misma página hay
+// otras pestañas sin cuotas ("Abiertas" y "Resueltas" de Mis apuestas, "Resumen",
+// "Frente a frente", "Clasificación", "Estadísticas de Jugadores").
+export const MARKET_TAB =
+  /^(todos( los mercados)?|goles|mitades|tiempos?|1(ª|º|°|er|ra)? ?(mitad|tiempo)|(primer|primera) (mitad|tiempo)|h[aá]ndicaps?( asi[aá]ticos?)?|asi[aá]ticos?|l[ií]neas asi[aá]ticas|c[oó]rners?|corneres|tiros de esquina|tarjetas|jugador(es)?|apuestas de jugador(es)?|tiros( al arco)?|remates|disparos|estad[ií]sticas( del partido)?|especiales|m[aá]s mercados)( ?\(?\d+\)?)?$/i;
+export const NOT_MARKET_TAB = /abiertas|resueltas|resumen|frente a frente|clasificaci[oó]n|alineaci|noticias|estad[ií]sticas de jugador/i;
+
 // Corre dentro de la página de UN partido: además de esperar los datos, abre
-// cada pestaña de mercados (Goles, Córners, Tarjetas, Jugadores...) para que
-// la web descargue todos los mercados del partido.
-async function collectEventInPage(waitMs, maxTabs) {
+// cada pestaña de mercados para que la web descargue todos los mercados del
+// partido. No puede usar nada de fuera de la función: las expresiones de las
+// pestañas llegan como texto. pace: tiempos (las pruebas los acortan).
+export async function collectEventInPage(waitMs, maxTabs, tabSrc, notTabSrc, pace = {}) {
+  const { settle = 1500, tabWait = 2500, budgetMs = 40000 } = pace;
   const KEYS = ['initial_state', '__NEXT_DATA__', '__INITIAL_STATE__', '__NUXT__', '__PRELOADED_STATE__'];
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const answers = () => window.__bdpHook?.responses?.length || 0;
   const end = Date.now() + waitMs;
-  const ready = () => KEYS.some((k) => window[k]) || (window.__bdpHook?.responses?.length || 0) > 0;
+  const ready = () => KEYS.some((k) => window[k]) || answers() > 0;
   while (Date.now() < end && !ready()) await sleep(400);
-  await sleep(1500);
-  // Pestañas de grupos de mercados: textos cortos en barras de pestañas.
-  const visible = (el) => el.offsetParent !== null && el.getBoundingClientRect().width > 0;
-  const tabs = [...document.querySelectorAll('[role="tab"], [data-qa*="tab"], [data-qa*="market-group"], [class*="tabs"] button, [class*="tab"] a, nav button')]
-    .filter((el) => visible(el) && (el.innerText || '').trim().length > 0 && (el.innerText || '').trim().length < 30)
-    .slice(0, maxTabs);
+  await sleep(settle);
+  const TAB = new RegExp(tabSrc, 'i');
+  const NOT_TAB = new RegExp(notTabSrc, 'i');
+  const visible = (el) => el.getClientRects().length > 0 && el.getBoundingClientRect().width > 0;
+  const textOf = (el) => (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+  const keyOf = (t) => t.replace(/\s*\(?\d+\)?$/, '').toLowerCase();
+  // Textos cortos de la página (para el diagnóstico si no se reconoce ninguna pestaña).
+  const seen = [];
+  const tabs = [];
+  for (const el of document.querySelectorAll('a, button, [role="tab"], li, span, div')) {
+    const raw = el.textContent || '';
+    if (!raw.trim() || raw.length > 60 || el.closest('footer')) continue;
+    const t = textOf(el);
+    if (!t || t.length > 30 || !visible(el)) continue;
+    if (seen.length < 60 && !seen.includes(t)) seen.push(t);
+    if (NOT_TAB.test(t) || !TAB.test(t)) continue;
+    const key = keyOf(t);
+    // Se pulsa el elemento más interno con ese texto: el clic sube hasta el botón.
+    if ([...el.querySelectorAll('*')].some((c) => keyOf(textOf(c)) === key)) continue;
+    // Un enlace a otra página (menú del sitio) no es una pestaña del partido.
+    const link = el.closest('a[href]');
+    if (link && !new URL(link.href, location.href).pathname.startsWith(location.pathname.replace(/\/$/, ''))) continue;
+    if (tabs.length < maxTabs && !tabs.some((x) => x.key === key)) tabs.push({ key, label: t, el });
+  }
+  // Mercados plegados de la pestaña abierta: se despliegan para que carguen sus selecciones.
+  const expand = () => {
+    for (const el of [...document.querySelectorAll('[aria-expanded="false"]')].filter((e) => visible(e) && !e.closest('header, footer, [role="dialog"], [role="menu"]')).slice(0, 30)) {
+      try {
+        el.click();
+      } catch {
+        // nada
+      }
+    }
+  };
   const clicked = [];
-  for (const el of tabs) {
-    try {
-      el.click();
-      clicked.push((el.innerText || '').trim());
-      await sleep(900);
-    } catch {
-      // pestaña que no se puede pulsar
-    }
-  }
-  // Mercados plegados: se despliegan para que carguen sus selecciones.
-  for (const el of [...document.querySelectorAll('[aria-expanded="false"]')].filter(visible).slice(0, 60)) {
+  const stop = Date.now() + budgetMs;
+  for (const { label, el } of tabs) {
+    if (Date.now() > stop) break;
+    const before = answers();
     try {
       el.click();
     } catch {
-      // nada
+      continue; // pestaña que no se puede pulsar
     }
+    clicked.push(label);
+    // La web pide los mercados de la pestaña: se espera su respuesta.
+    const until = Date.now() + tabWait;
+    while (Date.now() < until && answers() === before) await sleep(200);
+    await sleep(300);
+    expand();
+    await sleep(500);
   }
-  await sleep(1500);
+  if (!tabs.length) expand();
+  await sleep(settle);
   const sources = [];
   for (const k of KEYS) {
     if (!window[k]) continue;
@@ -156,7 +197,7 @@ async function collectEventInPage(waitMs, maxTabs) {
       // respuesta que no es JSON
     }
   }
-  return { title: document.title, url: location.href, tabs: clicked, sources };
+  return { title: document.title, url: location.href, tabs: clicked, seen: tabs.length ? [] : seen, answers: answers(), sources };
 }
 
 // Une los mercados de un mismo partido que llegan por varias vías.
@@ -171,13 +212,19 @@ function mergeMarkets(lists) {
 
 // Todos los mercados de varios partidos, abriendo la página de cada uno.
 // urls: { clave: url del partido en Betano }. Devuelve { items: { clave: mercados }, notes }.
-export async function getEventMarkets({ urls = {}, waitMs = 15000, maxTabs = 25 } = {}) {
+export async function getEventMarkets({ urls = {}, waitMs = 15000, maxTabs = 12 } = {}) {
   const items = {};
   const notes = [];
   for (const [key, url] of Object.entries(urls)) {
     if (!url || !url.startsWith(BASE)) continue;
     try {
-      const found = await runInSiteTab(url, collectEventInPage, [waitMs, maxTabs], { ownOnly: true, navigate: true });
+      const read = (tabs) => runInSiteTab(url, collectEventInPage, [waitMs, tabs, MARKET_TAB.source, NOT_MARKET_TAB.source], { ownOnly: true, navigate: true });
+      // Si una pestaña lleva a otra página, la lectura se corta: se vuelve a leer sin pulsar pestañas.
+      let retried = '';
+      const found = await read(maxTabs).catch((e) => {
+        retried = ` · se releyó sin pulsar pestañas (${String(e.message).slice(0, 80)})`;
+        return read(0);
+      });
       const events = [];
       for (const src of found?.sources || []) events.push(...findAll(src.data, isEvent));
       if (!events.length) {
@@ -195,7 +242,8 @@ export async function getEventMarkets({ urls = {}, waitMs = 15000, maxTabs = 25 
       const size = (list) => list.reduce((n, e) => n + e.markets.length, 0);
       const group = [...byId.values()].sort((a, b) => size(b) - size(a))[0] || [];
       items[key] = mergeMarkets([...group, ...loose].map((e) => toOdds(e, url).markets));
-      notes.push(`${key}: ${items[key].length} mercados (pestañas: ${(found.tabs || []).join(', ') || 'ninguna'})`);
+      const seen = found.seen?.length ? `; sin pestañas de mercados, textos de la página: ${found.seen.join(' | ')}` : '';
+      notes.push(`${key}: ${items[key].length} mercados (pestañas: ${(found.tabs || []).join(', ') || 'ninguna'}; respuestas: ${found.answers ?? '?'}${seen})${retried}`);
     } catch (e) {
       notes.push(`${key}: ${e.message}`);
     }

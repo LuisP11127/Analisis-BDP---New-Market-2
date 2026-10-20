@@ -514,6 +514,56 @@ async function withoutExtension(browser, errors) {
   await context.close();
 }
 
+// Página de un partido de Betano simulada, con las pestañas que la extensión vio en
+// la real (Mis apuestas, Resumen, Frente a frente...) y pestañas de mercados que
+// piden sus cuotas al pulsarlas, como la web de Betano.
+const BETANO_EVENT = `<!doctype html><meta charset="utf-8"><title>Bayern - PSG</title>
+<aside><div role="tab">Abiertas</div><div role="tab">Resueltas</div></aside>
+<header><a href="/promociones/">Especiales</a></header>
+<section><button>Resumen</button><button>Frente a frente</button><button>Clasificación</button><button>Estadísticas de Jugadores</button></section>
+<ul id="grupos">
+  <li><a href="?bt=0"><span>Más populares</span></a></li>
+  <li><a href="?bt=3"><span>Córners</span><span>8</span></a></li>
+  <li><button><span>Tiros</span></button></li>
+</ul>
+<script>
+  window.initial_state = { event: { id: 55, participants: [{ name: 'Bayern' }, { name: 'PSG' }], markets: [{ name: 'Resultado Final', selections: [{ name: '1', price: 2.1 }, { name: 'X', price: 3.6 }, { name: '2', price: 3.2 }] }] } };
+  document.getElementById('grupos').addEventListener('click', (e) => {
+    e.preventDefault();
+    const tab = e.target.closest('li').textContent.trim().replace(/\\d+$/, '');
+    fetch('/api/grupo?tab=' + encodeURIComponent(tab));
+  });
+</script>`;
+const BETANO_TAB = {
+  Córners: { name: 'Hándicap de córners', selections: [{ name: 'Bayern -1.5', price: 1.9 }, { name: 'PSG +1.5', price: 1.85 }] },
+  Tiros: { name: 'Tiros al arco Más/Menos', selections: [{ name: 'Más de 8.5', price: 1.8 }, { name: 'Menos de 8.5', price: 1.95 }] },
+};
+
+async function betanoTabs(browser) {
+  const { collectEventInPage, MARKET_TAB, NOT_MARKET_TAB } = await import(pathToFileURL(path.join(ROOT, 'extension/sources/betano.js')).href);
+  const context = await browser.newContext();
+  await context.addInitScript({ path: path.join(ROOT, 'extension/page-hook.js') });
+  const asked = [];
+  await context.route('https://betano.test/**', (route) => {
+    const u = new globalThis.URL(route.request().url());
+    if (u.pathname !== '/api/grupo') return route.fulfill({ contentType: 'text/html', body: BETANO_EVENT });
+    const tab = u.searchParams.get('tab');
+    asked.push(tab);
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: { event: { id: 55, markets: [BETANO_TAB[tab]].filter(Boolean) } } }) });
+  });
+  const page = await context.newPage();
+  try {
+    await page.goto('https://betano.test/cuotas-de-juego/bayern-psg/55/');
+    const pace = { settle: 50, tabWait: 1500, budgetMs: 10000 };
+    const found = await page.evaluate(`(${collectEventInPage})(3000, 12, ${JSON.stringify(MARKET_TAB.source)}, ${JSON.stringify(NOT_MARKET_TAB.source)}, ${JSON.stringify(pace)})`);
+    check('Betano: pulsa solo las pestañas de mercados (no Mis apuestas, Resumen ni el menú del sitio)', JSON.stringify(found.tabs) === JSON.stringify(['Córners', 'Tiros']), JSON.stringify(found.tabs));
+    const names = found.sources.flatMap((src) => JSON.stringify(src.data).match(/"name":"[^"]+"/g) || []);
+    check('Betano: guarda los mercados que la web pide al abrir cada pestaña', asked.join(',') === 'Córners,Tiros' && names.includes('"name":"Hándicap de córners"') && names.includes('"name":"Tiros al arco Más/Menos"'), `${asked.join(',')} · ${found.answers} respuestas`);
+  } finally {
+    await context.close();
+  }
+}
+
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const server = spawn('python3', ['-m', 'http.server', String(PORT), '--directory', path.join(ROOT, 'docs')], { stdio: 'ignore' });
@@ -763,6 +813,9 @@ async function withoutExtension(browser, errors) {
 
     // 7) Sin extensión (celular): datos automáticos y token de GitHub en el navegador
     await withoutExtension(browser, errors);
+
+    // 8) Extensión: pestañas de la página de un partido de Betano
+    await betanoTabs(browser);
   } finally {
     check('sin errores de JavaScript', errors.length === 0, errors.slice(0, 3).join(' | '));
     await browser.close();

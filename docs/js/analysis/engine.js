@@ -271,9 +271,9 @@ async function bookmakerOffers(events, sources, progress, { allMarkets = true } 
     progress(`Betano: todos los mercados ${Math.min(i + 4, withUrl.length)} de ${withUrl.length}`, 0.74 + (0.06 * i) / withUrl.length);
     const chunk = withUrl.slice(i, i + 4);
     try {
-      const r = await ext.call('betano', 'getEventMarkets', { urls: Object.fromEntries(chunk.map((x) => [x.ev.id, x.m.item.url])) }, { timeout: 240000 });
+      const r = await ext.call('betano', 'getEventMarkets', { urls: Object.fromEntries(chunk.map((x) => [x.ev.id, x.m.item.url])) }, { timeout: 360000 });
       Object.assign(full, r.items);
-      pageNotes.push(...(r.notes || []).slice(0, 4).map((n) => String(n).slice(0, 300)));
+      pageNotes.push(...(r.notes || []).slice(0, 4).map((n) => String(n).slice(0, 600)));
     } catch (e) {
       sources.betanoPages = { ok: false, error: e.message };
     }
