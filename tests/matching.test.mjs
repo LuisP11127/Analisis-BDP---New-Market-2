@@ -14,6 +14,19 @@ test('reconoce el mismo equipo con nombres distintos', () => {
   assert.ok(similarity('Carlos Alcaraz', 'Alcaraz C.') === 1);
 });
 
+test('reconoce los nombres de Flashscore.pe en español y sus siglas', () => {
+  assert.equal(similarity('PSG', 'París Saint Germain'), 1);
+  assert.equal(similarity('PSG Sub-19', 'Paris St-Germain U19'), 1);
+  assert.equal(similarity('PSG F', 'Paris Saint-Germain [F]'), 1);
+  assert.ok(similarity('Oporto', 'FC Porto') >= 0.85);
+  assert.ok(similarity('Club Brujas', 'Club Brugge') >= 0.85);
+  assert.ok(similarity('Nápoles', 'Napoli') >= 0.85);
+  assert.equal(similarity('PSGC Ciamis', 'París Saint Germain'), 0, 'la sigla solo vale como palabra entera');
+  const start = Date.parse('2026-10-20T19:00:00Z');
+  const fs = { start, home: { name: 'PSG', short: 'PSG' }, away: { name: 'Barcelona', short: 'Barcelona' } };
+  assert.equal(matchEvent(fs, [{ eventId: 'at', start, home: 'París Saint Germain', away: 'Barcelona' }])?.item.eventId, 'at');
+});
+
 test('no confunde equipos distintos ni categorías', () => {
   assert.ok(similarity('Manchester United', 'Manchester City') < 0.6);
   assert.equal(similarity('Belgium W', 'Belgium'), 0);

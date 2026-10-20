@@ -13,7 +13,11 @@ const ALIASES = {
   utd: 'united', st: 'saint', ste: 'sainte', intl: 'international',
   // Apodos cortos de la NBA y nombres en español ("Cavs", "Sixers", "Nueva York", "Filadelfia").
   cavs: 'cavaliers', sixers: '76ers', mavs: 'mavericks', wolves: 'timberwolves', nueva: 'new', filadelfia: 'philadelphia',
+  // Clubes que Flashscore.pe nombra en español y las casas a veces no ("Oporto" / "FC Porto").
+  oporto: 'porto', brujas: 'brugge', napoles: 'napoli',
 };
+// Siglas que Flashscore usa como nombre completo ("PSG" / "París Saint Germain").
+const CLUB_ALIASES = { psg: 'paris saint germain' };
 // Ciudad abreviada al comienzo del nombre ("GS Warriors", "OKC Thunder", "NY Knicks").
 const CITY_ALIASES = { gs: 'golden state', gsw: 'golden state', okc: 'oklahoma city', ny: 'new york', nyk: 'new york', no: 'new orleans', nop: 'new orleans', sa: 'san antonio', sas: 'san antonio', bkn: 'brooklyn', phx: 'phoenix' };
 const RESERVE = new Set(['b', 'ii', 'iii', 'reserves', 'reservas', 'res']);
@@ -78,6 +82,7 @@ export function nameTokens(name) {
   let s = basicNorm(name).replace(/\b(?:u|sub)\s?(\d{2})\b/g, 'u$1');
   let words = s.split(' ').filter(Boolean);
   if (words.length >= 2 && CITY_ALIASES[words[0]]) words = [...CITY_ALIASES[words[0]].split(' '), ...words.slice(1)];
+  words = words.flatMap((w) => (CLUB_ALIASES[w] ? CLUB_ALIASES[w].split(' ') : [w]));
   const markers = [];
   const rest = [];
   for (const w of words) {
