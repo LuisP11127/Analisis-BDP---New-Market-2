@@ -264,6 +264,7 @@ async function bookmakerOffers(events, sources, progress, { allMarkets = true } 
   // la página de cada partido (pestañas Goles, Córners, Tarjetas, Jugadores...).
   // Primero el básquet: sus jugadores y el 1.er tiempo solo están en esa página.
   const full = {};
+  const pageNotes = []; // por página: cuántos mercados leyó la extensión y qué pestañas pulsó
   const first = (x) => (x.ev.sport === 'basketball' ? 0 : 1);
   const withUrl = allMarkets ? matched.filter((x) => x.m.item.url).sort((a, b) => first(a) - first(b)).slice(0, BETANO_PAGES) : [];
   for (let i = 0; i < withUrl.length; i += 4) {
@@ -272,6 +273,7 @@ async function bookmakerOffers(events, sources, progress, { allMarkets = true } 
     try {
       const r = await ext.call('betano', 'getEventMarkets', { urls: Object.fromEntries(chunk.map((x) => [x.ev.id, x.m.item.url])) }, { timeout: 240000 });
       Object.assign(full, r.items);
+      pageNotes.push(...(r.notes || []).slice(0, 4).map((n) => String(n).slice(0, 300)));
     } catch (e) {
       sources.betanoPages = { ok: false, error: e.message };
     }
@@ -285,7 +287,16 @@ async function bookmakerOffers(events, sources, progress, { allMarkets = true } 
     if (list2.length) bMatched++;
     add(ev.id, list2);
   }
-  if (sources.betano?.ok) sources.betano = { ok: true, matched: bMatched, pages: Object.keys(full).length, markets: stats, bySport: bySportInfo, ...(bErrors.length ? { partial: bErrors } : {}) };
+  if (sources.betano?.ok)
+    sources.betano = {
+      ok: true,
+      matched: bMatched,
+      pages: Object.keys(full).length,
+      markets: stats,
+      bySport: bySportInfo,
+      ...(pageNotes.length ? { pageNotes: pageNotes.slice(0, 40) } : {}),
+      ...(bErrors.length ? { partial: bErrors } : {}),
+    };
   return { offers, betano };
 }
 

@@ -148,6 +148,16 @@ function groupLine(o) {
 // Traduce los mercados de una casa (Apuesta Total o Betano) ya emparejada con
 // el partido. `other` = evento de la casa ({ home, away }); swapped = la casa
 // lista los equipos al revés.
+// Mercados que se pierden: sin reconocer ('unknown') o sin selecciones con cuota
+// ('empty'). Se guardan sus primeros nombres, con dos selecciones de ejemplo, en el
+// análisis (stats.lost), para ver qué mercados de la casa faltan en el catálogo.
+const LOST_SAMPLE = 60;
+function noteLost(stats, m, sport, why) {
+  const lost = (stats.lost ||= []);
+  if (lost.length >= LOST_SAMPLE || lost.some((x) => x.name === m.name && x.sport === sport)) return;
+  lost.push({ sport, why, name: String(m.name).slice(0, 80), sel: (m.selections || []).slice(0, 2).map((s) => `${String(s.name).slice(0, 40)} ${s.price ?? ''}`.trim()) });
+}
+
 function offersFromBookmaker(source, markets, other, ev, swapped, stats) {
   const out = [];
   for (const m of markets || []) {
@@ -157,9 +167,13 @@ function offersFromBookmaker(source, markets, other, ev, swapped, stats) {
     } catch {
       r = null;
     }
-    if (!r) continue;
+    if (!r) {
+      if (stats) (stats.empty = (stats.empty || 0) + 1), noteLost(stats, m, ev.sport, 'empty');
+      continue;
+    }
     if (r.unsupported) {
       if (stats) stats[r.unsupported] = (stats[r.unsupported] || 0) + 1;
+      if (stats && r.unsupported === 'unknown') noteLost(stats, m, ev.sport, 'unknown');
       continue;
     }
     if (stats) stats.ok = (stats.ok || 0) + 1;
