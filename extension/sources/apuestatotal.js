@@ -14,7 +14,8 @@ const IDS_PER_REQUEST = 10;
 // al 999 para un partido de cada deporte). Se piden todos para cualquier
 // deporte: los que no existen simplemente no vuelven. Los disparos tienen
 // números más altos: OU121 = "Disparos a puerta totales" (tiros al arco) y
-// OU2083 = "Disparos totales" (remates totales). Básquet: OU2125/HC2125 = líneas extra
+// OU2083 = "Disparos totales" (remates totales); hoy son mercados "Extra" y se
+// piden además partido por partido (SECONDARY_BY_SPORT). Básquet: OU2125/HC2125 = líneas extra
 // del primer tiempo (la principal a veces es entera: 88, +1) y QA4400... = jugadores
 // (puntos, asistencias, rebotes, triples anotados y sus combinadas).
 const TYPES_BY_SPORT = {
@@ -29,6 +30,11 @@ const TYPES_BY_SPORT = {
 };
 const ALL_TYPES = [...new Set(Object.values(TYPES_BY_SPORT).join(' ').split(' '))];
 const TYPE_CHUNK = 60; // tipos por pedido (la dirección no puede ser muy larga)
+// Mercados "Extra" (en la web, con la marca BB): solo vuelven pidiendo un partido a la
+// vez y con withSecondaryMarkets=true, como hace la página de cada partido. Fútbol:
+// tiros al arco (OU121) y remates totales (OU2083), en las ligas grandes.
+const SECONDARY_BY_SPORT = { football: 'OU121 OU2083' };
+const SECONDARY_PARALLEL = 6; // partidos a la vez (240 partidos: unos 11 s)
 
 // Nombre del deporte en Apuesta Total para cada deporte de Sofascore.
 const SPORT_NAMES = {
@@ -167,23 +173,31 @@ export async function getMarkets({ eventIds = [], sport = 'football' } = {}) {
   const items = {};
   const errors = [];
   const seen = new Set();
+  const request = async (query, extra = '') => {
+    try {
+      const { data } = await get(`/api/eventlist/eu/markets/all?markets=${encodeURIComponent(query)}${extra}`, { session: true });
+      for (const m of Array.isArray(data) ? data : []) {
+        if (m.IsRemoved || m.IsSuspended) continue;
+        const key = `${m.EventId}|${m._id ?? `${m.MarketType?._id}|${m.Name}`}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        (items[String(m.EventId)] ||= []).push(toMarket(m));
+      }
+    } catch (e) {
+      errors.push(e.message);
+    }
+  };
   for (let i = 0; i < eventIds.length; i += IDS_PER_REQUEST) {
     const ids = eventIds.slice(i, i + IDS_PER_REQUEST);
-    for (let j = 0; j < types.length; j += TYPE_CHUNK) {
-      const query = encodeURIComponent(`${ids.join('|')}:${types.slice(j, j + TYPE_CHUNK).join('|')}`);
-      try {
-        const { data } = await get(`/api/eventlist/eu/markets/all?markets=${query}`, { session: true });
-        for (const m of Array.isArray(data) ? data : []) {
-          if (m.IsRemoved || m.IsSuspended) continue;
-          const key = `${m.EventId}|${m._id ?? `${m.MarketType?._id}|${m.Name}`}`;
-          if (seen.has(key)) continue;
-          seen.add(key);
-          (items[String(m.EventId)] ||= []).push(toMarket(m));
-        }
-      } catch (e) {
-        errors.push(e.message);
-      }
-    }
+    for (let j = 0; j < types.length; j += TYPE_CHUNK) await request(`${ids.join('|')}:${types.slice(j, j + TYPE_CHUNK).join('|')}`);
+  }
+  const secondary = (SECONDARY_BY_SPORT[sport] || '').split(' ').filter(Boolean);
+  if (secondary.length) {
+    let next = 0;
+    const worker = async () => {
+      while (next < eventIds.length) await request(`${eventIds[next++]}:${secondary.join('|')}`, '&withSecondaryMarkets=true');
+    };
+    await Promise.all(Array.from({ length: Math.min(SECONDARY_PARALLEL, eventIds.length) }, worker));
   }
   return { items, errors };
 }
