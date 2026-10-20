@@ -97,6 +97,8 @@ export const DEFAULT_SETTINGS = {
   marketsOff: [], // mercados de la lista que no salen en picks ni combinadas
   betanoAllMarkets: true, // abrir la página de cada partido en Betano (todos los mercados; más lento)
 };
+// Partidos cuya página de Betano se abre en cada análisis (para todos los mercados).
+export const BETANO_PAGES = 40;
 
 export const BOOKMAKERS = { apuestatotal: 'Apuesta Total', betano: 'Betano', sofascore: 'Sofascore (referencia)' };
 
