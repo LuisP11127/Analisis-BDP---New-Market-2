@@ -107,12 +107,12 @@ async function collectInPage(waitMs) {
 }
 
 // Pestañas de grupos de mercados de la página de un partido con lo que se analiza
-// ("Goles", "Córners", "Tarjetas", "Tiros", "Jugadores"...; la vista inicial ya trae
-// los principales). Se reconocen por el texto: en la misma página hay
+// ("Todo", "Goles", "Primer Tiempo", "Córners", "Tarjetas", "Tiros", "Jugadores"...;
+// la vista inicial ya trae los principales). Se reconocen por el texto: en la misma página hay
 // otras pestañas sin cuotas ("Abiertas" y "Resueltas" de Mis apuestas, "Resumen",
 // "Frente a frente", "Clasificación", "Estadísticas de Jugadores").
 export const MARKET_TAB =
-  /^(todos( los mercados)?|goles|mitades|tiempos?|1(ª|º|°|er|ra)? ?(mitad|tiempo)|(primer|primera) (mitad|tiempo)|h[aá]ndicaps?( asi[aá]ticos?)?|asi[aá]ticos?|l[ií]neas asi[aá]ticas|c[oó]rners?|corneres|tiros de esquina|tarjetas|jugador(es)?|apuestas de jugador(es)?|tiros( al arco)?|remates|disparos|estad[ií]sticas( del partido)?|especiales|m[aá]s mercados)( ?\(?\d+\)?)?$/i;
+  /^(todos?( los mercados)?|goles|mitades|tiempos?|1(ª|º|°|er|ra)? ?(mitad|tiempo)|(primer|primera) (mitad|tiempo)|h[aá]ndicaps?( asi[aá]ticos?)?|asi[aá]ticos?|l[ií]neas asi[aá]ticas|c[oó]rners?|corneres|tiros de esquina|tarjetas|jugador(es)?|apuestas de jugador(es)?|tiros( al arco)?|remates|disparos|estad[ií]sticas( del partido)?|especiales|m[aá]s mercados)( ?\(?\d+\)?)?$/i;
 export const NOT_MARKET_TAB = /abiertas|resueltas|resumen|frente a frente|clasificaci[oó]n|alineaci|noticias|estad[ií]sticas de jugador/i;
 
 // Corre dentro de la página de UN partido: además de esperar los datos, abre

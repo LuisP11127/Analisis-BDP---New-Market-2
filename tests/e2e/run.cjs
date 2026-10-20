@@ -634,7 +634,7 @@ async function betanoTabs(browser) {
       for (const p of await st.localPaths()) if (p.includes('entrenamiento')) for (const r of (await st.read(p))?.rows || []) out.add(r.market);
       return [...out];
     });
-    const LIST = ['OU', 'BTTS', 'OU.corners', 'HCP.corners', 'OU.cards', 'OU.shots_on', 'OU.shots', 'OU.corners@h1', 'HCP', 'HCP@h1', 'OU@h1', 'ML'];
+    const LIST = ['OU', 'BTTS', 'BTTS@h1', 'OU.corners', 'HCP.corners', 'OU.cards', 'OU.shots_on', 'OU.shots', 'OU.corners@h1', 'HCP', 'HCP@h1', 'OU@h1', 'ML'];
     check(
       'solo analiza los mercados de la lista (goles, córners, hándicap de córners, tarjetas, tiros, hándicap, ganador, jugador)',
       ['OU', 'OU.corners', 'HCP.corners', 'OU.cards', 'OU.shots_on', 'HCP', 'ML'].every((m) => rowMarkets.includes(m)) && rowMarkets.every((m) => LIST.includes(m) || /^OU\.pl_/.test(m)),
@@ -746,7 +746,7 @@ async function betanoTabs(browser) {
     );
     const netRows = await page.$$eval('.nets-table tbody tr:not(.net-group)', (els) => els.length);
     const netGroups = await page.$$eval('.nets-table tr.net-group th', (els) => els.map((e) => e.firstChild.textContent.trim()));
-    check('36 redes (15 de mercado y 21 de jugador), agrupadas', netRows === 36 && netGroups.join() === 'Fútbol,Básquet,Béisbol,Básquet: jugadores', `${netRows} redes · ${netGroups.join(', ')}`);
+    check('37 redes (16 de mercado y 21 de jugador), agrupadas', netRows === 37 && netGroups.join() === 'Fútbol,Básquet,Béisbol,Básquet: jugadores', `${netRows} redes · ${netGroups.join(', ')}`);
     await page.screenshot({ path: path.join(OUT, '3-historial.png'), fullPage: true });
     await (await page.$('.nets-panel')).screenshot({ path: path.join(OUT, '3d-redes.png') });
 

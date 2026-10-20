@@ -30,6 +30,7 @@ test('Apuesta Total: pide los disparos de fútbol (OU121 y OU2083) y se leen com
   assert.deepEqual(errors, []);
   assert.ok(asked.includes('OU121'), 'pide "Disparos a puerta totales"');
   assert.ok(asked.includes('OU2083'), 'pide "Disparos totales"');
+  assert.ok(asked.includes('QA2934'), 'pide "1ra Mitad - Ambos equipos anotan"');
   const read = items['77'].map((m) => {
     const r = parseMarket(m.name, m.selections, { sport: 'football', home: 'Local', away: 'Visita' });
     return r.outcomes.map((o) => `${o.market} ${o.sel} ${o.line} ${o.price}`);

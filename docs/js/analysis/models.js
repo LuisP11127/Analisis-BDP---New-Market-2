@@ -114,13 +114,15 @@ export function scoreOutcomes(m) {
 //  ouT / bttsT: calibración final del Más/Menos y de ambos anotan en escala logit
 //    (<1 acerca al 50 %: el modelo se pasaba de seguro); bttsShift: corrección del
 //    nivel de ambos anotan.
+//  h1Share: parte de los goles esperados que cae en el 1.er tiempo (la misma de la
+//    simulación); bttsH1T / bttsH1Shift: calibración de ambos anotan en el 1.er tiempo.
 // Elegidos con la prueba retrospectiva de unos 15 000 partidos (ver README). formN,
 // prior, decay y la calibración (ouT, bttsT, bttsShift), con las líneas reales de la
 // casa (jul 2023 - jun 2025, probado desde jul 2025): con 30 partidos de cada equipo en
 // vez de 10 la pérdida baja en goles (0.6897 → 0.6875) y en ambos anotan (0.6863 →
 // 0.6851), en cada temporada; la referencia de la liga y la fuerza de los rivales no
 // mejoraron frente a esas líneas.
-export const FOOTBALL = { prior: 10, ha: 1.3, xgWeight: 0.7, rho: -0.12, venue: 0.2, decay: 0.97, formN: 30, stretch: 1.1, totalScale: 1, ouT: 0.6, bttsT: 0.6, bttsShift: 0 };
+export const FOOTBALL = { prior: 10, ha: 1.3, xgWeight: 0.7, rho: -0.12, venue: 0.2, decay: 0.97, formN: 30, stretch: 1.1, totalScale: 1, ouT: 0.6, bttsT: 0.6, bttsShift: 0, h1Share: 0.45, bttsH1T: 1, bttsH1Shift: 0 };
 const GOALS = { prior: 3, xgWeight: 0.5, rho: -0.08, venue: 0.4, decay: DECAY, stretch: 1, totalScale: 1, ouT: 1, bttsT: 1, bttsShift: 0 };
 // p → sigmoid(t · logit(p) + shift): t < 1 acerca al 50 %.
 export const calibrate = (p, t = 1, shift = 0) => (t === 1 && !shift ? p : sigmoid(t * logit(clamp(p, 1e-6, 1 - 1e-6)) + shift));
@@ -174,6 +176,12 @@ export function goalsModel(ev, d, cfg, ctx = {}, opts = {}) {
   if (cfg.btts) {
     const p = calibrate(o2.btts, o.bttsT, o.bttsShift);
     c.push(['BTTS', 'yes', null, p], ['BTTS', 'no', null, 1 - p]);
+  }
+  // Ambos anotan en el 1.er tiempo (solo fútbol): goles de cada equipo en el 1.er
+  // tiempo con Poisson, con la parte h1Share de sus goles esperados.
+  if (cfg.btts && o.h1Share) {
+    const p = calibrate((1 - Math.exp(-lh * o.h1Share)) * (1 - Math.exp(-la * o.h1Share)), o.bttsH1T, o.bttsH1Shift);
+    c.push(['BTTS@h1', 'yes', null, p], ['BTTS@h1', 'no', null, 1 - p]);
   }
   for (const line of ctx.lines?.HCP || []) {
     if (!isHalfLine(line)) continue;

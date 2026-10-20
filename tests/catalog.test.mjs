@@ -209,6 +209,21 @@ test('Apuesta Total: "en ambas mitades" y otros mercados que no son los de la li
   assert.equal(read('Ambos equipos anotan'), 'BTTS');
 });
 
+test('ambos equipos anotan en el primer tiempo: los nombres de Betano y de Apuesta Total', () => {
+  const ctx = { sport: 'football', home: 'París Saint Germain', away: 'Barcelona' };
+  const yn = [{ name: 'Sí', price: 2.38 }, { name: 'No', price: 1.58 }];
+  const keys = (name) => parseMarket(name, yn, ctx).outcomes.map((o) => `${o.market}|${o.sel}`);
+  // Betano (pestañas "Todo" y "Primer Tiempo") y Apuesta Total (QA2934, pestañas "Todos" y "1ra Mitad").
+  assert.deepEqual(keys('Ambos equipos anotan en el Primer tiempo'), ['BTTS@h1|yes', 'BTTS@h1|no']);
+  assert.deepEqual(keys('1ra Mitad - Ambos equipos anotan'), ['BTTS@h1|yes', 'BTTS@h1|no']);
+  // Los parecidos son otros mercados.
+  for (const name of ['Ambos equipos anotan', '2da Mitad - Ambos equipos anotan', 'Ambos equipos anotarán en ambas mitades', '1ra Mitad - 1x2 y ambos equipos anotan']) {
+    const r = parseMarket(name, yn, ctx);
+    assert.ok(r.unsupported || r.outcomes.every((o) => o.market !== 'BTTS@h1'), name);
+  }
+  assert.equal(labelOf('BTTS@h1', 'yes', null, 'football', { home: 'PSG', away: 'Barcelona' }), 'Ambos marcan: Sí (1.er tiempo)');
+});
+
 test('Apuesta Total: jugadores de básquet (nombres reales del sondeo de la NBA)', () => {
   const ctx = { sport: 'basketball', home: 'Detroit Pistons', away: 'Boston Celtics' };
   const sels = (who, line) => [{ name: `${who} Más de ${line}`, price: 1.84, line: line * 100 }, { name: `${who} Menos de ${line}`, price: 1.79, line: -line * 100 }];

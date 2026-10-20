@@ -15,6 +15,7 @@ import { isPlayerMarket, MARKETS, marketInfo } from './picks.js';
 const NAMES = {
   Football_Goals_Model: 'Fútbol: goles totales',
   Football_BTTS_Model: 'Fútbol: ambos anotan',
+  Football_BTTSH1_Model: 'Fútbol: ambos anotan en el primer tiempo',
   Football_Corners_Model: 'Fútbol: córners',
   Football_CornersHandicap_Model: 'Fútbol: hándicap de córners',
   Football_Cards_Model: 'Fútbol: tarjetas',
