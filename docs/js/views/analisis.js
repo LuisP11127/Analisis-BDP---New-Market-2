@@ -5,7 +5,7 @@
 // después, las combinadas.
 import { MIN_SAMPLES } from '../analysis/neural.js';
 import { NETWORKS } from '../analysis/networks.js';
-import { BOOKMAKERS, DEFAULT_SETTINGS, isCalibrated, isPlayerMarket, LEVELS, marketInfo, MARKETS } from '../analysis/picks.js';
+import { BETANO_PAGES, BOOKMAKERS, DEFAULT_SETTINGS, isCalibrated, isPlayerMarket, LEVELS, marketInfo, MARKETS } from '../analysis/picks.js';
 import { sportOf } from '../sports.js';
 import { fmtDateTime, fmtTime, groupBy, h, pct } from '../util.js';
 import { bySportAndLeague } from './grupos.js';
@@ -91,26 +91,43 @@ function marketRow(p, method, { value = false } = {}) {
   );
 }
 
+// Si de Betano no se leyó todo el partido, por qué: entonces no es que Betano no tenga
+// la línea. Nada si se leyó su página (o el análisis es anterior a este dato).
+// betano: cómo respondió Betano en el análisis ('ok', 'error' o 'no': sin la extensión).
+function betanoNote(ev, betano) {
+  if (betano === 'no') return 'Betano no se consultó: se lee solo con la extensión, en la PC.';
+  if (betano === 'error') return 'Betano no respondió en este análisis.';
+  if (ev?.betano === 'sin-partido') return 'Betano no tiene este partido en su lista (o no se pudo emparejar).';
+  if (ev?.betano === 'lista')
+    return `De Betano solo se leyeron sus mercados principales: no se abrió la página del partido (se abren hasta ${BETANO_PAGES} por análisis, primero los de básquet, y solo si está activado en ⚙ Ajustes).`;
+  return null;
+}
+
 // Mercado de la lista sin apuesta en este partido, con el motivo.
-function missingRow(m, ev) {
+function missingRow(m, ev, betano) {
+  const note = betanoNote(ev, betano);
   const why = !Array.isArray(ev?.noData)
     ? 'Sin apuesta: sin línea .5 en las casas o sin datos suficientes.'
     : ev.noData.includes(m.market)
       ? 'Sin datos suficientes de los equipos para calcularlo.'
       : ev.wholeOnly?.includes(m.market)
-        ? 'Las casas solo tienen líneas enteras o asiáticas de este mercado (sin .5): no se apuesta.'
-        : 'Ni Apuesta Total ni Betano tienen una línea .5 de este mercado.';
+        ? note
+          ? `Apuesta Total solo tiene líneas enteras o asiáticas de este mercado (sin .5). ${note}`
+          : 'Las casas solo tienen líneas enteras o asiáticas de este mercado (sin .5): no se apuesta.'
+        : note
+          ? `Apuesta Total no tiene una línea .5 de este mercado. ${note}`
+          : 'Ni Apuesta Total ni Betano tienen una línea .5 de este mercado.';
   return h('div', { class: 'mrow missing' }, h('div', { class: 'mrow-head' }, h('span', {}, m.name), h('span', { class: 'lvl-badge none' }, 'Sin apuesta')), h('div', { class: 'meta' }, why));
 }
 
 // Tarjeta de un partido: los mercados de la lista en su orden (con su apuesta o,
 // si se muestran todos, el motivo por el que no hay) y los de jugador, ordenados
 // por probabilidad.
-function matchCard(picks, ev, method, { all = false, marketsOff = [], value = false } = {}) {
+function matchCard(picks, ev, method, { all = false, marketsOff = [], value = false, betano = 'no' } = {}) {
   const team = new Map(picks.filter((p) => !isPlayerMarket(p.market)).map((p) => [p.market, p]));
   const players = picks.filter((p) => isPlayerMarket(p.market)).sort((a, b) => b.p - a.p);
   const list = MARKETS.filter((m) => m.sport === ev.sport && m.market !== 'OU.player' && !marketsOff.includes(m.id));
-  const rows = list.map((m) => (team.has(m.market) ? marketRow(team.get(m.market), method, { value }) : all ? missingRow(m, ev) : null));
+  const rows = list.map((m) => (team.has(m.market) ? marketRow(team.get(m.market), method, { value }) : all ? missingRow(m, ev, betano) : null));
   // Mercados guardados con otro nombre de lista (análisis antiguos): al final.
   const known = new Set(list.map((m) => m.market));
   const extra = [...team.values()].filter((p) => !known.has(p.market)).map((p) => marketRow(p, method, { value }));
@@ -399,7 +416,9 @@ function renderMethod(root, app, a) {
     .map(([id, ev]) => ({ ...ev, id }))
     .filter((ev) => (sport === 'todos' || ev.sport === sport) && (all || byEvent.has(ev.id)));
   const groups = bySportAndLeague(events);
-  const opts = { all, marketsOff: s.marketsOff || [], value };
+  // ¿Se consultó Betano en este análisis? (Sin la extensión, no.)
+  const betano = a.sources?.betano ? (a.sources.betano.ok ? 'ok' : 'error') : 'no';
+  const opts = { all, marketsOff: s.marketsOff || [], value, betano };
   if (value)
     root.append(
       h(

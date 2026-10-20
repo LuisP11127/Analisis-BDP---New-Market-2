@@ -35,7 +35,7 @@ import { familyOf, parseMarketId, STAT_NAME } from './catalog.js';
 import { bestByName, matchEvent } from './matching.js';
 import { calibrate, predict } from './models.js';
 import { isMlb } from './baseball.js';
-import { acceptsOffer, BOOKMAKERS, buildCombos, DEFAULT_SETTINGS, isPlayerMarket, liveCalibration, selectPicks, valueBets } from './picks.js';
+import { acceptsOffer, BETANO_PAGES, BOOKMAKERS, buildCombos, DEFAULT_SETTINGS, isPlayerMarket, liveCalibration, selectPicks, valueBets } from './picks.js';
 import { networkOf } from './networks.js';
 import { basketballLeague, isPreseason, matchPlayer, playerProbability, statValue } from './players.js';
 import { estimate, simParams } from './simulate.js';
@@ -197,10 +197,13 @@ async function sofascoreDetails(events, sources, progress) {
   return details;
 }
 
-const BETANO_PAGES = 40; // partidos cuya página de Betano se abre (para todos los mercados)
 
+// Devuelve { offers, betano }: betano dice, por partido, qué se leyó de Betano
+// ('pagina': todos sus mercados; 'lista': solo los principales; 'sin-partido': no está
+// en su lista o no se emparejó) para explicar los mercados sin apuesta.
 async function bookmakerOffers(events, sources, progress, { allMarkets = true } = {}) {
   const offers = new Map(); // id de Sofascore -> ofertas
+  const betano = new Map();
   const add = (id, list) => offers.set(id, [...(offers.get(id) || []), ...list]);
   const bySport = groupBy(events, (e) => e.sport);
 
@@ -247,6 +250,7 @@ async function bookmakerOffers(events, sources, progress, { allMarkets = true } 
       for (const ev of evs) {
         const m = matchEvent(ev, list, { toleranceMin: sport === 'tennis' ? 90 : 25 });
         if (m) (matched.push({ ev, m }), k++);
+        else betano.set(ev.id, 'sin-partido');
       }
       bySportInfo[sport] = { listed: list.length, matched: k, of: evs.length, leagues: [...new Set(list.map((x) => x.league).filter(Boolean))].slice(0, 5) };
     } catch (e) {
@@ -274,13 +278,15 @@ async function bookmakerOffers(events, sources, progress, { allMarkets = true } 
   }
   const stats = {};
   for (const { ev, m } of matched) {
-    const markets = full[ev.id]?.length > (m.item.markets?.length || 0) ? full[ev.id] : m.item.markets;
+    const page = full[ev.id]?.length > (m.item.markets?.length || 0);
+    betano.set(ev.id, page ? 'pagina' : 'lista');
+    const markets = page ? full[ev.id] : m.item.markets;
     const list2 = offersFromBetano(markets, m.item, ev, m.swapped, stats);
     if (list2.length) bMatched++;
     add(ev.id, list2);
   }
   if (sources.betano?.ok) sources.betano = { ok: true, matched: bMatched, pages: Object.keys(full).length, markets: stats, bySport: bySportInfo, ...(bErrors.length ? { partial: bErrors } : {}) };
-  return offers;
+  return { offers, betano };
 }
 
 const PLAYER_GAMES = 10; // últimos partidos de cada jugador
@@ -705,7 +711,7 @@ export async function analyzeMany(events, { methods = ['estadistico'], settings 
   // Sofascore + Flashscore: estadísticas de los equipos de ambas fuentes.
   if (sofa.length) await addTeamStats(sofa, details, sources, onProgress);
   const published = auto.length ? await publishedData(auto, details, sources, onProgress) : new Map();
-  const offers = withExt ? await bookmakerOffers(pending, sources, onProgress, { allMarkets: settings.betanoAllMarkets !== false }) : new Map();
+  const { offers, betano } = withExt ? await bookmakerOffers(pending, sources, onProgress, { allMarkets: settings.betanoAllMarkets !== false }) : { offers: new Map(), betano: new Map() };
   const xg = sofa.length && withExt ? await understatXg(sofa, sources, onProgress) : new Map();
 
   // Partidos automáticos: cuotas publicadas de Apuesta Total que no se
@@ -775,6 +781,7 @@ export async function analyzeMany(events, { methods = ['estadistico'], settings 
       players: Boolean(details[ev.id]?.players),
       noData: r.noData,
       wholeOnly: r.wholeOnly,
+      ...(betano.has(ev.id) ? { betano: betano.get(ev.id) } : {}),
       ...(details[ev.id]?.fsId ? { fsId: details[ev.id].fsId } : {}),
     };
   }

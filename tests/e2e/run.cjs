@@ -245,6 +245,9 @@ async function withoutExtension(browser, errors) {
   check('analiza con estadísticas y cuotas publicadas', summary.includes('3 partidos analizados') && /Flashscore · 3 partidos/.test(summary) && /Apuesta Total · 3 partidos \(publicadas\)/.test(summary), summary.slice(0, 200));
   const cards = await page.$$('#tab-analisis .mrow');
   check('hay picks con datos automáticos', cards.length > 0, `${cards.length} mercados`);
+  // Sin la extensión Betano no se consulta: los mercados sin línea lo dicen (no que Betano no la tenga).
+  const sinLinea = (await page.$$eval('#tab-analisis .mrow.missing .meta', (els) => els.map((e) => e.textContent))).filter((t) => !t.includes('datos suficientes'));
+  check('sin extensión, los mercados sin línea dicen que Betano no se consultó', sinLinea.length > 0 && sinLinea.every((t) => t.includes('Betano no se consultó')), [...new Set(sinLinea)].slice(0, 2).join(' | '));
   check('guarda el análisis en GitHub', repo.has(`docs/data/historial/${DAY}.json`) && repo.has('docs/data/historial/index.json'), [...repo.keys()].join(', '));
   const saved = JSON.parse(repo.get(`docs/data/historial/${DAY}.json`).text).analyses.map((a) => a.method);
   check('"Ambos" guarda los dos análisis por separado', saved.sort().join() === 'estadistico,red_neuronal', saved.join(', '));
