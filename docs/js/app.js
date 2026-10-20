@@ -120,8 +120,8 @@ function chip(cls, text, title) {
 }
 
 // Versión de la extensión con todos los mercados de Betano y Flashscore.
-const EXT_LATEST = '0.5.6';
-// Compara mayor, menor y parche (0.5.5 < 0.5.6: la 0.5.6 se conecta con la página en Cloudflare).
+const EXT_LATEST = '0.5.7';
+// Compara mayor, menor y parche (0.5.6 < 0.5.7: la 0.5.7 lee los tiros al arco y los remates de Apuesta Total).
 const extOutdated = (v) => Boolean(v) && !/prueba/.test(v) && versionBefore(v, EXT_LATEST);
 
 function renderHeader() {

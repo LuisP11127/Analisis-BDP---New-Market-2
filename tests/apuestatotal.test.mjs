@@ -40,6 +40,25 @@ test('Apuesta Total: pide los disparos de fútbol (OU121 y OU2083) y se leen com
   ]);
 });
 
+test('Apuesta Total: los disparos son mercados "Extra": se piden de a un partido con withSecondaryMarkets', async (t) => {
+  // Como responde Apuesta Total: los "Extra" solo vuelven con withSecondaryMarkets=true
+  // y un solo partido en el pedido (en grupo no vuelven, aunque se pida OU121).
+  const secondary = [];
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const u = new URL(String(url));
+    if (!u.pathname.includes('/api/eventlist/')) return new Response('', { status: 200 });
+    const [ids] = decodeURIComponent(u.searchParams.get('markets')).split(':');
+    const events = ids.split('|');
+    if (u.searchParams.get('withSecondaryMarkets') !== 'true') return Response.json([]);
+    secondary.push(events);
+    return Response.json(events.length === 1 ? shotMarkets(Number(events[0])) : []);
+  });
+  const { items, errors } = await getMarkets({ eventIds: ['77', '78'], sport: 'football' });
+  assert.deepEqual(errors, []);
+  assert.ok(secondary.length >= 2 && secondary.every((ids) => ids.length === 1), 'un pedido por partido');
+  for (const id of ['77', '78']) assert.deepEqual(items[id]?.map((m) => m.name), ['Disparos a puerta totales', 'Disparos totales'], `partido ${id}`);
+});
+
 // Selección de jugador como la manda Apuesta Total: QAParam1 es la línea × 100 (negativa en Menos de).
 const playerSel = (who, side, line, price) => ({
   Name: `${who} ${side} ${line}`, BetslipLine: `${who} ${side} ${line}`, QAParam1: (side === 'Más de' ? 100 : -100) * line, QAParam2: 1, DisplayOdds: { Decimal: price },
