@@ -1,9 +1,11 @@
 name: Entrenar redes
 
-# Cada día, al terminar el "Archivo diario" (con los históricos al día): reentrena
-# las 36 redes especializadas con los resultados guardados por la página y los
-# partidos históricos (data/historico), y publica docs/data/modelo/redes.json (la
-# página lo lee; ya no entrena por su cuenta).
+# Lunes, miércoles y viernes, al terminar bien el "Archivo diario" (con los históricos
+# al día): reentrena las 36 redes especializadas con los resultados guardados por la
+# página y los partidos históricos (data/historico), y publica
+# docs/data/modelo/redes.json (la página lo lee; ya no entrena por su cuenta). Tres
+# veces por semana y no cada día: cada entrenamiento tarda unos 36 minutos y en un
+# repositorio privado GitHub Actions da 2000 al mes. A mano (Run workflow), siempre.
 on:
   workflow_run:
     workflows: ['Archivo diario']
@@ -18,7 +20,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Si toca entrenar: solo si el archivo terminó bien (si falló, no hay datos nuevos)
+  # y es lunes, miércoles o viernes (UTC).
+  dia:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    outputs:
+      entrenar: ${{ steps.dia.outputs.entrenar }}
+    steps:
+      - id: dia
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [[ "$(date -u +%u)" =~ ^[135]$ ]]; then
+            echo "entrenar=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "entrenar=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Sin entrenamiento::Las redes se entrenan los lunes, miércoles y viernes."
+          fi
+
   entrenar:
+    needs: dia
+    if: needs.dia.outputs.entrenar == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -34,7 +55,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add docs/data/modelo/redes.json
           git diff --cached --quiet && { echo "Sin cambios"; exit 0; }
-          git commit -q -m "Redes especializadas: entrenamiento diario"
+          git commit -q -m "Redes especializadas: entrenamiento"
           for i in 1 2 3 4; do
             git pull -q --rebase origin "$GITHUB_REF_NAME" && git push -q origin "HEAD:$GITHUB_REF_NAME" && exit 0
             sleep $((i * 5))

@@ -1,6 +1,7 @@
 name: Archivo diario
 
-# Cada día (al terminar empieza el entrenamiento de las redes): completa los
+# Cada día (al terminar bien, los lunes, miércoles y viernes, empieza el entrenamiento
+# de las redes): completa los
 # históricos (MLB, NBA y las ligas de ESPN) y guarda en data/historico/flashscore los
 # partidos terminados de los últimos días de Flashscore con la última cuota de
 # Apuesta Total antes de cada uno (de la caché de la publicación de cada hora) y sus

@@ -213,8 +213,8 @@ autorizadas).
   tiene valor o su probabilidad es muy alta); en las de jugador, hasta 8
   jugadores por partido en cada red. Como aprenden con el lado más probable,
   corrigen ese lado y el otro es lo que falta para 100 % (los dos lados de una
-  línea nunca quedan por debajo de 50 % a la vez). Se reentrenan **cada día en GitHub
-  Actions** con los resultados guardados y los partidos históricos (ver
+  línea nunca quedan por debajo de 50 % a la vez). Se reentrenan **los lunes,
+  miércoles y viernes en GitHub Actions** (unos 36 minutos cada vez) con los resultados guardados y los partidos históricos (ver
   *Datos históricos*); la página solo lee `docs/data/modelo/redes.json`. El
   Historial muestra el estado de cada una, agrupadas por deporte.
 - **Todos los mercados de cada partido con su nivel de confianza**: alta
@@ -353,15 +353,16 @@ Todo va desde 2010 (unos 200 MB):
   2021-22 en la ACB, estadísticas de cada jugador.
 - **MLB** (statsapi, 2010 a 2026): abridores probables y sus aperturas.
 
-Cada red usa sus 15 000 filas más recientes, así que el entrenamiento diario
+Cada red usa sus 15 000 filas más recientes, así que cada entrenamiento
 solo reproduce los últimos 3 años de fútbol, 2 de jugadores de la NBA y 8 de
 los mercados de equipo de la NBA (cada partido se simula y más no entra en el
 tiempo de GitHub Actions); la MLB usa todas las temporadas. Los años viejos
 sirven para la historia de cada equipo (forma, enfrentamientos directos) y para
 la prueba retrospectiva.
 
-**Cada día** (flujo *Archivo diario*, `.github/workflows/archivo.yml`, a las 03:47
-de Lima; al terminar empieza el entrenamiento de las redes, *Entrenar redes*):
+**Cada día** (flujo *Archivo diario*, `.github/workflows/archivo.yml`, a las 03:41
+de Lima; si termina bien, los lunes, miércoles y viernes empieza el entrenamiento de
+las redes, *Entrenar redes*):
 
 - Se completan la MLB, la NBA y las ligas de ESPN con los partidos del día anterior
   (Sofascore no responde a GitHub Actions: sus ligas se siguen con el archivo de
