@@ -27,6 +27,7 @@ export const MAIN_LEVELS = LEVELS.filter((l) => l.id !== 'baja');
 export const MARKETS = [
   { sport: 'football', market: 'OU', name: 'Goles totales Más/Menos', range: [0.5, 7.5], net: 'Football_Goals_Model', calibrated: true },
   { sport: 'football', market: 'BTTS', name: 'Ambos equipos anotan', net: 'Football_BTTS_Model', calibrated: true },
+  { sport: 'football', market: 'BTTS@h1', name: 'Ambos equipos anotan en el primer tiempo', net: 'Football_BTTSH1_Model', calibrated: false },
   { sport: 'football', market: 'OU.corners', name: 'Más/Menos córners', range: [3.5, 18.5], net: 'Football_Corners_Model', calibrated: true },
   { sport: 'football', market: 'HCP.corners', name: 'Hándicap de córners', range: [-9.5, 9.5], net: 'Football_CornersHandicap_Model', calibrated: false },
   { sport: 'football', market: 'OU.cards', name: 'Total de tarjetas', range: [0.5, 12.5], net: 'Football_Cards_Model', calibrated: true },

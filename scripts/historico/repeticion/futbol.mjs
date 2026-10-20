@@ -246,6 +246,8 @@ export function* footballCases({ from = 0, to = Infinity, lastCount = 30 } = {})
     const g = mean([...ph.map((x) => x.ft[0] + x.ft[1]), ...pa.map((x) => x.ft[0] + x.ft[1])]);
     plan.push({ market: 'OU', sels: ['over', 'under'], line: countLine(g) });
     plan.push({ market: 'BTTS', sels: ['yes', 'no'], line: null });
+    // Ambos anotan en el 1.er tiempo: solo con el marcador de cada tiempo (para liquidarlo).
+    if (m.ls) plan.push({ market: 'BTTS@h1', sels: ['yes', 'no'], line: null });
     const both = (code) => totalMean(sh, code) != null && totalMean(sa, code) != null && sh.filter((x) => x.stats[code]?.ft).length >= 4 && sa.filter((x) => x.stats[code]?.ft).length >= 4;
     const avg = (code) => (totalMean(sh, code) + totalMean(sa, code)) / 2;
     if (both('corners')) {

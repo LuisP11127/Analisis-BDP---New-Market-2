@@ -5,7 +5,7 @@ import { MARKET_TAB, NOT_MARKET_TAB } from '../extension/sources/betano.js';
 const isMarketTab = (t) => MARKET_TAB.test(t) && !NOT_MARKET_TAB.test(t);
 
 test('Betano: reconoce las pestañas de mercados por su nombre', () => {
-  for (const t of ['Goles', 'Córners', 'Córners 8', 'Corners (12)', 'Tarjetas', 'Tiros', 'Tiros al arco', 'Jugadores', '1ª Mitad', 'Hándicap Asiático', 'Todos']) {
+  for (const t of ['Todo', 'Primer Tiempo', 'Goles', 'Córners', 'Córners 8', 'Corners (12)', 'Tarjetas', 'Tiros', 'Tiros al arco', 'Jugadores', '1ª Mitad', 'Hándicap Asiático', 'Todos']) {
     assert.ok(isMarketTab(t), t);
   }
 });

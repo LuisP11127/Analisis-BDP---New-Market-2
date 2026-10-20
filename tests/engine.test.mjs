@@ -101,6 +101,17 @@ test('con menos de 4 partidos de algún equipo no se da probabilidad', () => {
   assert.equal(analyzeEvent(ev, few, offers(), {}).candidates.length, 0);
 });
 
+test('ambos anotan en el primer tiempo: con los goles esperados, menos probable que en el partido', () => {
+  const h1 = { name: '1ra Mitad - Ambos equipos anotan', type: 'QA2934', selections: [{ name: 'Sí', price: 3.9 }, { name: 'No', price: 1.25 }] };
+  const by = byKey(analyzeEvent(ev, details, offers([...atMarkets, h1]), {}).candidates);
+  const yes = by['BTTS@h1|yes|'];
+  const no = by['BTTS@h1|no|'];
+  assert.ok(yes && no, Object.keys(by).join(' '));
+  assert.ok(Math.abs(yes.p + no.p - 1) < 1e-9);
+  assert.ok(yes.p > 0.05 && yes.p < by['BTTS|yes|'].p, `${yes.p} frente a ${by['BTTS|yes|'].p}`);
+  assert.equal(yes.label, 'Ambos marcan: Sí (1.er tiempo)');
+});
+
 // Córners, tarjetas y tiros: promedios de los equipos (sin mirar las cuotas).
 const betanoStats = [
   { name: 'Más/Menos Córners', selections: [{ name: 'Más de 9.5', price: 1.85 }, { name: 'Menos de 9.5', price: 1.9 }, { name: 'Más de 10.5', price: 2.3 }, { name: 'Menos de 10.5', price: 1.55 }] },
