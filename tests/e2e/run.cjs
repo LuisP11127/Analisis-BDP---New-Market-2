@@ -471,32 +471,35 @@ async function withoutExtension(browser, errors) {
   await page.click('#tab-historial .day-views button:has-text("Errores de cuota")');
   const E = await import(pathToFileURL(path.join(ROOT, 'docs/js/errores.js')).href);
   const savedGrid = JSON.parse(repo.get(`docs/data/historial/${DAY}.json`).text).erroresGrid || [];
-  const gridCells = await page.$$eval('#tab-historial .grid-table td', (els) => els.map((e) => e.textContent));
+  const gridCells = await page.$$eval('#tab-historial .grid-panel .grid-table td', (els) => els.map((e) => e.textContent));
+  const dayCells = await page.$$eval('.day-body .grid-day .grid-table td', (els) => els.map((e) => e.textContent));
   const gridBlocks = () => page.$$eval('.day-body .grid-block', (els) => els.map((e) => `${e.querySelector('summary .fold-name').textContent}|${e.querySelectorAll('li').length}|${e.open}`));
   const blocksOf = (venue, n = null, level = null) =>
     E.GRID.filter((g) => g.venue === venue && (n == null || g.n === n) && (level == null || g.level === level) && savedGrid.some((e) => e.combos[g.id])).map(
       (g, _, list) => `Últimos ${g.n} · ${E.LEVELS[g.level].name} · ${E.VENUE_NAMES[g.venue]}|${savedGrid.filter((e) => e.combos[g.id]).length}|${list.length === 1}`,
     );
   const allBlocks = await gridBlocks();
-  const gridHead = await page.textContent('#tab-historial .grid-table thead');
+  const gridHead = await page.textContent('#tab-historial .grid-panel .grid-table thead');
   await page.selectOption('#tab-historial .grid-select:has-text("Lugar") select', 'split');
-  const splitHead = await page.textContent('#tab-historial .grid-table thead');
+  const splitHead = await page.textContent('#tab-historial .grid-panel .grid-table thead');
   const splitBlocks = await gridBlocks();
   await page.selectOption('#tab-historial .grid-select:has-text("Lugar") select', 'all');
   await page.selectOption('#tab-historial .grid-select:has-text("Partidos") select', '10');
   await page.selectOption('#tab-historial .grid-select:has-text("Exigencia") select', 'media');
   const oneBlock = await gridBlocks();
-  const selCells = await page.$$eval('#tab-historial .grid-table td.sel', (els) => els.length);
+  const selCells = await page.$$eval('#tab-historial .grid-panel .grid-table td.sel', (els) => els.length);
   await page.screenshot({ path: path.join(OUT, '12e-celular-errores-una-combinacion.png'), fullPage: false });
   await page.selectOption('#tab-historial .grid-select:has-text("Partidos") select', 'todos');
   await page.selectOption('#tab-historial .grid-select:has-text("Exigencia") select', 'todas');
   check(
-    'Errores de cuota por combinación: 18 combinaciones, tabla de 3 × 3 por lugar y listas desplegables para elegir cuáles ver',
+    'Errores de cuota por combinación: 18 combinaciones, tabla de 3 × 3 por lugar (de todos los días y de cada día) y listas desplegables para elegir cuáles ver',
     E.GRID.length === 18 &&
       savedGrid.length > 0 &&
       savedGrid.some((e) => e.status !== 'pending') &&
       gridCells.length === 9 &&
       gridCells.some((t) => /%/.test(t)) &&
+      dayCells.length === 9 &&
+      dayCells.some((t) => /%/.test(t)) &&
       /Todos/.test(gridHead) &&
       /Local \/ Visita/.test(splitHead) &&
       JSON.stringify(allBlocks) === JSON.stringify(blocksOf('all')) &&
@@ -508,6 +511,7 @@ async function withoutExtension(browser, errors) {
     `${savedGrid.length} guardados · Todos: ${allBlocks.join(', ')} · Local / Visita: ${splitBlocks.join(', ')} · una: ${oneBlock.join(', ')} · esperado ${blocksOf('all', 10, 'media').join(', ')}`,
   );
   await page.locator('#tab-historial .grid-panel').screenshot({ path: path.join(OUT, '12d-celular-errores-por-combinacion.png') });
+  await page.locator('#tab-historial .day').first().screenshot({ path: path.join(OUT, '12f-celular-errores-por-combinacion-dia.png') });
   // Por tipo de mercado: las apuestas del día (los dos métodos y los errores de cuota, una vez cada una) agrupadas.
   await page.click('#tab-historial .day-views button:has-text("Por tipo de mercado")');
   const hist = await import(pathToFileURL(path.join(ROOT, 'docs/js/history.js')).href);
