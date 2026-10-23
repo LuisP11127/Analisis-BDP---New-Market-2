@@ -374,6 +374,55 @@ export function byMarketType(bets) {
   return [...groups.values()].sort(compareTypes);
 }
 
+// ---- Detalle de cada día ----
+
+// Apuestas vigentes del día de un método o de los dos ('ambos'): las de latestByMethod
+// (las que cuentan en los resultados), una vez cada una, con el nivel y la
+// probabilidad que le dio cada método (by: { estadistico: { level, p }, ... }).
+// kind: 'picks' o 'valuePicks'.
+export function dayBets(day, method = 'ambos', kind = 'picks') {
+  const out = new Map();
+  for (const [m, lists] of latestByMethod(day || {})) {
+    if (method !== 'ambos' && m !== method) continue;
+    for (const [k, p] of lists[kind]) {
+      if (!out.has(k)) out.set(k, { ...p, by: {} });
+      out.get(k).by[m] = { level: p.level, p: p.p };
+    }
+  }
+  return [...out.values()];
+}
+
+// Filtros del detalle de cada día. Nivel: 'sinbaja' (algún método le dio más que
+// Baja), 'baja' (alguno le dio Baja) o 'todos'; las apuestas sin nivel (errores de
+// cuota, Random Bets) pasan siempre. Resultado: 'todas', 'pending', 'won' o 'lost'
+// (las medio ganadas o medio perdidas van con las ganadas o las perdidas).
+export const LEVEL_FILTERS = [
+  ['sinbaja', 'Sin Baja'],
+  ['todos', 'Todos'],
+  ['baja', 'Solo Baja'],
+];
+export const STATUS_FILTERS = [
+  ['todas', 'Todas'],
+  ['pending', 'Pendientes'],
+  ['won', 'Ganadas'],
+  ['lost', 'Perdidas'],
+];
+const STATUS_GROUP = { won: 'won', half_won: 'won', lost: 'lost', half_lost: 'lost', pending: 'pending' };
+export function betFilter({ level = 'sinbaja', status = 'todas' } = {}) {
+  return (b) => {
+    const levels = b.by ? Object.values(b.by).map((x) => x.level) : b.level ? [b.level] : [];
+    if (levels.length && level === 'sinbaja' && levels.every((l) => l === 'baja')) return false;
+    if (levels.length && level === 'baja' && !levels.includes('baja')) return false;
+    return status === 'todas' || STATUS_GROUP[b.status] === status;
+  };
+}
+
+// Jugador de un Más/Menos de jugador ('OU.pl_pts#LeBron James' → 'LeBron James').
+export const playerOf = (market) => String(market).split('#')[1] || '';
+
+// Orden de las apuestas de un partido: por tipo de mercado (el de la lista) y por texto.
+export const compareBets = (a, b) => compareTypes(marketTypeOf(a.sport, a.market), marketTypeOf(b.sport, b.market)) || String(a.label).localeCompare(String(b.label), 'es');
+
 // Resultados de una lista de apuestas a 1 u cada una: { n, won, lost, void, pending, profit, staked }.
 export function statsOf(bets = []) {
   const s = emptyStats();

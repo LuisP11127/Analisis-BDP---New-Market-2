@@ -2,10 +2,12 @@
 // de red neuronal (aciertos, ganancia y ROI por nivel y de las combinadas), de los
 // errores de cuota (aparte: son los mismos en los dos métodos), de Random Bets (sorteos
 // entre todas las apuestas del día), apuestas guardadas por día (por método, por tipo
-// de mercado o los sorteos) y estado de las redes especializadas.
+// de mercado o los sorteos) y estado de las redes especializadas. El detalle de cada
+// día va en bloques plegables (deporte → liga → partido y, en el básquet, un bloque
+// por jugador), filtrado por nivel y por resultado.
 import { MIN_REAL_TEST, MIN_SAMPLES } from '../analysis/neural.js';
-import { archiveResults, BOOKMAKERS, CALIBRATION_RESULTS, isCalibrated, LEVELS, MAIN_LEVELS } from '../analysis/picks.js';
-import { byMarketType, CURRENT_VERSION, emptyMethodStats, hitRate, isCurrentMarket, marketBets, RANDOM_ORIGINS, randomPool, roi, sortedMarketTypes, statsOf, totals, versionOf } from '../history.js';
+import { archiveResults, BOOKMAKERS, CALIBRATION_RESULTS, isCalibrated, isPlayerMarket, LEVELS, MAIN_LEVELS } from '../analysis/picks.js';
+import { betFilter, byMarketType, compareBets, CURRENT_VERSION, dayBets, emptyMethodStats, hitRate, isCurrentMarket, latestByMethod, LEVEL_FILTERS, marketBets, playerOf, RANDOM_ORIGINS, randomPool, roi, sortedMarketTypes, statsOf, STATUS_FILTERS, totals, versionOf } from '../history.js';
 import { ACTIVE_SPORTS, sportOf } from '../sports.js';
 import { fmtDateTime, fmtDay, fmtTime, groupBy, h, pct } from '../util.js';
 import { bySportAndLeague } from './grupos.js';
@@ -75,6 +77,13 @@ function dayTables(s, filter) {
   );
 }
 
+// Las tablas del día, en un bloque plegable (cerrado de fábrica: la cabecera del día ya
+// trae los aciertos de cada nivel).
+function dayTablesFold(app, date, s, filter) {
+  const tables = dayTables(s, filter);
+  return tables ? fold(app, `${date}|tablas`, false, h('span', { class: 'fold-name' }, 'Aciertos del día por nivel', h('span', { class: 'note' }, ' · con ganancia y ROI')), tables, 'day-tables-fold') : null;
+}
+
 const money = (x) => h('span', { class: x > 0 ? 'pos' : x < 0 ? 'neg' : '' }, `${x > 0 ? '+' : ''}${x.toFixed(2)} u`);
 const pill = (status) => h('span', { class: `status-pill ${status}` }, STATUS[status] || status);
 
@@ -132,28 +141,17 @@ function erroresPanel(s = ZERO) {
 }
 
 // Errores de cuota guardados del día (de cualquier método).
-function erroresBody(day, sport = 'todos') {
-  const list = (day?.errores || []).filter((e) => sport === 'todos' || e.sport === sport);
-  if (!list.length) return null;
+// Error de cuota dentro de su partido: cuota, lo que dicen los datos y los enfrentamientos.
+function errorLine(e) {
+  const data = e.kind === 'margin' ? `diferencia ${e.avg > 0 ? '+' : ''}${e.avg}` : `prom. ${e.avg}`;
+  const h2h = e.h2h ? ` · enfrent. ${e.kind === 'margin' && e.h2h.avg > 0 ? '+' : ''}${e.h2h.avg} (${e.h2h.hits} de ${e.h2h.of})` : '';
   return h(
-    'div',
-    { class: 'analysis-block' },
-    h('h4', {}, h('span', { class: 'method-tag errores' }, 'Errores de cuota'), ` ${list.length} ${list.length === 1 ? 'apuesta' : 'apuestas'}`),
-    h(
-      'ul',
-      { class: 'leg-list' },
-      list
-        .slice()
-        .sort((a, b) => a.start - b.start)
-        .map((e) =>
-          legLine(e, [
-            h('span', { class: 'note' }, `@ ${e.odds.toFixed(2)} ${BOOKMAKERS[e.source] || e.source} · `),
-            h('span', { class: 'note' }, e.kind === 'margin' ? `diferencia ${e.avg > 0 ? '+' : ''}${e.avg} · ` : `prom. ${e.avg} · `),
-            h('span', { class: 'note' }, `${e.hits} de ${e.of} · `),
-            e.h2h ? h('span', { class: 'note' }, `enfrent. ${e.kind === 'margin' && e.h2h.avg > 0 ? '+' : ''}${e.h2h.avg} (${e.h2h.hits} de ${e.h2h.of}) · `) : null,
-          ]),
-        ),
-    ),
+    'li',
+    {},
+    pill(e.status),
+    h('b', {}, e.label),
+    h('span', { class: 'note' }, ` @ ${e.odds.toFixed(2)} ${BOOKMAKERS[e.source] || e.source} · ${data} · ${e.hits} de ${e.of}${h2h}`),
+    e.noData ? h('span', { class: 'note' }, ' · sin datos para liquidarla') : null,
   );
 }
 
@@ -225,8 +223,9 @@ function randomDrawPanel(app) {
 }
 
 // Sorteos de Random Bets del día, del más reciente al más viejo.
-function randomBody(day, sport = 'todos') {
-  const draws = (day?.random || []).filter((r) => r.bets.some((b) => sport === 'todos' || b.sport === sport));
+function randomBody(day, sport = 'todos', ok = () => true) {
+  const shown = (b) => (sport === 'todos' || b.sport === sport) && ok(b);
+  const draws = (day?.random || []).filter((r) => r.bets.some(shown));
   if (!draws.length) return null;
   return draws
     .slice()
@@ -236,7 +235,7 @@ function randomBody(day, sport = 'todos') {
         'div',
         { class: 'analysis-block' },
         h('h4', {}, h('span', { class: 'method-tag random' }, 'Random Bets'), ` ${fmtDateTime(Date.parse(r.created))} · ${r.bets.length} de ${r.pool} ${r.pool === 1 ? 'apuesta' : 'apuestas'}`),
-        h('ul', { class: 'leg-list' }, byStart(r.bets.filter((b) => sport === 'todos' || b.sport === sport)).map(randomLine)),
+        h('ul', { class: 'leg-list' }, byStart(r.bets.filter(shown)).map(randomLine)),
       ),
     );
 }
@@ -300,18 +299,23 @@ function marketChips(byMarket, sport = 'todos') {
 const marketLine = (b) =>
   legLine(b, [], [oddsNote(b), b.level ? h('span', { class: 'lvl', style: `color:var(--${LEVEL_COLOR[b.level] || 'mod'})` }, LEVEL_NAME[b.level]) : null, ...originTags(b.from)]);
 
-// Apuestas del día ordenadas por tipo de mercado (en el orden de la lista), cada tipo con sus resultados.
-function marketDayBody(day, sport = 'todos') {
+// Apuestas del día ordenadas por tipo de mercado (en el orden de la lista), cada tipo
+// en un bloque plegable con sus resultados.
+function marketDayBody(app, date, day, sport = 'todos', ok = () => true) {
   if (!day) return h('div', { class: 'note' }, 'No se encontró el detalle de este día.');
-  const groups = byMarketType(marketBets(day).filter((b) => sport === 'todos' || b.sport === sport));
-  if (!groups.length) return h('div', { class: 'note' }, sport === 'todos' ? 'Sin apuestas este día.' : `Sin apuestas de ${sportOf(sport).name.toLowerCase()} este día.`);
+  const groups = byMarketType(marketBets(day).filter((b) => (sport === 'todos' || b.sport === sport) && ok(b)));
+  if (!groups.length) return h('div', { class: 'note' }, `Sin apuestas${sport === 'todos' ? '' : ` de ${sportOf(sport).name.toLowerCase()}`} este día${filtersNote(app, false)}.`);
   return groups.map((g) =>
-    h(
-      'div',
-      { class: 'analysis-block market-group' },
-      h('h4', {}, `${sportOf(g.sport).icon} ${g.name}`, h('span', { class: 'note' }, ` · ${g.bets.length} ${g.bets.length === 1 ? 'apuesta' : 'apuestas'}${g.current ? '' : ' · ya no se analiza: no cuenta en los resultados'}`)),
-      h('div', { class: 'day-line market-stats' }, statChips(statsOf(g.bets))),
+    fold(
+      app,
+      `${date}|mercado|${g.key}`,
+      false,
+      [
+        h('h4', {}, `${sportOf(g.sport).icon} ${g.name}`, h('span', { class: 'note' }, ` · ${g.bets.length} ${g.bets.length === 1 ? 'apuesta' : 'apuestas'}${g.current ? '' : ' · ya no se analiza: no cuenta en los resultados'}`)),
+        h('div', { class: 'day-line market-stats' }, statChips(statsOf(g.bets))),
+      ],
       h('ul', { class: 'leg-list' }, byStart(g.bets).map(marketLine)),
+      'market-group',
     ),
   );
 }
@@ -435,116 +439,195 @@ function legLine(l, extra = [], after = []) {
   );
 }
 
-// Apuesta de un mercado dentro de su partido: resultado, nivel, selección, cuota y probabilidad.
-function pickLine(p) {
+// ---- Detalle de cada día: bloques plegables ----
+
+const TAG = { estadistico: 'Est.', red_neuronal: 'Red' };
+const levelTag = (level) => h('span', { class: 'lvl', style: `color:var(--${LEVEL_COLOR[level] || 'mod'})` }, LEVEL_NAME[level] || level);
+const scoreOf = (bets) => {
+  const sc = bets.find((b) => b.score)?.score;
+  return sc ? ` · ${sc.homeNT ?? sc.home}-${sc.awayNT ?? sc.away}` : '';
+};
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+// Bloque plegable (deporte, liga, partido, jugador...). Lo que se abre o se cierra
+// se recuerda mientras la página está abierta (state.folds); si no, `open` de fábrica.
+function fold(app, id, open, summary, body, cls = '') {
+  const saved = app.state.folds.get(id);
+  const el = h('details', { class: `fold ${cls}`.trim(), open: saved ?? open }, h('summary', {}, summary), body);
+  el.addEventListener('toggle', () => app.state.folds.set(id, el.open));
+  return el;
+}
+
+// Cabecera de un bloque: su nombre y el resumen de sus apuestas.
+const foldHead = (title, bets, extra = '') => [
+  title,
+  h('span', { class: 'fold-stats' }, extra ? h('span', { class: 'note' }, extra) : null, h('span', { class: 'chip' }, plural(bets.length, 'apuesta', 'apuestas')), statChips(statsOf(bets))),
+];
+
+// Apuesta dentro de su partido: resultado, selección, cuota y, de cada método, nivel y
+// probabilidad (una vez si los dos dicen lo mismo; en "Ambos", "solo Est." o "solo Red"
+// si la mandó uno, y los dos por separado si no coinciden). name: el jugador del
+// bloque, que se quita del texto.
+function betLine(b, name = '', ambos = false) {
+  const label = name && String(b.label).startsWith(`${name}: `) ? b.label.slice(name.length + 2) : b.label;
+  const methods = Object.keys(b.by);
+  const first = b.by[methods[0]];
+  const same = methods.every((m) => b.by[m].level === first.level && Math.abs(b.by[m].p - first.p) < 0.005);
+  const opinions = same
+    ? [
+        ambos && methods.length === 1 ? h('span', { class: `method-tag ${methods[0]}` }, `solo ${TAG[methods[0]] || methods[0]}`) : null,
+        levelTag(first.level),
+        h('span', { class: 'note' }, pct(first.p)),
+      ]
+    : methods.map((m) => h('span', { class: 'opinion' }, h('span', { class: `method-tag ${m}` }, TAG[m] || m), levelTag(b.by[m].level), h('span', { class: 'note' }, pct(b.by[m].p))));
   return h(
     'li',
     {},
-    pill(p.status),
-    h('span', { class: 'lvl', style: `color:var(--${LEVEL_COLOR[p.level] || 'mod'})` }, LEVEL_NAME[p.level]),
-    h('b', {}, p.label),
-    h('span', { class: 'note' }, ` @ ${p.odds.toFixed(2)} ${BOOKMAKERS[p.source]} · ${pct(p.p)}`),
-    p.noData ? h('span', { class: 'note' }, ' · sin datos para liquidarla') : null,
-    isCurrentMarket(p) ? null : h('span', { class: 'note' }, ' · mercado que ya no se analiza: no cuenta en los resultados'),
+    pill(b.status),
+    h('b', {}, label),
+    h('span', { class: 'note' }, `@ ${b.odds.toFixed(2)} ${BOOKMAKERS[b.source] || b.source || ''}`),
+    opinions,
+    b.noData ? h('span', { class: 'note' }, ' · sin datos para liquidarla') : null,
+    isCurrentMarket(b) ? null : h('span', { class: 'note' }, ' · mercado que ya no se analiza: no cuenta en los resultados'),
   );
 }
 
-// Picks de un análisis por deporte y liga, y dentro de cada partido sus mercados.
-function picksBySport(a, sport) {
-  const picks = a.picks.filter((p) => sport === 'todos' || p.sport === sport);
-  if (!picks.length) return h('div', { class: 'note' }, sport === 'todos' ? 'Sin picks.' : `Sin picks de ${sportOf(sport).name.toLowerCase()}.`);
-  const byEvent = groupBy(picks, (p) => String(p.eventId));
-  const events = [...byEvent.entries()].map(([id, list]) => {
-    const ev = a.events?.[id] || {};
-    const [home, away] = String(list[0].match || '').split(' vs ');
-    return { id, sport: list[0].sport, start: list[0].start, home: ev.home || home, away: ev.away || away, league: ev.league, country: ev.country };
+// Datos de cada partido guardados con los análisis del día (liga, país, equipos).
+const dayEvents = (day) => Object.assign({}, ...(day.analyses || []).map((a) => a.events || {}));
+
+// Un partido: sus apuestas o, en el básquet, las de equipo y un bloque por jugador.
+// Abierto de fábrica si tiene pocas y ninguna de jugador.
+function matchFold(app, id, ev, bets, line) {
+  const team = bets.filter((b) => !isPlayerMarket(b.market)).sort(compareBets);
+  const players = [...groupBy(bets.filter((b) => isPlayerMarket(b.market)), (b) => playerOf(b.market)).entries()].sort((a, b) => a[0].localeCompare(b[0], 'es'));
+  const teamList = h('ul', { class: 'leg-list' }, team.map((b) => line(b)));
+  const body = players.length
+    ? [
+        team.length ? [h('div', { class: 'fold-sub' }, 'Equipo'), teamList] : null,
+        h('div', { class: 'fold-sub' }, `Jugadores (${players.length})`),
+        players.map(([name, list]) => fold(app, `${id}|${name}`, false, foldHead(h('span', { class: 'fold-name' }, name), list), h('ul', { class: 'leg-list' }, list.sort(compareBets).map((b) => line(b, name))), 'hist-player')),
+      ]
+    : teamList;
+  const head = h('span', { class: 'fold-name' }, h('b', {}, `${ev.home} vs ${ev.away}`), h('span', { class: 'note' }, ` ${fmtTime(ev.start)}${scoreOf(bets)}`));
+  return fold(app, id, !players.length && bets.length <= 8, foldHead(head, bets), body, 'hist-match');
+}
+
+// Apuestas por deporte → liga → partido, en bloques plegables con sus resultados. El
+// deporte viene abierto si es el único; las ligas, cerradas. scope: prefijo de los bloques.
+function betTree(app, scope, bets, events, line) {
+  const byEvent = groupBy(bets, (b) => String(b.eventId));
+  const list = [...byEvent.entries()].map(([id, l]) => {
+    const ev = events[id] || {};
+    const [home, away] = String(l[0].match || '').split(' vs ');
+    return { id, sport: l[0].sport, start: l[0].start, home: ev.home || home, away: ev.away || away, league: ev.league, country: ev.country };
   });
-  return bySportAndLeague(events).map((g) =>
+  const groups = bySportAndLeague(list);
+  const of = (evs) => evs.flatMap((ev) => byEvent.get(ev.id));
+  return groups.map((g) => {
+    const all = g.leagues.flatMap((l) => l.events);
+    return fold(
+      app,
+      `${scope}|${g.sport}`,
+      groups.length === 1,
+      foldHead(h('span', { class: 'grp-sport' }, `${sportOf(g.sport).icon} ${sportOf(g.sport).name}`), of(all), plural(all.length, 'partido', 'partidos')),
+      g.leagues.map((l) =>
+        fold(
+          app,
+          `${scope}|${g.sport}|${l.name}`,
+          false,
+          foldHead(h('span', { class: 'grp-league' }, l.name), of(l.events), plural(l.events.length, 'partido', 'partidos')),
+          l.events.map((ev) => matchFold(app, `${scope}|${ev.id}`, ev, byEvent.get(ev.id), line)),
+          'hist-league',
+        ),
+      ),
+      'hist-sport',
+    );
+  });
+}
+
+// Combinadas (o combinadas con valor) del día: cada una con sus partidos.
+const comboList = (combos, name, ambos) =>
+  combos.map((k) =>
     h(
       'div',
-      { class: 'hist-sport' },
-      h('h5', { class: 'grp-sport' }, `${sportOf(g.sport).icon} ${sportOf(g.sport).name}`),
-      g.leagues.map((l) =>
-        h(
-          'div',
-          { class: 'hist-league' },
-          h('div', { class: 'grp-league' }, l.name),
-          l.events.map((ev) => {
-            const list = byEvent.get(ev.id);
-            const sc = list.find((p) => p.score)?.score;
-            const score = sc ? ` · ${sc.homeNT ?? sc.home}-${sc.awayNT ?? sc.away}` : '';
-            return h(
-              'div',
-              { class: 'hist-match' },
-              h('div', { class: 'hist-match-head' }, h('b', {}, `${ev.home} vs ${ev.away}`), h('span', { class: 'note' }, ` ${fmtTime(ev.start)}${score}`)),
-              h('ul', { class: 'leg-list' }, list.map(pickLine)),
-            );
-          }),
-        ),
-      ),
+      { class: 'combo-item' },
+      h('div', { class: 'note' }, pill(k.status), ambos ? h('span', { class: `method-tag ${k.method}` }, TAG[k.method] || k.method) : null, ` ${name} ${BOOKMAKERS[k.source]} · cuota ${k.odds.toFixed(2)} · prob. ${pct(k.p)}`),
+      h('ul', { class: 'leg-list' }, k.legs.map((l) => legLine(l, [h('span', { class: 'note' }, `@ ${l.price.toFixed(2)}`)]))),
     ),
   );
-}
 
-function dayBody(day, filter, sport = 'todos') {
-  if (!day) return h('div', { class: 'note' }, 'No se encontró el detalle de este día.');
-  const list = day.analyses.filter((a) => filter === 'ambos' || a.method === filter);
-  if (!list.length) return h('div', { class: 'note' }, `Sin análisis ${SHORT[filter]?.toLowerCase() || ''} este día.`);
-  return list
-    .slice()
-    .reverse()
-    .map((a) =>
-      h(
-        'div',
-        { class: 'analysis-block' },
-        h(
-          'h4',
-          {},
-          h('span', { class: `method-tag ${a.method}` }, SHORT[a.method] || a.method),
-          ` ${fmtDateTime(Date.parse(a.created))} · ${Object.keys(a.events || {}).length} partidos`,
-        ),
-        picksBySport(a, sport),
-        combosOfDay(a.combos, sport, 'Combinada'),
-        valueBlock(a, sport),
-      ),
-    );
-}
+// Combinadas vigentes de los métodos elegidos (kind: 'combos' o 'valueCombos').
+const dayCombos = (day, filter, kind) => [...latestByMethod(day)].filter(([m]) => filter === 'ambos' || m === filter).flatMap(([m, lists]) => [...lists[kind].values()].map((k) => ({ ...k, method: m })));
 
-const combosOfDay = (combos = [], sport, name) =>
-  combos
-    .filter((k) => sport === 'todos' || k.legs.some((l) => l.sport === sport))
-    .map((k) =>
-      h(
-        'div',
-        {},
-        h('div', { class: 'note' }, pill(k.status), ` ${name} ${BOOKMAKERS[k.source]} · cuota ${k.odds.toFixed(2)} · prob. ${pct(k.p)}`),
-        h('ul', { class: 'leg-list' }, k.legs.map((l) => legLine(l, [h('span', { class: 'note' }, `@ ${l.price.toFixed(2)}`)]))),
-      ),
-    );
-
-// "Con valor" de un análisis: la opción con más valor de cada mercado y sus combinadas (aparte de los picks).
-function valueBlock(a, sport) {
-  const picks = (a.valuePicks || []).filter((p) => sport === 'todos' || p.sport === sport);
-  const combos = (a.valueCombos || []).filter((k) => sport === 'todos' || k.legs.some((l) => l.sport === sport));
+// "Con valor" del día: la opción con más valor de cada mercado y sus combinadas (aparte de los picks).
+function valueFold(app, date, picks, combos, ambos) {
   if (!picks.length && !combos.length) return null;
+  const lines = byStart(picks).map((p) => {
+    const m = Object.values(p.by)[0];
+    return legLine(p, ambos ? Object.keys(p.by).map((id) => h('span', { class: `method-tag ${id}` }, TAG[id] || id)) : [], [
+      h('span', { class: 'note' }, `@ ${p.odds.toFixed(2)} ${BOOKMAKERS[p.source] || p.source} · ${pct(m.p)}${p.pMarket != null ? ` (la casa: ${pct(p.pMarket)})` : ''}`),
+      h('span', { class: 'value-chip' }, `+${Math.round(p.value * 100)}% de valor`),
+    ]);
+  });
+  return fold(app, `${date}|valor`, false, foldHead(h('span', { class: 'fold-name' }, `Con valor (${picks.length})`, h('span', { class: 'note' }, ' · aparte de los picks')), picks), [h('ul', { class: 'leg-list' }, lines), comboList(combos, 'Combinada con valor', ambos)], 'value-block');
+}
+
+// Qué filtros de nivel y resultado están puestos (para los mensajes de "sin apuestas").
+function filtersNote(app, withLevel = true) {
+  const name = (list, v) => list.find(([id]) => id === v)?.[1];
+  const parts = [withLevel && app.state.histLevel !== 'todos' ? name(LEVEL_FILTERS, app.state.histLevel) : null, app.state.histStatus !== 'todas' ? name(STATUS_FILTERS, app.state.histStatus) : null].filter(Boolean);
+  return parts.length ? ` con estos filtros (${parts.join(' · ')})` : '';
+}
+
+// Detalle del día de un método o de los dos: errores de cuota, picks (una vez cada
+// uno, con lo que dijo cada método), combinadas y "Con valor", en bloques plegables.
+function dayBody(app, date, day, filter, sport = 'todos') {
+  if (!day) return h('div', { class: 'note' }, 'No se encontró el detalle de este día.');
+  const { histLevel: level, histStatus: status } = app.state;
+  const inSport = (b) => sport === 'todos' || b.sport === sport || b.legs?.some((l) => l.sport === sport);
+  const ok = betFilter({ level, status });
+  const okStatus = betFilter({ level: 'todos', status });
+  const errores = (day.errores || []).filter((e) => inSport(e) && okStatus(e));
+  const events = dayEvents(day);
+  const out = [
+    errores.length ? fold(app, `${date}|errores`, false, foldHead(h('span', { class: 'method-tag errores' }, 'Errores de cuota'), errores), betTree(app, `${date}|errores`, errores, events, errorLine), 'errores-block') : null,
+  ];
+  const list = day.analyses.filter((a) => filter === 'ambos' || a.method === filter);
+  if (!list.length) return [...out, h('div', { class: 'note' }, `Sin análisis ${SHORT[filter]?.toLowerCase() || ''} este día.`)];
+  const ambos = filter === 'ambos';
+  const last = list.map((a) => String(a.created)).sort().at(-1);
+  const methods = METHODS.filter(([id]) => list.some((a) => a.method === id));
+  const bets = dayBets(day, filter).filter((b) => inSport(b) && ok(b));
+  const combos = dayCombos(day, filter, 'combos').filter((k) => inSport(k) && okStatus(k));
+  const line = (b, name) => betLine(b, name, ambos);
+  return [
+    h(
+      'p',
+      { class: 'note day-intro' },
+      methods.map(([id]) => h('span', { class: `method-tag ${id}` }, SHORT[id])),
+      ` ${plural(list.length, 'análisis', 'análisis')} · el último a las ${fmtTime(Date.parse(last))}. De cada mercado de cada partido se ve la última apuesta, la que cuenta en los resultados${ambos && methods.length > 1 ? '; si los dos métodos la mandaron va una vez, y si no coinciden en el nivel se ve lo que dijo cada uno' : ''}.`,
+    ),
+    ...out,
+    bets.length ? betTree(app, `${date}|picks`, bets, events, line) : h('div', { class: 'note' }, `Sin picks${sport === 'todos' ? '' : ` de ${sportOf(sport).name.toLowerCase()}`}${filtersNote(app)}.`),
+    combos.length ? fold(app, `${date}|combos`, false, foldHead(h('span', { class: 'fold-name' }, `Combinadas (${combos.length})`), combos), comboList(combos, 'Combinada', ambos)) : null,
+    valueFold(app, date, dayBets(day, filter, 'valuePicks').filter((p) => inSport(p) && okStatus(p)), dayCombos(day, filter, 'valueCombos').filter((k) => inSport(k) && okStatus(k)), ambos),
+  ];
+}
+
+// Filtros de nivel (solo en los métodos) y de resultado del detalle de cada día.
+function betFilters(app, filter) {
+  const group = (label, options, value, set) =>
+    h(
+      'div',
+      { class: 'segmented levels', role: 'group', 'aria-label': label },
+      options.map(([id, name]) => h('button', { class: id === value ? 'active' : '', 'aria-pressed': String(id === value), onclick: () => set(id) }, name)),
+    );
   return h(
     'div',
-    { class: 'value-block' },
-    h('h5', {}, `Con valor (${picks.length})`, h('span', { class: 'note' }, ' · aparte de los picks')),
-    h(
-      'ul',
-      { class: 'leg-list' },
-      picks
-        .slice()
-        .sort((x, y) => x.start - y.start)
-        .map((p) =>
-          legLine(p, [], [
-            h('span', { class: 'note' }, `@ ${p.odds.toFixed(2)} ${BOOKMAKERS[p.source] || p.source} · ${pct(p.p)}${p.pMarket != null ? ` (la casa: ${pct(p.pMarket)})` : ''}`),
-            h('span', { class: 'value-chip' }, `+${Math.round(p.value * 100)}% de valor`),
-          ]),
-        ),
-    ),
-    combosOfDay(combos, sport, 'Combinada con valor'),
+    { class: 'toolbar bet-filters' },
+    ['mercado', 'random'].includes(filter) ? null : [h('span', { class: 'note' }, 'Nivel:'), group('Nivel de las apuestas', LEVEL_FILTERS, app.state.histLevel, app.setHistLevel)],
+    h('span', { class: 'note' }, 'Resultado:'),
+    group('Resultado de las apuestas', STATUS_FILTERS, app.state.histStatus, app.setHistStatus),
   );
 }
 
@@ -623,7 +706,9 @@ export function renderHistorial(root, app) {
       ),
     ),
     sportSwitch(app),
+    betFilters(app, filter),
   );
+  const okStatus = betFilter({ level: 'todos', status: state.histStatus });
   if (filter === 'mercado') root.append(marketPanel(t.byMarket, sport));
   // Random Bets: solo los días con sorteos.
   const shown = filter === 'random' ? dates.filter((d) => index.days[d].random?.n) : dates;
@@ -683,10 +768,10 @@ export function renderHistorial(root, app) {
       const loading = h('div', { class: 'note' }, 'Cargando…');
       const body =
         filter === 'random'
-          ? [state.dayCache.has(date) ? randomBody(day, sport) || h('div', { class: 'note' }, sport === 'todos' ? 'Sin Random Bets este día.' : `Sin Random Bets de ${sportOf(sport).name.toLowerCase()} este día.`) : loading]
+          ? [state.dayCache.has(date) ? randomBody(day, sport, okStatus) || h('div', { class: 'note' }, `Sin Random Bets${sport === 'todos' ? '' : ` de ${sportOf(sport).name.toLowerCase()}`} este día${filtersNote(app, false)}.`) : loading]
           : filter === 'mercado'
-            ? [state.dayCache.has(date) ? marketDayBody(day, sport) : loading]
-            : [dayTables(s, filter), state.dayCache.has(date) ? [erroresBody(day, sport), dayBody(day, filter, sport)] : loading];
+            ? [state.dayCache.has(date) ? marketDayBody(app, date, day, sport, okStatus) : loading]
+            : [dayTablesFold(app, date, s, filter), state.dayCache.has(date) ? dayBody(app, date, day, filter, sport) : loading];
       box.append(h('div', { class: 'day-body' }, body));
     }
     root.append(box);
