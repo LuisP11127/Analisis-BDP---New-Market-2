@@ -249,6 +249,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .chip.market-chip .lvl-pct { white-space: nowrap; }
 tr.total td { font-weight: 700; border-bottom: 0; }
 tr.aparte td { color: var(--muted); border-top: 2px solid var(--line); }
+tr.sep td { border-top: 2px solid var(--line); }
 .compare { margin-bottom: 14px; }
 .compare p { margin: 8px 0 0; }
 .day-body { border-top: 1px solid var(--line); padding: 12px; display: grid; gap: 14px; }

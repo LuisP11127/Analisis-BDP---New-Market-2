@@ -533,6 +533,63 @@ async function withoutExtension(browser, errors) {
   await page.locator('#tab-historial .market-panel').screenshot({ path: path.join(OUT, '12-celular-por-mercado.png') });
   await page.locator('#tab-historial .day').first().screenshot({ path: path.join(OUT, '12b-celular-por-mercado-dia.png') });
   await page.locator('#tab-historial .toolbar:has(.day-views)').screenshot({ path: path.join(OUT, '12c-celular-detalle-de-cada-dia.png') });
+  // Nivel de confianza: los picks del método elegido (lista desplegable) por nivel, de todos los deportes;
+  // en cada día, un bloque por nivel con sus apuestas.
+  await page.click('#tab-historial .day-views button:has-text("Nivel de confianza")');
+  const levelBlocks = () => page.$$eval('.day-body > .level-block', (els) => els.map((e) => `${e.querySelector('summary .fold-name').textContent}|${e.querySelectorAll('li').length}|${e.open}`));
+  const levelsOf = (method) => {
+    const bets = hist.dayBets(savedDay, method);
+    return hist.LEVELS.map((l) => [l.name, bets.filter((b) => b.by[method].level === l.id).length]).filter(([, n]) => n).map(([name, n]) => `${name}|${n}|false`);
+  };
+  const levelPanelText = (await page.textContent('#tab-historial .level-panel')).replace(/\s+/g, ' ');
+  const estLevels = await levelBlocks();
+  const noSportSwitch = (await page.$$('#tab-historial .segmented.sports')).length === 0;
+  await page.selectOption('#tab-historial .level-panel select', 'red_neuronal');
+  const rnLevels = await levelBlocks();
+  const rnHead = await page.textContent('#tab-historial .day-head');
+  check(
+    'Nivel de confianza: resultados por nivel del método elegido y un bloque por nivel en cada día',
+    /Moderada-alta/.test(levelPanelText) &&
+      /Total con Baja/.test(levelPanelText) &&
+      !/Combinadas/.test(levelPanelText) &&
+      noSportSwitch &&
+      estLevels.length > 0 &&
+      JSON.stringify(estLevels) === JSON.stringify(levelsOf('estadistico')) &&
+      JSON.stringify(rnLevels) === JSON.stringify(levelsOf('red_neuronal')) &&
+      /Red neuronal/.test(rnHead) &&
+      !/Est\./.test(rnHead),
+    `Est.: ${estLevels.join(', ')} (esperado ${levelsOf('estadistico').join(', ')}) · Red: ${rnLevels.join(', ')} (esperado ${levelsOf('red_neuronal').join(', ')})`,
+  );
+  await page.locator('#tab-historial .level-panel').screenshot({ path: path.join(OUT, '12g-celular-nivel-de-confianza.png') });
+  // vs: Más/Menos, Sí/No y Local/Visita del método elegido (el mismo de la otra vista), en general,
+  // por tipo de mercado y en cada día, con el filtro de nivel.
+  await page.click('#tab-historial .day-views button:text-is("vs")');
+  await page.click('#tab-historial .bet-filters button:text-is("Todos")');
+  const vsMethod = await page.$eval('#tab-historial .vs-panel select', (e) => e.value);
+  const vsPanelText = (await page.textContent('#tab-historial .vs-panel')).replace(/\s+/g, ' ');
+  const vsBlocks = await page.$$eval('.day-body > .vs-block', (els) => els.map((e) => `${e.querySelector('summary .fold-name').textContent}|${e.querySelectorAll('li').length}`));
+  const vsBets = hist.dayBets(savedDay, 'red_neuronal').filter((b) => hist.sideOf(b) && hist.isCurrentMarket(b));
+  const expectedVs = hist.SIDES.map(([id, name]) => [name, vsBets.filter((b) => hist.sideOf(b) === id).length]).filter(([, n]) => n).map(([name, n]) => `${name}|${n}`);
+  const savedIndex = JSON.parse(repo.get('docs/data/historial/index.json').text).days[DAY];
+  const indexSides = hist.sidesOf(hist.addSides(hist.addSides({}, savedIndex.methods.red_neuronal.vs?.main), savedIndex.methods.red_neuronal.vs?.baja));
+  const vsChipsShown = await page.$$eval('.day-line:has(b:text("vs ·")) .chip', (els) => els.map((e) => e.textContent.split(' ')[0]));
+  const vsDayRows = await page.$$eval('.day-body .vs-day tbody tr', (els) => els.length);
+  check(
+    'vs: Más/Menos, Sí/No y Local/Visita en general, por tipo de mercado y en cada día',
+    vsMethod === 'red_neuronal' &&
+      /En general/.test(vsPanelText) &&
+      /por tipo de mercado/.test(vsPanelText) &&
+      expectedVs.length > 0 &&
+      JSON.stringify(vsBlocks) === JSON.stringify(expectedVs) &&
+      JSON.stringify(vsChipsShown) === JSON.stringify(hist.SIDES.filter(([id]) => indexSides[id]?.n).map(([, name]) => name)) &&
+      vsDayRows > 0 &&
+      (await page.$$('.day-line:has(b:text("Errores de cuota"))')).length === 0 &&
+      !(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)),
+    `${vsMethod} · día: ${vsBlocks.join(', ')} (esperado ${expectedVs.join(', ')}) · chips ${vsChipsShown.join(', ')} · ${vsPanelText.slice(0, 200)}`,
+  );
+  await page.locator('#tab-historial .vs-panel').screenshot({ path: path.join(OUT, '12h-celular-vs.png') });
+  await page.locator('#tab-historial .day').first().screenshot({ path: path.join(OUT, '12i-celular-vs-dia.png') });
+  await page.click('#tab-historial .bet-filters button:text-is("Sin Baja")');
   const index = JSON.parse(repo.get('docs/data/historial/index.json').text).days[DAY];
   check('el resumen guarda los resultados de cada método', index.methods.estadistico.won + index.methods.estadistico.lost > 0 && index.methods.red_neuronal.won + index.methods.red_neuronal.lost > 0, JSON.stringify(index.methods).slice(0, 160));
   await page.click('#tab-historial .segmented button:has-text("Red neuronal")');

@@ -65,6 +65,7 @@ const app = {
     folds: new Map(), // bloques del detalle de cada día abiertos o cerrados a mano (id → abierto)
     // Historial, vista "Errores de cuota": lugar de la tabla de 3 × 3 y combinaciones que se ven en cada día.
     grid: { venue: 'all', n: 'todos', level: 'todas' },
+    pickMethod: 'estadistico', // Historial, vistas "Nivel de confianza" y "vs": método elegido
     index: null,
     network: null,
     openDays: new Set(),
@@ -346,6 +347,11 @@ app.setHistAll = (all) => {
 
 app.setHistMethod = (method) => {
   app.state.histMethod = method;
+  render();
+};
+
+app.setPickMethod = (method) => {
+  app.state.pickMethod = method;
   render();
 };
 
