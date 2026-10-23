@@ -33,3 +33,15 @@ test('red neuronal: sin red entrenada o con el estadístico, nada cambia', () =>
   const untrained = { forCandidate: () => null };
   assert.deepEqual(applyMethod(base, 'red_neuronal', untrained).map((c) => c.p), [0.52, 0.48]);
 });
+
+test('red neuronal sin entrenar: queda la probabilidad calibrada del estadístico, no la de antes de calibrar', () => {
+  // Más/Menos de jugador calibrado con el archivo diario: el modelo decía 84 %, calibrado 47 %.
+  const calibrated = [cand('over', 0.47, 8.5, { pRaw: 0.84 }), cand('under', 0.53, 8.5, { pRaw: 0.16 })];
+  const notTrained = { forCandidate: () => ({ trained: false, predict: (x, p) => p }) };
+  const out = applyMethod(calibrated, 'red_neuronal', notTrained);
+  assert.deepEqual(out.map((c) => c.p), [0.47, 0.53]);
+  assert.ok(out.every((c) => !c.net));
+  // Entrenada: corrige a partir de lo que aprendió (sin calibrar).
+  const trained = applyMethod(calibrated, 'red_neuronal', network);
+  assert.equal(Math.round(trained[0].p * 100) / 100, 0.74);
+});

@@ -580,8 +580,9 @@ export function baseCandidates(ev, d, offers, { xg, simulations = SIMULATIONS } 
     const t = CALIBRATION[`${ev.sport}:${c.market}`];
     if (t != null && c.pModel != null) c.pModel = calibrate(c.pModel, t);
     // Calibración del archivo diario (picks.liveCalibration), buscada con el lado 1 de
-    // cada línea: el otro lado es lo que falta. Solo para el estadístico: la red se
-    // entrenó con la probabilidad sin ella (pRaw) y la sigue recibiendo así.
+    // cada línea: el otro lado es lo que falta. Para el estadístico y para la red
+    // mientras no corrija; la red entrenada aprendió con la probabilidad sin ella (pRaw)
+    // y la sigue recibiendo así.
     // (Solo en líneas .5 o sin línea: con una entera, los dos lados no suman 100 %.)
     const live = c.pModel != null && (c.line == null || isHalfLine(c.line)) ? liveCalibration(ev.sport, c.market) : null;
     if (live) c.pLive = c.sel === FIRST_SIDE[c.spec?.t] ? calibrate(c.pModel, live.t, live.shift) : 1 - calibrate(1 - c.pModel, live.t, live.shift);
@@ -635,12 +636,17 @@ export function baseCandidates(ev, d, offers, { xg, simulations = SIMULATIONS } 
 }
 
 // Aplica el método: con red neuronal, la red especializada de cada mercado
-// (networks.NetworkSet) corrige la probabilidad base si ya está entrenada.
+// (networks.NetworkSet) corrige la probabilidad base si ya está entrenada. La red
+// aprendió con la probabilidad sin la calibración del archivo diario (pRaw) y la sigue
+// recibiendo así; sin red entrenada queda la del estadístico, calibrada (pBase): con
+// pRaw, los Más/Menos de jugador (calibrados desde el 20/10) llegaban a Alta con lo que
+// el modelo decía antes de calibrar (84 % en vez de 47 %).
 export function applyMethod(candidates, method, network) {
   const out = candidates.map((c) => {
-    const net = method === 'red_neuronal' && network ? network.forCandidate(c) : null;
+    const found = method === 'red_neuronal' && network ? network.forCandidate(c) : null;
+    const net = found?.trained ? found : null;
     const p = clamp(net ? net.predict(c.x, c.pRaw ?? c.pBase) : c.pBase, 0.001, 0.999);
-    return { ...c, p, ev: p * c.best.price - 1, ...(net?.trained ? { net: networkOf(c.sport, c.market) } : {}) };
+    return { ...c, p, ev: p * c.best.price - 1, ...(net ? { net: networkOf(c.sport, c.market) } : {}) };
   });
   // Los dos lados de una línea suman lo mismo que antes de corregir (100 %, o menos
   // si se puede devolver en una línea entera): la red aprendió con el lado más
