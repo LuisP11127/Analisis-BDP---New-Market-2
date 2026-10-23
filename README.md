@@ -293,8 +293,9 @@ autorizadas).
   guardan con cada análisis: con **listas desplegables** se elige el lugar, los
   partidos y la exigencia; arriba, una tabla de 3 × 3 del lugar elegido con
   aciertos, ganancia y ROI de cada combinación, marcada la de mejor ROI con al menos
-  10 resueltos (tocar una casilla la elige), y en cada día un bloque por
-  combinación elegida; empiezan con los análisis de esta versión)
+  10 resueltos (tocar una casilla la elige), y en cada día su propia tabla de
+  3 × 3 y un bloque por combinación elegida; empiezan con los análisis de esta
+  versión)
   y **Random Bets** (solo los días con sorteos, con cada sorteo).
   Todo va en **bloques plegables** con el resumen de cada uno (apuestas, aciertos,
   pendientes y ganancia): la tabla del día por nivel, los errores de cuota, cada

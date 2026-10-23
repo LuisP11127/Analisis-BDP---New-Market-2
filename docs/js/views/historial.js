@@ -354,10 +354,10 @@ function gridSelects(app) {
 }
 
 // Tabla de 3 × 3 del lugar elegido: aciertos, ganancia y ROI de los errores de cuota de
-// cada combinación (filas: últimos 5, 10 y 15; columnas: exigencia Baja, Media y Alta).
-// La de mejor ROI (con al menos 10 resueltos) va marcada; tocar una casilla la elige en
-// las listas desplegables.
-function erroresGridPanel(app, grid = {}, sport = 'todos') {
+// cada combinación (filas: últimos 5, 10 y 15; columnas: exigencia Baja, Media y Alta),
+// de todos los días o de uno. La de mejor ROI (con al menos 10 resueltos) va marcada;
+// tocar una casilla la elige en las listas desplegables.
+function gridTable(app, grid = {}, sport = 'todos') {
   const sel = app.state.grid;
   const mine = GRID.filter((g) => g.venue === sel.venue);
   const chosen = new Set(gridSelected(sel).map((g) => g.id));
@@ -387,24 +387,29 @@ function erroresGridPanel(app, grid = {}, sport = 'todos') {
   };
   return h(
     'div',
+    { class: 'table-wrap' },
+    h(
+      'table',
+      { class: 'grid-table' },
+      h('thead', {}, h('tr', {}, h('th', {}, VENUE_NAMES[sel.venue]), GRID_LEVELS.map((l) => h('th', {}, `Exigencia ${ERROR_LEVELS[l].name}`)))),
+      h('tbody', {}, GRID_NS.map((n) => h('tr', {}, h('th', {}, `Últimos ${n}`), GRID_LEVELS.map((l) => cell(gridOf(`${sel.venue}|${n}|${l}`)))))),
+    ),
+  );
+}
+
+// Panel de arriba: la tabla de todos los días, con las listas desplegables.
+function erroresGridPanel(app, grid = {}, sport = 'todos') {
+  return h(
+    'div',
     { class: 'panel grid-panel' },
     h('h3', {}, 'Errores de cuota por combinación'),
     h(
       'p',
       { class: 'note' },
-      'Los errores de cuota de cada análisis con las 18 combinaciones de lugar (Todos, o el local solo de local y la visita solo de visita), partidos (últimos 5, 10 o 15 de cada equipo o jugador) y exigencia, a 1 u cada uno. Una misma apuesta puede salir en varias combinaciones. Con las listas se elige el lugar de la tabla y qué combinaciones ver en cada día (o se toca una casilla). Se guardan desde esta versión: los días anteriores solo tienen la combinación elegida en la pestaña Errores de cuota.',
+      'Los errores de cuota de cada análisis con las 18 combinaciones de lugar (Todos, o el local solo de local y la visita solo de visita), partidos (últimos 5, 10 o 15 de cada equipo o jugador) y exigencia, a 1 u cada uno. Una misma apuesta puede salir en varias combinaciones. Con las listas se elige el lugar de la tabla y qué combinaciones ver en cada día (o se toca una casilla). Esta tabla suma todos los días; cada día tiene la suya. Se guardan desde esta versión: los días anteriores solo tienen la combinación elegida en la pestaña Errores de cuota.',
     ),
     gridSelects(app),
-    h(
-      'div',
-      { class: 'table-wrap' },
-      h(
-        'table',
-        { class: 'grid-table' },
-        h('thead', {}, h('tr', {}, h('th', {}, VENUE_NAMES[sel.venue]), GRID_LEVELS.map((l) => h('th', {}, `Exigencia ${ERROR_LEVELS[l].name}`)))),
-        h('tbody', {}, GRID_NS.map((n) => h('tr', {}, h('th', {}, `Últimos ${n}`), GRID_LEVELS.map((l) => cell(gridOf(`${sel.venue}|${n}|${l}`)))))),
-      ),
-    ),
+    gridTable(app, grid, sport),
   );
 }
 
@@ -424,18 +429,19 @@ const gridLine = (id) => (e) => {
   return errorLine({ ...e, avg, hits, of, h2h: null });
 };
 
-// Detalle del día: un bloque por combinación elegida (abierto si es una sola), con sus
-// errores por deporte, liga y partido.
-function erroresGridBody(app, date, day, sport = 'todos', ok = () => true) {
+// Detalle del día: su tabla de 3 × 3 (abierta) y un bloque por combinación elegida
+// (abierto si es una sola), con sus errores por deporte, liga y partido.
+function erroresGridBody(app, date, day, summary, sport = 'todos', ok = () => true) {
   if (!day) return h('div', { class: 'note' }, 'No se encontró el detalle de este día.');
+  const table = fold(app, `${date}|grid-tabla`, true, h('span', { class: 'fold-name' }, 'Tabla del día por combinación', h('span', { class: 'note' }, ` · ${VENUE_NAMES[app.state.grid.venue]}`)), gridTable(app, summary?.erroresGrid, sport), 'grid-day');
   const chosen = gridSelected(app.state.grid);
   const list = (day.erroresGrid || []).filter((e) => (sport === 'todos' || e.sport === sport) && ok(e) && chosen.some((g) => e.combos?.[g.id]));
-  if (!list.length) return h('div', { class: 'note' }, `Sin errores de cuota${sport === 'todos' ? '' : ` de ${sportOf(sport).name.toLowerCase()}`} de ${chosen.length === 1 ? 'esta combinación' : 'estas combinaciones'} este día${filtersNote(app, false)}.`);
+  if (!list.length) return [table, h('div', { class: 'note' }, `Sin errores de cuota${sport === 'todos' ? '' : ` de ${sportOf(sport).name.toLowerCase()}`} de ${chosen.length === 1 ? 'esta combinación' : 'estas combinaciones'} este día${filtersNote(app, false)}.`)];
   const events = dayEvents(day);
-  return chosen.map((g) => {
+  return [table, ...chosen.map((g) => {
     const bets = list.filter((e) => e.combos?.[g.id]);
     return bets.length ? fold(app, `${date}|grid|${g.id}`, chosen.length === 1, foldHead(h('span', { class: 'fold-name' }, gridName(g.id)), bets), betTree(app, `${date}|grid|${g.id}`, bets, events, gridLine(g.id)), 'grid-block') : null;
-  });
+  })];
 }
 
 // Resultados de un método: por nivel, combinadas y total de picks.
@@ -894,7 +900,7 @@ export function renderHistorial(root, app) {
           : filter === 'mercado'
             ? [state.dayCache.has(date) ? marketDayBody(app, date, day, sport, okStatus) : loading]
             : filter === 'errores'
-              ? [state.dayCache.has(date) ? erroresGridBody(app, date, day, sport, okStatus) : loading]
+              ? [state.dayCache.has(date) ? erroresGridBody(app, date, day, s, sport, okStatus) : loading]
             : [dayTablesFold(app, date, s, filter), state.dayCache.has(date) ? dayBody(app, date, day, filter, sport) : loading];
       box.append(h('div', { class: 'day-body' }, body));
     }
