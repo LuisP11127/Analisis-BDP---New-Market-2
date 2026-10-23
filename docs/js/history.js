@@ -31,7 +31,7 @@ export const dayPath = (date) => `data/historial/${date}.json`;
 export const rowsPath = (month) => `data/entrenamiento/${month}.json`;
 
 const METHOD_NAME = { estadistico: 'estadístico', red_neuronal: 'red neuronal' };
-const SUMMARY_VERSION = 5; // 3: nivel Baja fuera de los totales; 4: por tipo de mercado; 5: sin los mercados que ya no se analizan (los anteriores se recalculan)
+const SUMMARY_VERSION = 6; // 3: nivel Baja fuera de los totales; 4: por tipo de mercado; 5: sin los mercados que ya no se analizan; 6: lados de cada tipo de mercado (vs) (los anteriores se recalculan)
 
 // Versiones del análisis: los resultados de una no dicen nada de otra (otras líneas,
 // otro modelo), así que el Historial cuenta por defecto desde la actual. `from`: primer
@@ -425,6 +425,62 @@ export const playerOf = (market) => String(market).split('#')[1] || '';
 // Orden de las apuestas de un partido: por tipo de mercado (el de la lista) y por texto.
 export const compareBets = (a, b) => compareTypes(marketTypeOf(a.sport, a.market), marketTypeOf(b.sport, b.market)) || String(a.label).localeCompare(String(b.label), 'es');
 
+// ---- "vs": Más/Menos, Sí/No y Local/Visita ----
+
+// Lado de una apuesta: Más o Menos (Más/Menos, también de jugador), Sí o No (ambos
+// anotan) y Local o Visita (hándicap, también de córners, y ganador). Las demás
+// selecciones (empate...) no tienen lado.
+export const SIDES = [
+  ['over', 'Más'],
+  ['under', 'Menos'],
+  ['yes', 'Sí'],
+  ['no', 'No'],
+  ['home', 'Local'],
+  ['away', 'Visita'],
+];
+const SIDE_IDS = new Set(SIDES.map(([id]) => id));
+export const sideOf = (b) => (SIDE_IDS.has(b?.sel) ? b.sel : null);
+
+// Resultados por lado de cada tipo de mercado: { 'football|OU': { over: stats, under: stats }, ... }.
+export function sideStats(bets = []) {
+  const out = {};
+  for (const b of bets) {
+    const side = sideOf(b);
+    if (!side || !isCurrentMarket(b)) continue;
+    addResult(((out[marketTypeOf(b.sport, b.market).key] ||= {})[side] ||= emptyStats()), b.status, b.odds);
+  }
+  return out;
+}
+
+// En el resumen de cada día, cada resultado de "vs" va como [n, ganadas, perdidas,
+// nulas, pendientes, ganancia, apostadas] (el índice ocupa menos).
+const packStats = (s) => [s.n, s.won, s.lost, s.void, s.pending, Math.round(s.profit * 1000) / 1000, s.staked];
+const unpackStats = (a) => (Array.isArray(a) ? { n: a[0], won: a[1], lost: a[2], void: a[3], pending: a[4], profit: a[5], staked: a[6] } : a || emptyStats());
+const packSides = (byMarket) => Object.fromEntries(Object.entries(byMarket).map(([key, sides]) => [key, Object.fromEntries(Object.entries(sides).map(([side, s]) => [side, packStats(s)]))]));
+
+// Suma de resultados por lado de cada tipo de mercado (de varios días o de los dos
+// grupos de nivel), guardados o no como [n, ganadas...].
+export function addSides(into = {}, from = {}) {
+  for (const [key, sides] of Object.entries(from || {})) {
+    for (const [side, s] of Object.entries(sides)) {
+      const t = ((into[key] ||= {})[side] ||= emptyStats());
+      const u = unpackStats(s);
+      for (const k of Object.keys(t)) t[k] += u[k] || 0;
+    }
+  }
+  return into;
+}
+
+// Lados de todos los tipos de mercado (o de los de un deporte): { over: stats, ... }.
+export function sidesOf(byMarket = {}, sport = 'todos') {
+  const out = {};
+  for (const [key, sides] of Object.entries(byMarket)) {
+    if (sport !== 'todos' && !key.startsWith(`${sport}|`)) continue;
+    addSides(out, { all: sides });
+  }
+  return out.all || {};
+}
+
 // Resultados de una lista de apuestas a 1 u cada una: { n, won, lost, void, pending, profit, staked }.
 export function statsOf(bets = []) {
   const s = emptyStats();
@@ -463,7 +519,10 @@ export function daySummary(day) {
     // "Con valor": aparte de los picks y de sus totales.
     for (const p of valuePicks.values()) if (isCurrentMarket(p)) addResult(m.valor, p.status, p.odds);
     for (const k of valueCombos.values()) if (k.legs.every(isCurrentMarket)) addResult(m.valorCombos, k.status, k.odds);
-    const { byLevel: _levels, combos: _combos, valor: _valor, valorCombos: _valorCombos, ...plain } = m;
+    // "vs": por lado de cada tipo de mercado, aparte los de nivel Baja.
+    const list = [...picks.values()];
+    m.vs = { main: packSides(sideStats(list.filter((p) => p.level !== 'baja'))), baja: packSides(sideStats(list.filter((p) => p.level === 'baja'))) };
+    const { byLevel: _levels, combos: _combos, valor: _valor, valorCombos: _valorCombos, vs: _vs, ...plain } = m;
     out.byMethod[method] = plain;
   }
   // Errores de cuota: aparte de los métodos y de los totales de picks, también por deporte.
@@ -585,6 +644,9 @@ export function totals(index, { from = null } = {}) {
       add(t.valor, m.valor || {});
       add(t.valorCombos, m.valorCombos || {});
       for (const [k, v] of Object.entries(m.byLevel || {})) add((t.byLevel[k] ||= emptyStats()), v);
+      t.vs ||= { main: {}, baja: {} };
+      addSides(t.vs.main, m.vs?.main);
+      addSides(t.vs.baja, m.vs?.baja);
     }
   }
   return out;

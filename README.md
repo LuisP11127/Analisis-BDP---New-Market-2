@@ -283,8 +283,16 @@ autorizadas).
   archivo se guarda solo si nadie lo cambió desde que se leyó; si otro
   dispositivo (o pestaña) guardó en el medio, se vuelve a leer y el cambio se
   aplica encima, así no se pierde nada.
-  El **detalle de cada día** se ve de seis maneras: *Ambos*, *Estadístico*,
-  *Red neuronal*, **Por tipo de mercado** (las apuestas del día de los dos
+  El **detalle de cada día** se ve de ocho maneras: *Ambos*, *Estadístico*,
+  *Red neuronal*, **Nivel de confianza** (los picks del método elegido en una
+  lista desplegable —Estadístico o Red neuronal—, de todos los deportes juntos:
+  arriba, resueltas, aciertos, ganancia y ROI de Alta, Moderada-alta, Moderada y
+  Baja en todos los días; en cada día, un bloque por nivel con sus apuestas),
+  **vs** (los picks del método elegido por lado: Más frente a Menos, Sí frente a
+  No y Local frente a Visita —hándicap, también de córners, y ganador—; arriba, en
+  general y por tipo de mercado de fútbol y de básquet en todos los días; en cada
+  día, su tabla y un bloque por lado; sigue los filtros de nivel y de deporte),
+  **Por tipo de mercado** (las apuestas del día de los dos
   métodos y los errores de cuota, una vez cada una, agrupadas por mercado —goles,
   ambos anotan, córners, tarjetas, cada estadística de jugador...— con los
   aciertos y la ganancia de cada tipo; arriba, los resultados de cada tipo en todos
