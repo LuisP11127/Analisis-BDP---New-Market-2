@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { daySummary, needsRecord, totals, withPlayers } from '../docs/js/history.js';
+import { betFilter, compareBets, dayBets, daySummary, needsRecord, playerOf, totals, withPlayers } from '../docs/js/history.js';
 import { recordFromSofascore } from '../docs/js/analysis/records.js';
 import { settle } from '../docs/js/analysis/markets.js';
 
@@ -52,6 +52,41 @@ test('resumen del día por método, sin repetir picks ni combinadas', () => {
   assert.equal(rn.pending, 1);
   assert.equal(rn.combos.n, 0);
   assert.equal(s.pendingAll, 1);
+});
+
+test('detalle del día: cada apuesta vigente una vez, con el nivel de cada método', () => {
+  const bets = dayBets(day);
+  const by = Object.fromEntries(bets.map((b) => [`${b.eventId}|${b.key}`, b.by]));
+  // BTTS del partido 1: la mandaron los dos; el Más 2.5 del partido 2, el último análisis del estadístico.
+  assert.deepEqual(Object.keys(by).sort(), ['1|BTTS|yes|', '2|OU|over|2.5', '3|OU.corners|over|9.5']);
+  assert.deepEqual(Object.keys(by['1|BTTS|yes|']).sort(), ['estadistico', 'red_neuronal']);
+  assert.equal(by['2|OU|over|2.5'].estadistico.level, 'moderada_alta', 'el del análisis de las 15:00');
+  assert.deepEqual(Object.keys(by['3|OU.corners|over|9.5']), ['red_neuronal']);
+  assert.deepEqual(dayBets(day, 'estadistico').map((b) => `${b.eventId}|${b.key}`).sort(), ['1|BTTS|yes|', '2|OU|over|2.5']);
+});
+
+test('detalle del día: filtros de nivel y de resultado', () => {
+  const b = (levels, status) => ({ status, by: Object.fromEntries(levels.map((level, i) => [['estadistico', 'red_neuronal'][i], { level, p: 0.5 }])) });
+  const sinBaja = betFilter();
+  assert.equal(sinBaja(b(['baja'], 'won')), false);
+  assert.equal(sinBaja(b(['baja', 'moderada'], 'won')), true, 'un método le dio más que Baja');
+  assert.equal(betFilter({ level: 'baja' })(b(['baja', 'moderada'], 'won')), true);
+  assert.equal(betFilter({ level: 'baja' })(b(['moderada'], 'won')), false);
+  assert.equal(betFilter({ level: 'todos', status: 'won' })(b(['baja'], 'half_won')), true, 'medio ganada va con las ganadas');
+  assert.equal(betFilter({ level: 'todos', status: 'pending' })(b(['alta'], 'won')), false);
+  // Sin nivel (errores de cuota): solo cuenta el resultado.
+  assert.equal(betFilter()({ status: 'lost' }), true);
+  assert.equal(betFilter({ status: 'won' })({ status: 'lost' }), false);
+});
+
+test('detalle del día: jugador de cada apuesta y orden por tipo de mercado', () => {
+  assert.equal(playerOf('OU.pl_pts#LeBron James'), 'LeBron James');
+  assert.equal(playerOf('OU'), '');
+  const list = [
+    { sport: 'basketball', market: 'HCP', label: 'Lakers -3.5' },
+    { sport: 'basketball', market: 'OU', label: 'Más de 220.5 puntos' },
+  ];
+  assert.deepEqual(list.sort(compareBets).map((x) => x.market), ['OU', 'HCP'], 'en el orden de la lista de mercados');
 });
 
 test('totales de varios días por método', () => {

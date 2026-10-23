@@ -417,7 +417,7 @@ async function withoutExtension(browser, errors) {
   check('liquida con los resultados publicados', /Resultados: [1-9]\d* apuestas liquidadas/.test(toast), toast);
   await page.waitForTimeout(500);
   await page.click('.day-head');
-  await page.waitForSelector('.day-body .status-pill');
+  await page.waitForSelector('.day-body .status-pill', { state: 'attached' }); // dentro de los bloques plegados
   const pills = await page.$$eval('.day-body .status-pill', (els) => els.map((e) => e.textContent));
   check('sin apuestas pendientes tras liquidar', pills.length > 0 && !pills.includes('Pendiente'), pills.join(', '));
   const bigFiles = [...repo.entries()].filter(([, f]) => f.text.length > BIG_FILE).map(([p]) => p);
@@ -437,12 +437,15 @@ async function withoutExtension(browser, errors) {
   const settledValue = JSON.parse(repo.get(`docs/data/historial/${DAY}.json`).text).analyses.flatMap((a) => a.valuePicks || []);
   const estPanel = (await page.textContent('#tab-historial .grid2 .panel:has(h3:text("Análisis estadístico"))')).replace(/\s+/g, ' ');
   const valueLis = (await page.$$('.day-body .value-block > .leg-list > li')).length;
+  // En el día va cada una una vez (si los dos métodos la mandaron, con las dos etiquetas).
+  const histMod = await import(pathToFileURL(path.join(ROOT, 'docs/js/history.js')).href);
+  const valueOnce = histMod.dayBets(JSON.parse(repo.get(`docs/data/historial/${DAY}.json`).text), 'ambos', 'valuePicks').length;
   check(
     'Con valor: se liquidan y tienen su fila en cada método y su lista en cada día',
-    settledValue.length > 0 && settledValue.every((p) => p.status !== 'pending') && /Con valor \(aparte\) ?\d/.test(estPanel) && /Combinadas con valor/.test(estPanel) && valueLis === settledValue.length,
-    `${settledValue.map((p) => `${p.label}: ${p.status}`).join(', ')} · ${valueLis} en el día · ${estPanel.slice(-160)}`,
+    settledValue.length > 0 && settledValue.every((p) => p.status !== 'pending') && /Con valor \(aparte\) ?\d/.test(estPanel) && /Combinadas con valor/.test(estPanel) && valueOnce > 0 && valueLis === valueOnce,
+    `${settledValue.map((p) => `${p.label}: ${p.status}`).join(', ')} · ${valueLis} en el día (esperadas ${valueOnce}) · ${estPanel.slice(-160)}`,
   );
-  const errorLegs = await page.textContent('.day-body .analysis-block:has(.method-tag.errores)');
+  const errorLegs = await page.textContent('.day-body .errores-block');
   check('Errores de cuota: el día muestra los enfrentamientos de cada uno', /prom\. 9\.7 · 18 de 20 · enfrent\. 11\.5 \(6 de 6\)/.test(errorLegs.replace(/\s+/g, ' ')), errorLegs.replace(/\s+/g, ' ').slice(0, 300));
   // Random Bets: en su pestaña del detalle de cada día (en "Ambos" ya no salen).
   const randomInAmbos = (await page.$$('.day-line:has(b:text("Random Bets"))')).length + (await page.$$('.day-body .method-tag.random')).length;
@@ -721,15 +724,35 @@ async function betanoTabs(browser) {
     check('liquida las apuestas con los resultados', /Resultados: \d+ apuestas liquidadas/.test(toast), toast);
     await page.waitForTimeout(500);
     await page.click('.day-head');
-    await page.waitForSelector('.day-body .status-pill.won, .day-body .status-pill.lost');
+    await page.click('#tab-historial .bet-filters button:text-is("Todos")'); // con las de nivel Baja
+    await page.waitForSelector('.day-body .status-pill.won, .day-body .status-pill.lost', { state: 'attached' });
     const pills = await page.$$eval('.day-body .status-pill', (els) => els.map((e) => e.textContent));
     check('marca ganadas y perdidas', pills.includes('Ganada') && pills.includes('Perdida') && !pills.includes('Pendiente'), `${pills.length} apuestas`);
-    // Detalle del día por deporte y liga, con filtro por deporte.
-    const [histSports, histLeagues] = await page.$eval('.day-body .analysis-block', (b) => [
-      [...b.querySelectorAll('.grp-sport')].map((e) => e.textContent.trim()),
-      [...b.querySelector('.hist-sport').querySelectorAll('.grp-league')].map((e) => e.textContent.trim()),
+    // Detalle del día por deporte y liga, en bloques plegables con su resumen, con filtro por deporte.
+    const [histSports, histLeagues] = await page.$$eval('.day-body > .hist-sport', (els) => [
+      els.map((e) => e.querySelector(':scope > summary .grp-sport').textContent.trim()),
+      [...els[0].querySelectorAll(':scope > .hist-league > summary .grp-league')].map((e) => e.textContent.trim()),
     ]);
     check('el detalle del día va por deporte y liga', histSports[0] === '⚽ Fútbol' && histSports.length >= 2 && histLeagues.length >= 2 && histLeagues.join('|') === [...histLeagues].sort((a, b) => a.localeCompare(b, 'es')).join('|'), `${histSports.join(', ')} · ${histLeagues.join(' / ')}`);
+    const folds = await page.$$eval('.day-body > .hist-sport', (els) => els.map((e) => ({ open: e.open, stats: e.querySelector(':scope > summary .fold-stats').textContent, leagues: [...e.querySelectorAll('.hist-league')].map((l) => l.open) })));
+    check(
+      'el detalle del día va en bloques plegables, cerrados, con el resumen de cada uno',
+      folds.length >= 2 && folds.every((f) => !f.open && /\d+ apuestas?/.test(f.stats) && /\d+\/\d+/.test(f.stats) && f.leagues.every((o) => !o)),
+      JSON.stringify(folds).slice(0, 200),
+    );
+    // Básquet: dentro de cada partido, las de equipo y un bloque por jugador (sin repetir su nombre en cada apuesta).
+    const players = await page.$$eval('.day-body > .hist-sport .hist-match .hist-player', (els) => els.map((e) => ({ name: e.querySelector('summary .fold-name').textContent, lines: [...e.querySelectorAll('li b')].map((b) => b.textContent) })));
+    check('NBA: los jugadores agrupados dentro de su partido', players.length > 0 && players.every((p) => p.lines.length > 0 && p.lines.every((l) => !l.startsWith(`${p.name}:`))), JSON.stringify(players.slice(0, 2)));
+    // Filtros de nivel y de resultado: con todos los niveles se ven más; "Ganadas", solo ganadas.
+    const shownPicks = () => page.$$eval('.day-body > .hist-sport li', (els) => els.length);
+    const allLevels = await shownPicks();
+    await page.click('#tab-historial .bet-filters button:text-is("Sin Baja")');
+    const noBaja = await shownPicks();
+    await page.click('#tab-historial .bet-filters button:text-is("Ganadas")');
+    const wonPills = await page.$$eval('.day-body > .hist-sport .status-pill', (els) => [...new Set(els.map((e) => e.textContent))]);
+    await page.click('#tab-historial .bet-filters button:text-is("Todas")');
+    check('el detalle del día se filtra por nivel (de entrada sin Baja) y por resultado', allLevels > noBaja && noBaja === (await shownPicks()) && wonPills.join() === 'Ganada', `todos ${allLevels} · sin Baja ${noBaja} · ganadas: ${wonPills.join(', ')}`);
+    await page.click('#tab-historial .bet-filters button:text-is("Todos")');
     await page.click('#tab-historial .segmented.sports button:has-text("Béisbol")');
     const histBaseball = await page.$$eval('.day-body .grp-sport', (els) => [...new Set(els.map((e) => e.textContent.trim()))]);
     check('el detalle del día se filtra por deporte', histBaseball.join() === '⚾ Béisbol', histBaseball.join(', '));

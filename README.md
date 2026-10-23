@@ -289,6 +289,15 @@ autorizadas).
   ambos anotan, córners, tarjetas, cada estadística de jugador...— con los
   aciertos y la ganancia de cada tipo; arriba, los resultados de cada tipo en todos
   los días) y **Random Bets** (solo los días con sorteos, con cada sorteo).
+  Todo va en **bloques plegables** con el resumen de cada uno (apuestas, aciertos,
+  pendientes y ganancia): la tabla del día por nivel, los errores de cuota, cada
+  deporte, cada liga y cada partido; en el básquet, dentro de cada partido, las
+  apuestas de equipo y un bloque por **jugador**. En *Ambos* cada apuesta va una
+  vez (la última de cada mercado de cada partido, la que cuenta en los
+  resultados), con el nivel de cada método si no coinciden ("solo Est." o "solo
+  Red" si la mandó uno). Arriba se filtra por **nivel** (de entrada *Sin Baja*;
+  también *Todos* o *Solo Baja*) y por **resultado** (*Pendientes*, *Ganadas* o
+  *Perdidas*).
 - **Random Bets** (en Historial): eliges cuántas y el botón *Random Bets* las
   sortea entre todas las apuestas que mandó el análisis del día elegido arriba:
   los picks del estadístico y de la red neuronal (de todos los niveles; lo

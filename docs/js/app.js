@@ -60,6 +60,9 @@ const app = {
     levelFilter: 'todos', // nivel de confianza que se ve en la pestaña Análisis
     sportFilter: 'todos', // deporte que se ve en Análisis y en el detalle de cada día del Historial
     histMethod: 'ambos', // detalle de cada día en Historial: 'ambos' o un método
+    histLevel: 'sinbaja', // nivel de las apuestas que se ven en cada día (history.LEVEL_FILTERS)
+    histStatus: 'todas', // resultado de las apuestas que se ven en cada día (history.STATUS_FILTERS)
+    folds: new Map(), // bloques del detalle de cada día abiertos o cerrados a mano (id → abierto)
     index: null,
     network: null,
     openDays: new Set(),
@@ -340,6 +343,16 @@ app.setHistAll = (all) => {
 
 app.setHistMethod = (method) => {
   app.state.histMethod = method;
+  render();
+};
+
+app.setHistLevel = (level) => {
+  app.state.histLevel = level;
+  render();
+};
+
+app.setHistStatus = (status) => {
+  app.state.histStatus = status;
   render();
 };
 
