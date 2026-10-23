@@ -367,6 +367,11 @@ dialog { max-height: calc(100dvh - 32px); overflow-y: auto; }
 .grid-cell.empty { color: var(--muted); }
 .grid-cell.best { background: var(--ok-bg); }
 .grid-cell .best-tag { color: var(--ok); font-weight: 700; }
+.grid-cell { cursor: pointer; }
+.grid-cell.sel { outline: 2px solid var(--accent); outline-offset: -2px; }
+.grid-selects { margin: 4px 0 10px; }
+.grid-select { display: inline-flex; gap: 6px; align-items: center; }
+.grid-select select { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 6px 10px; }
 
 /* Datos: partidos con datos publicados y, al tocar uno, sus barras. */
 :root { --over: #2a78d6; --under: #e34948; --push: #898781; --thr: #17202a; }
