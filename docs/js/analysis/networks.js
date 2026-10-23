@@ -105,10 +105,11 @@ export class NetworkSet {
     return id ? this.nets[id] || null : null;
   }
 
-  // Probabilidad con la corrección de la red de ese mercado (sin red entrenada, la estadística).
+  // Probabilidad con la corrección de la red de ese mercado (sin red entrenada, la
+  // estadística, con su calibración).
   predict(c) {
     const net = this.forCandidate(c);
-    return net ? net.predict(c.x, c.pRaw ?? c.pBase) : c.pBase;
+    return net?.trained ? net.predict(c.x, c.pRaw ?? c.pBase) : c.pBase;
   }
 
   // Estado de cada red: { id, name, group, markets, trained, samples, meta }.
