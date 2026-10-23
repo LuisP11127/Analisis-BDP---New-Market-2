@@ -466,6 +466,19 @@ async function withoutExtension(browser, errors) {
       (await page.$$('.day-body .method-tag.estadistico, .day-body .method-tag.errores')).length === 0,
     `${settledRandom.map((b) => `${b.label}: ${b.status}`).join(', ')} · ${randomPanelText.slice(0, 120)} · ${randomLine} · en Ambos: ${randomInAmbos}`,
   );
+  // Errores de cuota por combinación: las 9 de partidos y exigencia, en una tabla de 3 × 3 y un bloque por combinación en cada día.
+  await page.click('#tab-historial .day-views button:has-text("Errores de cuota")');
+  const E = await import(pathToFileURL(path.join(ROOT, 'docs/js/errores.js')).href);
+  const savedGrid = JSON.parse(repo.get(`docs/data/historial/${DAY}.json`).text).erroresGrid || [];
+  const gridCells = await page.$$eval('#tab-historial .grid-table td', (els) => els.map((e) => e.textContent));
+  const gridBlocks = await page.$$eval('.day-body .grid-block', (els) => els.map((e) => `${e.querySelector('summary .fold-name').textContent}|${e.querySelectorAll('li').length}`));
+  const expectedBlocks = E.GRID.filter((g) => savedGrid.some((e) => e.combos[g.id])).map((g) => `Últimos ${g.n} · ${E.LEVELS[g.level].name}|${savedGrid.filter((e) => e.combos[g.id]).length}`);
+  check(
+    'Errores de cuota por combinación: tabla de 3 × 3 y un bloque por combinación en cada día',
+    savedGrid.length > 0 && savedGrid.some((e) => e.status !== 'pending') && gridCells.length === 9 && gridCells.some((t) => /%/.test(t)) && expectedBlocks.length > 0 && JSON.stringify(gridBlocks) === JSON.stringify(expectedBlocks) && (await page.$$('.day-line:has(b:text("Por combinación")) .chip')).length === expectedBlocks.length,
+    `${savedGrid.length} guardados · ${gridBlocks.join(', ')} · esperado ${expectedBlocks.join(', ')}`,
+  );
+  await page.locator('#tab-historial .grid-panel').screenshot({ path: path.join(OUT, '12d-celular-errores-por-combinacion.png') });
   // Por tipo de mercado: las apuestas del día (los dos métodos y los errores de cuota, una vez cada una) agrupadas.
   await page.click('#tab-historial .day-views button:has-text("Por tipo de mercado")');
   const hist = await import(pathToFileURL(path.join(ROOT, 'docs/js/history.js')).href);
