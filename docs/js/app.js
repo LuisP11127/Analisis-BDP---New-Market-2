@@ -63,6 +63,8 @@ const app = {
     histLevel: 'sinbaja', // nivel de las apuestas que se ven en cada día (history.LEVEL_FILTERS)
     histStatus: 'todas', // resultado de las apuestas que se ven en cada día (history.STATUS_FILTERS)
     folds: new Map(), // bloques del detalle de cada día abiertos o cerrados a mano (id → abierto)
+    // Historial, vista "Errores de cuota": lugar de la tabla de 3 × 3 y combinaciones que se ven en cada día.
+    grid: { venue: 'all', n: 'todos', level: 'todas' },
     index: null,
     network: null,
     openDays: new Set(),
@@ -323,7 +325,7 @@ async function runAnalysis(methods) {
     showTab('analisis');
     // Errores de cuota (lee los datos de los partidos): van al historial con el análisis.
     const errores = await views.errores.track().catch(() => []);
-    const erroresGrid = await views.errores.trackGrid().catch(() => []); // las 9 combinaciones, para compararlas
+    const erroresGrid = await views.errores.trackGrid().catch(() => []); // las 18 combinaciones, para compararlas
     for (const r of Object.values(results)) Object.assign(r, { errores, erroresGrid });
     if (store.canWrite()) {
       busy('Guardando en el historial…', '', 1);
@@ -344,6 +346,11 @@ app.setHistAll = (all) => {
 
 app.setHistMethod = (method) => {
   app.state.histMethod = method;
+  render();
+};
+
+app.setGrid = (patch) => {
+  Object.assign(app.state.grid, patch);
   render();
 };
 

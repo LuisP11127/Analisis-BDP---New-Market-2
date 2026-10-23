@@ -466,17 +466,46 @@ async function withoutExtension(browser, errors) {
       (await page.$$('.day-body .method-tag.estadistico, .day-body .method-tag.errores')).length === 0,
     `${settledRandom.map((b) => `${b.label}: ${b.status}`).join(', ')} · ${randomPanelText.slice(0, 120)} · ${randomLine} · en Ambos: ${randomInAmbos}`,
   );
-  // Errores de cuota por combinación: las 9 de partidos y exigencia, en una tabla de 3 × 3 y un bloque por combinación en cada día.
+  // Errores de cuota por combinación: las 18 de lugar, partidos y exigencia; tabla de 3 × 3 del lugar elegido y,
+  // en cada día, un bloque por combinación elegida con las listas desplegables.
   await page.click('#tab-historial .day-views button:has-text("Errores de cuota")');
   const E = await import(pathToFileURL(path.join(ROOT, 'docs/js/errores.js')).href);
   const savedGrid = JSON.parse(repo.get(`docs/data/historial/${DAY}.json`).text).erroresGrid || [];
   const gridCells = await page.$$eval('#tab-historial .grid-table td', (els) => els.map((e) => e.textContent));
-  const gridBlocks = await page.$$eval('.day-body .grid-block', (els) => els.map((e) => `${e.querySelector('summary .fold-name').textContent}|${e.querySelectorAll('li').length}`));
-  const expectedBlocks = E.GRID.filter((g) => savedGrid.some((e) => e.combos[g.id])).map((g) => `Últimos ${g.n} · ${E.LEVELS[g.level].name}|${savedGrid.filter((e) => e.combos[g.id]).length}`);
+  const gridBlocks = () => page.$$eval('.day-body .grid-block', (els) => els.map((e) => `${e.querySelector('summary .fold-name').textContent}|${e.querySelectorAll('li').length}|${e.open}`));
+  const blocksOf = (venue, n = null, level = null) =>
+    E.GRID.filter((g) => g.venue === venue && (n == null || g.n === n) && (level == null || g.level === level) && savedGrid.some((e) => e.combos[g.id])).map(
+      (g, _, list) => `Últimos ${g.n} · ${E.LEVELS[g.level].name} · ${E.VENUE_NAMES[g.venue]}|${savedGrid.filter((e) => e.combos[g.id]).length}|${list.length === 1}`,
+    );
+  const allBlocks = await gridBlocks();
+  const gridHead = await page.textContent('#tab-historial .grid-table thead');
+  await page.selectOption('#tab-historial .grid-select:has-text("Lugar") select', 'split');
+  const splitHead = await page.textContent('#tab-historial .grid-table thead');
+  const splitBlocks = await gridBlocks();
+  await page.selectOption('#tab-historial .grid-select:has-text("Lugar") select', 'all');
+  await page.selectOption('#tab-historial .grid-select:has-text("Partidos") select', '10');
+  await page.selectOption('#tab-historial .grid-select:has-text("Exigencia") select', 'media');
+  const oneBlock = await gridBlocks();
+  const selCells = await page.$$eval('#tab-historial .grid-table td.sel', (els) => els.length);
+  await page.screenshot({ path: path.join(OUT, '12e-celular-errores-una-combinacion.png'), fullPage: false });
+  await page.selectOption('#tab-historial .grid-select:has-text("Partidos") select', 'todos');
+  await page.selectOption('#tab-historial .grid-select:has-text("Exigencia") select', 'todas');
   check(
-    'Errores de cuota por combinación: tabla de 3 × 3 y un bloque por combinación en cada día',
-    savedGrid.length > 0 && savedGrid.some((e) => e.status !== 'pending') && gridCells.length === 9 && gridCells.some((t) => /%/.test(t)) && expectedBlocks.length > 0 && JSON.stringify(gridBlocks) === JSON.stringify(expectedBlocks) && (await page.$$('.day-line:has(b:text("Por combinación")) .chip')).length === expectedBlocks.length,
-    `${savedGrid.length} guardados · ${gridBlocks.join(', ')} · esperado ${expectedBlocks.join(', ')}`,
+    'Errores de cuota por combinación: 18 combinaciones, tabla de 3 × 3 por lugar y listas desplegables para elegir cuáles ver',
+    E.GRID.length === 18 &&
+      savedGrid.length > 0 &&
+      savedGrid.some((e) => e.status !== 'pending') &&
+      gridCells.length === 9 &&
+      gridCells.some((t) => /%/.test(t)) &&
+      /Todos/.test(gridHead) &&
+      /Local \/ Visita/.test(splitHead) &&
+      JSON.stringify(allBlocks) === JSON.stringify(blocksOf('all')) &&
+      JSON.stringify(splitBlocks) === JSON.stringify(blocksOf('split')) &&
+      JSON.stringify(oneBlock) === JSON.stringify(blocksOf('all', 10, 'media')) &&
+      oneBlock.length === 1 &&
+      selCells === 1 &&
+      (await page.$$('.day-line:has(b:text("Por combinación")) .chip')).length === blocksOf('all').length,
+    `${savedGrid.length} guardados · Todos: ${allBlocks.join(', ')} · Local / Visita: ${splitBlocks.join(', ')} · una: ${oneBlock.join(', ')} · esperado ${blocksOf('all', 10, 'media').join(', ')}`,
   );
   await page.locator('#tab-historial .grid-panel').screenshot({ path: path.join(OUT, '12d-celular-errores-por-combinacion.png') });
   // Por tipo de mercado: las apuestas del día (los dos métodos y los errores de cuota, una vez cada una) agrupadas.

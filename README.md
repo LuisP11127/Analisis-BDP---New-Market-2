@@ -288,11 +288,13 @@ autorizadas).
   métodos y los errores de cuota, una vez cada una, agrupadas por mercado —goles,
   ambos anotan, córners, tarjetas, cada estadística de jugador...— con los
   aciertos y la ganancia de cada tipo; arriba, los resultados de cada tipo en todos
-  los días), **Errores de cuota** (las 9 combinaciones de partidos —últimos 5, 10
-  y 15— y exigencia —Baja, Media y Alta— que se guardan con cada análisis, todas
-  con los partidos de todos los lugares: arriba una tabla de 3 × 3 con aciertos,
-  ganancia y ROI de cada una, marcada la de mejor ROI con al menos 10 resueltos, y
-  en cada día un bloque por combinación; empiezan con los análisis de esta versión)
+  los días), **Errores de cuota** (las 18 combinaciones de lugar —Todos o Local /
+  Visita—, partidos —últimos 5, 10 y 15— y exigencia —Baja, Media y Alta— que se
+  guardan con cada análisis: con **listas desplegables** se elige el lugar, los
+  partidos y la exigencia; arriba, una tabla de 3 × 3 del lugar elegido con
+  aciertos, ganancia y ROI de cada combinación, marcada la de mejor ROI con al menos
+  10 resueltos (tocar una casilla la elige), y en cada día un bloque por
+  combinación elegida; empiezan con los análisis de esta versión)
   y **Random Bets** (solo los días con sorteos, con cada sorteo).
   Todo va en **bloques plegables** con el resumen de cada uno (apuestas, aciertos,
   pendientes y ganancia): la tabla del día por nivel, los errores de cuota, cada

@@ -210,8 +210,8 @@ export function mergeRows(oldRows = [], newRows = []) {
 
 // Guarda uno o varios análisis del mismo día (p. ej. estadístico y red
 // neuronal hechos juntos) con un solo cambio por archivo, y sus errores de cuota
-// (result.errores, ya listos para el seguimiento: errores.trackedErrors) y los de las 9
-// combinaciones de partidos y exigencia (result.erroresGrid: errores.gridErrors).
+// (result.errores, ya listos para el seguimiento: errores.trackedErrors) y los de las 18
+// combinaciones de lugar, partidos y exigencia (result.erroresGrid: errores.gridErrors).
 export async function saveAnalysis(input) {
   const results = (Array.isArray(input) ? input : [input]).filter(Boolean);
   if (!results.length) return null;
@@ -474,7 +474,7 @@ export function daySummary(day) {
       addResult((out.errores.bySport[e.sport] ||= emptyStats()), e.status, e.odds);
     }
   }
-  // Errores de cuota de cada combinación de partidos y exigencia (errores.GRID), también por deporte.
+  // Errores de cuota de cada combinación de lugar, partidos y exigencia (errores.GRID), también por deporte.
   if (day.erroresGrid?.length) {
     out.erroresGrid = {};
     for (const e of day.erroresGrid) {
@@ -556,7 +556,7 @@ async function refreshIndex(days) {
 
 // Totales de los días desde `from` (fecha; sin `from`, todos): por método (con sus
 // niveles y combinadas), en conjunto, errores de cuota (también los de cada
-// combinación de partidos y exigencia), Random Bets y tipo de mercado.
+// combinación de lugar, partidos y exigencia), Random Bets y tipo de mercado.
 export function totals(index, { from = null } = {}) {
   const out = { all: emptyStats(), byLevel: {}, byMethod: {}, combos: emptyStats(), methods: {}, errores: { ...emptyStats(), bySport: {} }, erroresGrid: {}, random: { ...emptyStats(), bySport: {} }, byMarket: {} };
   const add = (a, b) => {
@@ -693,7 +693,7 @@ const monthsBack = (n) => {
 };
 
 // Apuestas de un día: picks y patas de combinadas de cada análisis, los errores de
-// cuota (los elegidos y los de las 9 combinaciones) y las de los sorteos de Random Bets.
+// cuota (los elegidos y los de las 18 combinaciones) y las de los sorteos de Random Bets.
 const legsOfDay = (day) => [
   ...day.analyses.flatMap((a) => [...a.picks, ...(a.combos || []).flatMap((k) => k.legs), ...(a.valuePicks || []), ...(a.valueCombos || []).flatMap((k) => k.legs)]),
   ...(day.errores || []),

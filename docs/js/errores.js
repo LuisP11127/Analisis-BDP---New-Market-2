@@ -180,20 +180,23 @@ export function trackedErrors(errors, { n, venue, level, run, created } = {}) {
   }));
 }
 
-// Combinaciones de partidos y exigencia que se siguen todas a la vez en el Historial
-// (vista "Errores de cuota" del detalle de cada día), con los partidos de todos los
-// lugares (Todos): '5|baja', '5|media'... '15|alta'.
+// Combinaciones de lugar, partidos y exigencia que se siguen todas a la vez en el
+// Historial (vista "Errores de cuota" del detalle de cada día): 9 con los partidos de
+// todos los lugares y 9 con el local de local y la visita de visita ('all|5|baja',
+// 'all|5|media'... 'split|15|alta').
+export const GRID_VENUES = ['all', 'split'];
+export const VENUE_NAMES = { all: 'Todos', split: 'Local / Visita' };
 export const GRID_NS = [5, 10, 15];
 export const GRID_LEVELS = ['baja', 'media', 'alta'];
-export const GRID = GRID_NS.flatMap((n) => GRID_LEVELS.map((level) => ({ id: `${n}|${level}`, n, level })));
+export const GRID = GRID_VENUES.flatMap((venue) => GRID_NS.flatMap((n) => GRID_LEVELS.map((level) => ({ id: `${venue}|${n}|${level}`, venue, n, level }))));
 
-// Errores de las 9 combinaciones para el seguimiento: cada apuesta una vez, con lo que
-// dijeron los datos en cada combinación que la encontró (combos: { '5|baja': [promedio,
-// partidos del lado del error, partidos] }).
+// Errores de las 18 combinaciones para el seguimiento: cada apuesta una vez, con lo que
+// dijeron los datos en cada combinación que la encontró (combos: { 'all|5|baja':
+// [promedio, partidos del lado del error, partidos] }).
 export function gridErrors(analysis, dataOf, { run, created } = {}) {
   const out = new Map();
   for (const g of GRID) {
-    const found = trackedErrors(findErrors(analysis, dataOf, { n: g.n, venue: 'all', level: g.level }), { run, created });
+    const found = trackedErrors(findErrors(analysis, dataOf, { n: g.n, venue: g.venue, level: g.level }), { run, created });
     for (const { settings: _settings, avg, hits, of, h2h: _h2h, z: _z, ...e } of found) {
       const key = `${e.eventId}|${e.key}`;
       if (!out.has(key)) out.set(key, { ...e, combos: {} });

@@ -129,23 +129,28 @@ test('errores de cuota en el seguimiento: se guardan como apuestas, se reemplaza
   assert.deepEqual([all.errores.won, all.errores.bySport.basketball.lost, all.all.n], [2, 2, 0]);
 });
 
-test('errores de cuota por combinación: las 9 de partidos y exigencia, cada apuesta una vez', async () => {
+test('errores de cuota por combinación: las 18 de lugar, partidos y exigencia, cada apuesta una vez', async () => {
   const { daySummary, totals } = await import('../docs/js/history.js');
-  assert.deepEqual(E.GRID.map((g) => g.id), ['5|baja', '5|media', '5|alta', '10|baja', '10|media', '10|alta', '15|baja', '15|media', '15|alta']);
+  assert.equal(E.GRID.length, 18);
+  assert.deepEqual(E.GRID.slice(0, 9).map((g) => g.id), ['all|5|baja', 'all|5|media', 'all|5|alta', 'all|10|baja', 'all|10|media', 'all|10|alta', 'all|15|baja', 'all|15|media', 'all|15|alta']);
+  assert.deepEqual([...new Set(E.GRID.map((g) => g.venue))], ['all', 'split']);
   // Totales 3, 3, 4, 1, 3, 5, 2, 3, 4, 2 (promedio 3.0 frente a 2.5): pasa con exigencia baja y media, no con alta.
   const mid = team([[2, 1], [1, 2], [3, 1], [1, 0], [2, 1], [3, 2], [1, 1], [2, 1], [2, 2], [1, 1]]);
   const grid = E.gridErrors(analysis([o('OU', 'over', 2.5, 1.85), o('OU', 'under', 2.5, 1.9)]), () => data(mid, mid), { run: 'r1', created: 'c1' });
   assert.equal(grid.length, 1, 'la misma apuesta en varias combinaciones va una vez');
   const [g] = grid;
   assert.deepEqual([g.key, g.status, g.odds, g.run], ['OU|over|2.5', 'pending', 1.85, 'r1']);
-  assert.ok(!Object.keys(g.combos).some((id) => id.endsWith('|alta')), Object.keys(g.combos).join(' '));
-  assert.ok(g.combos['10|media'] && g.combos['10|baja'], Object.keys(g.combos).join(' '));
-  assert.deepEqual(g.combos['10|media'], [3, 14, 20], 'promedio, partidos del lado del error y partidos de esa combinación');
+  assert.ok(!Object.keys(g.combos).includes('all|10|alta'), Object.keys(g.combos).join(' '));
+  assert.deepEqual(g.combos['all|10|media'], [3, 14, 20], 'promedio, partidos del lado del error y partidos de esa combinación');
+  // Local / Visita: el local solo de local y la visita solo de visita (5 de cada uno).
+  const split = Object.keys(g.combos).filter((id) => id.startsWith('split|'));
+  assert.ok(split.length > 0, Object.keys(g.combos).join(' '));
+  assert.equal(g.combos[split[0]][2], 10);
   // Resumen: cada combinación por separado (y por deporte), y cuenta en lo pendiente.
-  const day = { analyses: [], erroresGrid: [{ ...g, status: 'won' }, { ...g, eventId: 'fs:b', sport: 'basketball', status: 'lost', combos: { '5|alta': [1, 5, 6] } }, { ...g, eventId: 'fs:c', status: 'pending' }] };
+  const day = { analyses: [], erroresGrid: [{ ...g, status: 'won' }, { ...g, eventId: 'fs:b', sport: 'basketball', status: 'lost', combos: { 'split|5|alta': [1, 5, 6] } }, { ...g, eventId: 'fs:c', status: 'pending' }] };
   const s = daySummary(day);
-  assert.deepEqual([s.erroresGrid['10|media'].won, s.erroresGrid['10|media'].pending, s.erroresGrid['5|alta'].lost, s.erroresGrid['5|alta'].bySport.basketball.lost, s.pendingAll], [1, 1, 1, 1, 1]);
+  assert.deepEqual([s.erroresGrid['all|10|media'].won, s.erroresGrid['all|10|media'].pending, s.erroresGrid['split|5|alta'].lost, s.erroresGrid['split|5|alta'].bySport.basketball.lost, s.pendingAll], [1, 1, 1, 1, 1]);
   assert.equal(s.errores, undefined, 'aparte de los errores de la combinación elegida');
   const all = totals({ days: { d1: s, d2: s } });
-  assert.deepEqual([all.erroresGrid['10|media'].won, all.erroresGrid['5|alta'].bySport.basketball.lost], [2, 2]);
+  assert.deepEqual([all.erroresGrid['all|10|media'].won, all.erroresGrid['split|5|alta'].bySport.basketball.lost], [2, 2]);
 });
