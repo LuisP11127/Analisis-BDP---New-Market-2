@@ -210,7 +210,8 @@ export function mergeRows(oldRows = [], newRows = []) {
 
 // Guarda uno o varios análisis del mismo día (p. ej. estadístico y red
 // neuronal hechos juntos) con un solo cambio por archivo, y sus errores de cuota
-// (result.errores, ya listos para el seguimiento: errores.trackedErrors).
+// (result.errores, ya listos para el seguimiento: errores.trackedErrors) y los de las 9
+// combinaciones de partidos y exigencia (result.erroresGrid: errores.gridErrors).
 export async function saveAnalysis(input) {
   const results = (Array.isArray(input) ? input : [input]).filter(Boolean);
   if (!results.length) return null;
@@ -226,6 +227,7 @@ export async function saveAnalysis(input) {
       const next = old || { date, analyses: [] };
       next.analyses = next.analyses.filter((a) => !ids.has(a.id)).concat(stored);
       if (withErrors) next.errores = mergeTracked(next.errores, withErrors.errores, Object.keys(withErrors.events || {}));
+      if (withErrors?.erroresGrid?.length) next.erroresGrid = mergeTracked(next.erroresGrid, withErrors.erroresGrid, Object.keys(withErrors.events || {}));
       return next;
     },
     `Historial: análisis ${names} del ${date}`,
@@ -472,6 +474,17 @@ export function daySummary(day) {
       addResult((out.errores.bySport[e.sport] ||= emptyStats()), e.status, e.odds);
     }
   }
+  // Errores de cuota de cada combinación de partidos y exigencia (errores.GRID), también por deporte.
+  if (day.erroresGrid?.length) {
+    out.erroresGrid = {};
+    for (const e of day.erroresGrid) {
+      for (const id of Object.keys(e.combos || {})) {
+        const c = (out.erroresGrid[id] ||= { ...emptyStats(), bySport: {} });
+        addResult(c, e.status, e.odds);
+        addResult((c.bySport[e.sport] ||= emptyStats()), e.status, e.odds);
+      }
+    }
+  }
   // Random Bets: las apuestas de todos los sorteos del día, también por deporte.
   if (day.random?.length) {
     out.random = { ...emptyStats(), bySport: {}, draws: day.random.length };
@@ -487,7 +500,8 @@ export function daySummary(day) {
     for (const b of bets) addResult((out.byMarket[marketTypeOf(b.sport, b.market).key] ||= emptyStats()), b.status, b.odds);
   }
   const valorPending = Object.values(out.methods).reduce((n, m) => n + m.valor.pending + m.valorCombos.pending, 0);
-  out.pendingAll = out.pending + out.combos.pending + (out.byLevel.baja?.pending || 0) + (out.errores?.pending || 0) + (out.random?.pending || 0) + valorPending;
+  const gridPending = (day.erroresGrid || []).filter((e) => e.status === 'pending').length;
+  out.pendingAll = out.pending + out.combos.pending + (out.byLevel.baja?.pending || 0) + (out.errores?.pending || 0) + (out.random?.pending || 0) + valorPending + gridPending;
   return out;
 }
 
@@ -541,9 +555,10 @@ async function refreshIndex(days) {
 }
 
 // Totales de los días desde `from` (fecha; sin `from`, todos): por método (con sus
-// niveles y combinadas), en conjunto, errores de cuota, Random Bets y tipo de mercado.
+// niveles y combinadas), en conjunto, errores de cuota (también los de cada
+// combinación de partidos y exigencia), Random Bets y tipo de mercado.
 export function totals(index, { from = null } = {}) {
-  const out = { all: emptyStats(), byLevel: {}, byMethod: {}, combos: emptyStats(), methods: {}, errores: { ...emptyStats(), bySport: {} }, random: { ...emptyStats(), bySport: {} }, byMarket: {} };
+  const out = { all: emptyStats(), byLevel: {}, byMethod: {}, combos: emptyStats(), methods: {}, errores: { ...emptyStats(), bySport: {} }, erroresGrid: {}, random: { ...emptyStats(), bySport: {} }, byMarket: {} };
   const add = (a, b) => {
     for (const k of Object.keys(emptyStats())) a[k] += b[k] || 0;
   };
@@ -553,6 +568,11 @@ export function totals(index, { from = null } = {}) {
     add(out.combos, s.combos || {});
     add(out.errores, s.errores || {});
     for (const [k, v] of Object.entries(s.errores?.bySport || {})) add((out.errores.bySport[k] ||= emptyStats()), v);
+    for (const [id, c] of Object.entries(s.erroresGrid || {})) {
+      const t = (out.erroresGrid[id] ||= { ...emptyStats(), bySport: {} });
+      add(t, c);
+      for (const [k, v] of Object.entries(c.bySport || {})) add((t.bySport[k] ||= emptyStats()), v);
+    }
     add(out.random, s.random || {});
     for (const [k, v] of Object.entries(s.random?.bySport || {})) add((out.random.bySport[k] ||= emptyStats()), v);
     for (const [k, v] of Object.entries(s.byMarket || {})) add((out.byMarket[k] ||= emptyStats()), v);
@@ -638,7 +658,7 @@ function settleDay(day, results, now) {
       }
     }
   }
-  for (const e of day.errores || []) if (resolveLeg(e, results, now)) (resolved++, (changed = true));
+  for (const e of [...(day.errores || []), ...(day.erroresGrid || [])]) if (resolveLeg(e, results, now)) (resolved++, (changed = true));
   for (const b of randomBetsOf(day)) if (resolveLeg(b, results, now)) (resolved++, (changed = true));
   return { resolved, changed };
 }
@@ -673,10 +693,11 @@ const monthsBack = (n) => {
 };
 
 // Apuestas de un día: picks y patas de combinadas de cada análisis, los errores de
-// cuota y las de los sorteos de Random Bets.
+// cuota (los elegidos y los de las 9 combinaciones) y las de los sorteos de Random Bets.
 const legsOfDay = (day) => [
   ...day.analyses.flatMap((a) => [...a.picks, ...(a.combos || []).flatMap((k) => k.legs), ...(a.valuePicks || []), ...(a.valueCombos || []).flatMap((k) => k.legs)]),
   ...(day.errores || []),
+  ...(day.erroresGrid || []),
   ...randomBetsOf(day),
 ];
 
@@ -1024,6 +1045,9 @@ function mergeLocalDay(remote, local) {
   const have = new Set((merged.errores || []).map(errorKey));
   const extra = (local.errores || []).filter((e) => !have.has(errorKey(e)));
   if (extra.length) merged.errores = [...(merged.errores || []), ...extra];
+  const haveGrid = new Set((merged.erroresGrid || []).map(errorKey));
+  const extraGrid = (local.erroresGrid || []).filter((e) => !haveGrid.has(errorKey(e)));
+  if (extraGrid.length) merged.erroresGrid = [...(merged.erroresGrid || []), ...extraGrid];
   // Sorteos de Random Bets: los que no estén ya en GitHub.
   const draws = new Set((merged.random || []).map((r) => r.id));
   const moreDraws = (local.random || []).filter((r) => !draws.has(r.id));

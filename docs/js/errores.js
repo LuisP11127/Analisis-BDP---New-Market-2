@@ -180,6 +180,29 @@ export function trackedErrors(errors, { n, venue, level, run, created } = {}) {
   }));
 }
 
+// Combinaciones de partidos y exigencia que se siguen todas a la vez en el Historial
+// (vista "Errores de cuota" del detalle de cada día), con los partidos de todos los
+// lugares (Todos): '5|baja', '5|media'... '15|alta'.
+export const GRID_NS = [5, 10, 15];
+export const GRID_LEVELS = ['baja', 'media', 'alta'];
+export const GRID = GRID_NS.flatMap((n) => GRID_LEVELS.map((level) => ({ id: `${n}|${level}`, n, level })));
+
+// Errores de las 9 combinaciones para el seguimiento: cada apuesta una vez, con lo que
+// dijeron los datos en cada combinación que la encontró (combos: { '5|baja': [promedio,
+// partidos del lado del error, partidos] }).
+export function gridErrors(analysis, dataOf, { run, created } = {}) {
+  const out = new Map();
+  for (const g of GRID) {
+    const found = trackedErrors(findErrors(analysis, dataOf, { n: g.n, venue: 'all', level: g.level }), { run, created });
+    for (const { settings: _settings, avg, hits, of, h2h: _h2h, z: _z, ...e } of found) {
+      const key = `${e.eventId}|${e.key}`;
+      if (!out.has(key)) out.set(key, { ...e, combos: {} });
+      out.get(key).combos[g.id] = [avg, hits, of];
+    }
+  }
+  return [...out.values()];
+}
+
 // Junta los errores guardados del día con los de un análisis nuevo: los pendientes de
 // los partidos que se volvieron a analizar se reemplazan (cuenta lo último).
 export function mergeTracked(old = [], fresh = [], eventIds = []) {

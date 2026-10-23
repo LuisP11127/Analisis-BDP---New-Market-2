@@ -99,6 +99,14 @@ export class ErroresView {
     return a ? E.trackedErrors(this.errors(settings), { ...settings, run: a.run, created: a.created }) : [];
   }
 
+  // Errores de las 9 combinaciones de partidos y exigencia (errores.GRID) para el
+  // seguimiento de cada una en el Historial.
+  async trackGrid() {
+    await this.prepare();
+    const a = this.analysis();
+    return a && this.loadedRun === a.run ? E.gridErrors(a, (id) => this.data.get(id) || null, { run: a.run, created: a.created }) : [];
+  }
+
   errors(settings = this.st) {
     const a = this.analysis();
     if (!a || this.loadedRun !== a.run) return [];

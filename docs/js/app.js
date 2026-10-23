@@ -282,7 +282,7 @@ app.canSave = () => store.canWrite();
 // Guarda en el historial los análisis que aún no se guardaron.
 app.saveAnalyses = async (list = Object.values(app.state.analyses)) => {
   // También sin picks si tiene errores de cuota (el modelo pide más partidos que los errores).
-  const pending = list.filter((a) => a && !a.saved && (a.candidates.length || a.errores?.length));
+  const pending = list.filter((a) => a && !a.saved && (a.candidates.length || a.errores?.length || a.erroresGrid?.length));
   if (!pending.length || !store.canWrite()) return;
   try {
     await history.saveAnalysis(pending);
@@ -323,7 +323,8 @@ async function runAnalysis(methods) {
     showTab('analisis');
     // Errores de cuota (lee los datos de los partidos): van al historial con el análisis.
     const errores = await views.errores.track().catch(() => []);
-    for (const r of Object.values(results)) r.errores = errores;
+    const erroresGrid = await views.errores.trackGrid().catch(() => []); // las 9 combinaciones, para compararlas
+    for (const r of Object.values(results)) Object.assign(r, { errores, erroresGrid });
     if (store.canWrite()) {
       busy('Guardando en el historial…', '', 1);
       await app.saveAnalyses(Object.values(results));

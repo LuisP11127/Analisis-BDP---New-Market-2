@@ -358,6 +358,15 @@ dialog { max-height: calc(100dvh - 32px); overflow-y: auto; }
 .opinion { display: inline-flex; gap: 4px; align-items: baseline; }
 .day-intro .method-tag { margin-right: 4px; }
 .combo-item { display: grid; gap: 4px; }
+/* Historial: errores de cuota por combinación de partidos y exigencia (3 × 3). */
+.grid-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.grid-table th { font-size: 12px; color: var(--muted); text-align: left; padding: 6px; }
+.grid-table td { border: 1px solid var(--line); padding: 8px; vertical-align: top; }
+.grid-cell > * { display: block; }
+.grid-cell b { font-size: 20px; }
+.grid-cell.empty { color: var(--muted); }
+.grid-cell.best { background: var(--ok-bg); }
+.grid-cell .best-tag { color: var(--ok); font-weight: 700; }
 
 /* Datos: partidos con datos publicados y, al tocar uno, sus barras. */
 :root { --over: #2a78d6; --under: #e34948; --push: #898781; --thr: #17202a; }
