@@ -7,7 +7,7 @@
 // por jugador), filtrado por nivel y por resultado.
 import { MIN_REAL_TEST, MIN_SAMPLES } from '../analysis/neural.js';
 import { archiveResults, BOOKMAKERS, CALIBRATION_RESULTS, isCalibrated, isPlayerMarket, LEVELS, MAIN_LEVELS } from '../analysis/picks.js';
-import { addSides, betFilter, byMarketType, compareBets, CURRENT_VERSION, dayBets, emptyMethodStats, hitRate, isCurrentMarket, latestByMethod, LEVEL_FILTERS, marketBets, playerOf, RANDOM_ORIGINS, randomPool, roi, sideOf, SIDES, sideStats, sidesOf, sortedMarketTypes, statsOf, STATUS_FILTERS, totals, versionOf } from '../history.js';
+import { addSides, betFilter, byMarketType, compareBets, CURRENT_VERSION, dayBets, DRAW_KINDS, DRAW_LEVELS, drawKind, drawLabel, emptyMethodStats, hitRate, isCurrentMarket, latestByMethod, LEVEL_FILTERS, marketBets, playerOf, RANDOM_ORIGINS, randomPool, roi, sideOf, SIDES, sideStats, sidesOf, sortedMarketTypes, statsOf, STATUS_FILTERS, totals, versionOf } from '../history.js';
 import { ACTIVE_SPORTS, sportOf } from '../sports.js';
 import { fmtDateTime, fmtDay, fmtTime, groupBy, h, pct } from '../util.js';
 import { bySportAndLeague } from './grupos.js';
@@ -167,10 +167,17 @@ function errorLine(e) {
   );
 }
 
-// Random Bets: resultados de todos los sorteos, en total y por deporte.
+// Random Bets: resultados de todos los sorteos, en total, por tipo de sorteo (el general
+// y el de cada vista del detalle) y por deporte.
 function randomPanel(s = ZERO) {
-  const rows = [statsRow('Todas', s, 'total'), ...ACTIVE_SPORTS.filter((id) => s.bySport?.[id]?.n).map((id) => statsRow(`${sportOf(id).icon} ${sportOf(id).name}`, s.bySport[id]))];
-  return h('div', { class: 'panel' }, h('h3', {}, 'Random Bets'), h('p', { class: 'note' }, 'Las apuestas de todos los sorteos, a 1 u cada una.'), statsTable(rows));
+  const kinds = Object.keys(DRAW_KINDS).filter((id) => s.byKind?.[id]?.n);
+  const sports = ACTIVE_SPORTS.filter((id) => s.bySport?.[id]?.n);
+  const rows = [
+    statsRow('Todas', s, 'total'),
+    ...kinds.map((id, i) => statsRow(`🎲 ${id === 'general' ? 'General' : `Sorteo: ${DRAW_KINDS[id]}`}`, s.byKind[id], i ? '' : 'sep')),
+    ...sports.map((id, i) => statsRow(`${sportOf(id).icon} ${sportOf(id).name}`, s.bySport[id], i ? '' : 'sep')),
+  ];
+  return h('div', { class: 'panel' }, h('h3', {}, 'Random Bets'), h('p', { class: 'note' }, 'Las apuestas de todos los sorteos (el general y los de cada vista del detalle), a 1 u cada una.'), statsTable(rows));
 }
 
 // De dónde salió una apuesta (uno o varios métodos, o un error de cuota) y su cuota.
@@ -206,7 +213,7 @@ function randomDrawPanel(app) {
       : day?.analyses?.length || day?.errores?.length
         ? `Ya no quedan apuestas por jugar del ${dayName}: sus partidos empezaron o ya se liquidaron.`
         : `No hay análisis guardados del ${dayName}: lanza el análisis o elige otra fecha arriba.`;
-  const last = day?.random?.at(-1);
+  const last = (day?.random || []).filter((r) => drawKind(r) === 'general').at(-1);
   return h(
     'div',
     { class: 'panel random-panel' },
@@ -246,10 +253,89 @@ function randomBody(day, sport = 'todos', ok = () => true) {
       h(
         'div',
         { class: 'analysis-block' },
-        h('h4', {}, h('span', { class: 'method-tag random' }, 'Random Bets'), ` ${fmtDateTime(Date.parse(r.created))} · ${r.bets.length} de ${r.pool} ${r.pool === 1 ? 'apuesta' : 'apuestas'}`),
+        h(
+          'h4',
+          {},
+          h('span', { class: 'method-tag random' }, drawKind(r) === 'general' ? 'Random Bets' : `Sorteo · ${DRAW_KINDS[drawKind(r)]}`),
+          drawKind(r) === 'general' ? null : h('span', { class: 'draw-label' }, ` ${r.label || drawLabel(r.scope)}`),
+          h('span', { class: 'note' }, ` · ${fmtDateTime(Date.parse(r.created))} · ${r.bets.length} de ${r.pool} ${r.pool === 1 ? 'apuesta' : 'apuestas'}`),
+        ),
         h('ul', { class: 'leg-list' }, byStart(r.bets.filter(shown)).map(randomLine)),
       ),
     );
+}
+
+// ---- Sorteo de cada vista del detalle ----
+
+// Vistas con su sorteo (Random Bets tiene el suyo, el general, arriba).
+const DRAW_VIEWS = new Set(['ambos', 'estadistico', 'red_neuronal', 'nivel', 'vs', 'mercado', 'errores']);
+const SIDE_OPTIONS = [['todos', 'Todos los lados'], ...SIDES];
+
+// Lo elegido para el sorteo de una vista (scope de history.randomPool). En "Nivel de
+// confianza" y "vs", del método elegido en la vista; en "Por tipo de mercado", type.
+function drawScope(view, d, method, type) {
+  if (view === 'nivel') return { view, method, level: d.level };
+  if (view === 'vs') return { view, method, side: d.side, level: d.level, sport: d.sport };
+  if (view === 'mercado') return { view, type };
+  if (view === 'errores') return { view, combo: `${d.venue}|${d.n}|${d.exig}`, sport: d.sport };
+  return { view, level: d.level, sport: d.sport };
+}
+
+// Bloque plegable "Sorteo de esta vista": sus listas desplegables, cuántas y el botón,
+// entre las apuestas por jugar del día elegido arriba que cumplen lo elegido. Cada
+// sorteo se guarda en el día y se ve (con lo elegido) en Random Bets.
+function viewDrawPanel(app, view) {
+  const { state } = app;
+  const date = state.date;
+  const loaded = state.dayCache.has(date);
+  if (!loaded) app.ensureDay(date);
+  const day = state.dayCache.get(date);
+  const d = state.draw;
+  const now = Date.now();
+  const set = (key) => (v) => app.setDraw({ [key]: v });
+  // Tipos de mercado con apuestas por jugar del día (los de la vista "Por tipo de mercado").
+  const types = view === 'mercado' && loaded ? byMarketType(marketBets(day).filter((b) => b.status === 'pending' && b.start > now && b.odds > 1 && isCurrentMarket(b))) : [];
+  const type = types.some((t) => t.key === d.type) ? d.type : types[0]?.key || '';
+  const scope = drawScope(view, d, state.pickMethod, type);
+  const pool = loaded && (view !== 'mercado' || type) ? randomPool(day, now, scope) : [];
+  const sportBox = selectBox('Deporte', d.sport, [['todos', 'Todos'], ...ACTIVE_SPORTS.map((id) => [id, `${sportOf(id).icon} ${sportOf(id).name}`])], set('sport'));
+  const levelBox = selectBox('Nivel', d.level, DRAW_LEVELS, set('level'));
+  const boxes = {
+    nivel: [levelBox],
+    vs: [selectBox('Lado', d.side, SIDE_OPTIONS, set('side')), levelBox, sportBox],
+    mercado: types.length ? [selectBox('Tipo de mercado', type, types.map((t) => [t.key, `${sportOf(t.sport).icon} ${t.name} (${t.bets.length})`]), set('type'))] : [],
+    errores: [
+      selectBox('Lugar', d.venue, GRID_VENUES.map((v) => [v, VENUE_NAMES[v]]), set('venue')),
+      selectBox('Partidos', d.n, GRID_NS.map((n) => [String(n), `Últimos ${n}`]), set('n')),
+      selectBox('Exigencia', d.exig, GRID_LEVELS.map((l) => [l, ERROR_LEVELS[l].name]), set('exig')),
+      sportBox,
+    ],
+  }[view] || [levelBox, sportBox];
+  const dayName = fmtDay(date).toLowerCase();
+  const status = !loaded
+    ? 'Leyendo las apuestas del día…'
+    : pool.length
+      ? `${plural(pool.length, 'apuesta', 'apuestas')} por jugar del ${dayName} con lo elegido.`
+      : day?.analyses?.length || day?.errores?.length
+        ? `No quedan apuestas por jugar del ${dayName} con lo elegido: sus partidos empezaron, ya se liquidaron o no hay de este tipo.`
+        : `No hay análisis guardados del ${dayName}: lanza el análisis o elige otra fecha arriba.`;
+  const input = h('input', { type: 'number', class: 'random-n', min: 1, max: 99, step: 1, value: String(state.randomN), inputmode: 'numeric', onchange: (e) => app.setRandomN(e.target.value) });
+  const last = (day?.random || []).filter((r) => drawKind(r) === view).at(-1);
+  const methodNote = ['nivel', 'vs'].includes(view) ? ` Del método elegido en la vista (${SHORT[state.pickMethod]}).` : '';
+  return fold(
+    app,
+    `draw|${view}`,
+    false,
+    [h('span', { class: 'fold-name' }, h('b', {}, '🎲 Sorteo de esta vista'), h('span', { class: 'note' }, ` · ${fmtDay(date)}`)), h('span', { class: 'fold-stats' }, h('span', { class: 'chip' }, loaded ? `${pool.length} por jugar` : '…'))],
+    [
+      h('p', { class: 'note' }, `Sortea entre las apuestas por jugar del día elegido arriba que cumplen lo elegido aquí (igual que Random Bets: cada mercado de cada partido con la misma probabilidad).${methodNote} Cada sorteo se guarda en el historial del día y se sigue en la vista Random Bets.`),
+      h('div', { class: 'toolbar grid-selects' }, boxes),
+      h('div', { class: 'random-head' }, h('span', { class: 'draw-label' }, drawLabel(scope)), h('label', { class: 'random-count' }, 'Cuántas', input), h('button', { class: 'btn primary', disabled: !app.canSave() || !pool.length, onclick: () => app.randomBets(input.value, scope) }, h('span', { 'aria-hidden': 'true' }, '🎲 '), 'Sortear')),
+      h('p', { class: 'note random-pool' }, status),
+      last ? h('div', { class: 'random-last' }, h('h4', {}, `Último sorteo de esta vista: ${fmtDateTime(Date.parse(last.created))} · ${last.label || drawLabel(last.scope)} · ${last.bets.length} de ${last.pool}`), h('ul', { class: 'leg-list' }, byStart(last.bets).map(randomLine))) : null,
+    ],
+    'draw-block',
+  );
 }
 
 // Por tipo de mercado: resultados de todos los días (cada apuesta una vez, de
@@ -696,6 +782,14 @@ const scoreOf = (bets) => {
 };
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
+// Desplegar o plegar todos los bloques del día (se recuerda como si se tocaran uno por uno).
+const foldAllBar = () => {
+  const all = (open) => (e) => {
+    for (const el of e.currentTarget.closest('.day-body').querySelectorAll('details.fold')) if (el.open !== open) el.open = open;
+  };
+  return h('div', { class: 'toolbar fold-all' }, h('button', { class: 'btn small', onclick: all(true) }, '▾ Desplegar todo'), h('button', { class: 'btn small ghost', onclick: all(false) }, '▸ Plegar todo'));
+};
+
 // Bloque plegable (deporte, liga, partido, jugador...). Lo que se abre o se cierra
 // se recuerda mientras la página está abierta (state.folds); si no, `open` de fábrica.
 function fold(app, id, open, summary, body, cls = '') {
@@ -961,6 +1055,7 @@ export function renderHistorial(root, app) {
   if (filter === 'errores') root.append(erroresGridPanel(app, t.erroresGrid, sport));
   if (filter === 'nivel') root.append(levelPanel(app, t));
   if (filter === 'vs') root.append(vsPanel(app, t, sport));
+  if (DRAW_VIEWS.has(filter)) root.append(viewDrawPanel(app, filter));
   // Random Bets: solo los días con sorteos; errores por combinación, solo los días que los tienen.
   const shown = filter === 'random' ? dates.filter((d) => index.days[d].random?.n) : filter === 'errores' ? dates.filter((d) => index.days[d].erroresGrid) : dates;
   if (!shown.length && filter === 'random') root.append(h('div', { class: 'empty' }, 'Todavía no hay sorteos de Random Bets: hazlos con el botón Random Bets de arriba.'));
@@ -1035,7 +1130,7 @@ export function renderHistorial(root, app) {
                 : filter === 'vs'
                   ? [state.dayCache.has(date) ? vsDayBody(app, date, day, sport) : loading]
             : [dayTablesFold(app, date, s, filter), state.dayCache.has(date) ? dayBody(app, date, day, filter, sport) : loading];
-      box.append(h('div', { class: 'day-body' }, body));
+      box.append(h('div', { class: 'day-body' }, state.dayCache.has(date) ? foldAllBar() : null, body));
     }
     root.append(box);
   }

@@ -407,6 +407,34 @@ async function withoutExtension(browser, errors) {
   );
   check('Random Bets: sin desplazamiento horizontal en el celular', !(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)));
   await page.locator('.random-panel').screenshot({ path: path.join(OUT, '11-celular-random-bets.png') });
+  // Sorteo de una vista del detalle: en "Errores de cuota", entre los de la combinación elegida
+  // (de entrada: últimos 10, exigencia Media, todos los partidos), guardado con lo elegido.
+  await page.click('#tab-historial .day-views button:has-text("Errores de cuota")');
+  await page.click('#tab-historial .draw-block > summary');
+  await page.waitForFunction(() => /por jugar/.test(document.querySelector('#tab-historial .draw-block .random-pool')?.textContent || ''), null, { timeout: 15000 });
+  const viewPool = await page.textContent('#tab-historial .draw-block .random-pool');
+  const inCombo = (JSON.parse(repo.get(`docs/data/historial/${DAY}.json`).text).erroresGrid || []).filter((e) => e.combos?.['all|10|media'] && e.status === 'pending');
+  const comboKeys = new Set(inCombo.map((e) => `${e.eventId}|${e.market}|${e.sel}|${e.line}`));
+  await page.fill('#tab-historial .draw-block .random-n', '2');
+  await page.click('#tab-historial .draw-block button:has-text("Sortear")');
+  await page.waitForFunction(() => /Errores de cuota ·|No se pudo|No quedan/.test(document.querySelector('#toast').textContent), null, { timeout: 15000 });
+  const viewToast = await page.textContent('#toast');
+  await page.waitForSelector('#tab-historial .draw-block .random-last li');
+  const viewDraw = (JSON.parse(repo.get(`docs/data/historial/${DAY}.json`).text).random || [])[1];
+  check(
+    'Sorteo de una vista: en Errores de cuota, entre los de la combinación elegida, guardado con lo elegido',
+    inCombo.length > 0 &&
+      new RegExp(`^${inCombo.length} apuestas? por jugar`).test(viewPool) &&
+      viewDraw?.scope?.view === 'errores' &&
+      viewDraw.scope.combo === 'all|10|media' &&
+      viewDraw.label === 'Errores de cuota · Últimos 10 · Exigencia Media · Lugar: Todos' &&
+      viewDraw.bets.length === Math.min(2, new Set(inCombo.map((e) => `${e.eventId}|${e.market}`)).size) &&
+      viewDraw.bets.every((b) => comboKeys.has(`${b.eventId}|${b.market}|${b.sel}|${b.line}`) && b.from.join() === 'errores') &&
+      (await page.$$('#tab-historial .draw-block .random-last li')).length === viewDraw.bets.length,
+    `${viewPool} · ${viewToast} · ${JSON.stringify(viewDraw?.bets?.map((b) => b.label))}`,
+  );
+  await page.locator('#tab-historial .draw-block').screenshot({ path: path.join(OUT, '11b-celular-sorteo-de-una-vista.png') });
+  await page.click('#tab-historial .day-views button:has-text("Ambos")');
   await page.evaluate(() => {
     const real = Date.now.bind(Date);
     Date.now = () => real() + 36 * 3600000;
@@ -453,16 +481,22 @@ async function withoutExtension(browser, errors) {
   const settledRandom = JSON.parse(repo.get(`docs/data/historial/${DAY}.json`).text).random[0].bets;
   const randomPanelText = (await page.textContent('#tab-historial .grid2 .panel:has(h3:text("Random Bets"))')).replace(/\s+/g, '');
   const randomLine = await page.textContent('.day-line:has(b:text("Random Bets"))');
+  // Los dos sorteos (el general y el de Errores de cuota), cada uno con su tipo.
+  const allRandom = JSON.parse(repo.get(`docs/data/historial/${DAY}.json`).text).random.flatMap((r) => r.bets);
+  const resolvedRandom = allRandom.filter((b) => ['won', 'lost', 'half_won', 'half_lost'].includes(b.status)).length;
   check(
     'Random Bets: se liquidan y tienen su pestaña en el detalle de cada día',
     randomInAmbos === 0 &&
-      settledRandom.every((b) => b.status !== 'pending') &&
-      /Todas3/.test(randomPanelText) &&
-      /1 sorteo/.test(randomLine) &&
+      allRandom.every((b) => b.status !== 'pending') &&
+      new RegExp(`Todas${resolvedRandom}`).test(randomPanelText) &&
+      /🎲General/.test(randomPanelText) &&
+      /🎲Sorteo:Erroresdecuota/.test(randomPanelText) &&
+      /2 sorteos/.test(randomLine) &&
       /\d\/\d/.test(randomLine) &&
       (await page.$$('.day-line:has(b:text("Errores de cuota"))')).length === 0 &&
-      (await page.$$('.day-body .method-tag.random')).length === 1 &&
-      (await page.$$('.day-body .analysis-block:has(.method-tag.random) li')).length === 3 &&
+      (await page.$$('.day-body .method-tag.random')).length === 2 &&
+      (await page.$$('.day-body .method-tag.random:text("Sorteo · Errores de cuota")')).length === 1 &&
+      (await page.$$('.day-body .analysis-block:has(.method-tag.random) li')).length === allRandom.length &&
       (await page.$$('.day-body .method-tag.estadistico, .day-body .method-tag.errores')).length === 0,
     `${settledRandom.map((b) => `${b.label}: ${b.status}`).join(', ')} · ${randomPanelText.slice(0, 120)} · ${randomLine} · en Ambos: ${randomInAmbos}`,
   );
@@ -604,6 +638,13 @@ async function withoutExtension(browser, errors) {
   check('cada día cuenta los aciertos por nivel, con su porcentaje', levelChips.length > 0 && levelChips.every(chipOk) && levelChips.some((t) => /%/.test(t)), levelChips.join(' | '));
   const dayTable = await page.textContent('.day-body .day-table');
   check('el día abierto muestra la tabla por nivel', /Red neuronal: aciertos del día por nivel/.test(dayTable) && /Total sin Baja/.test(dayTable) && /Total con Baja/.test(dayTable), dayTable.replace(/\s+/g, ' ').slice(0, 160));
+  // Desplegar y plegar todos los bloques del día con un botón.
+  const dayBody = page.locator('#tab-historial .day-body').first();
+  await dayBody.locator('.fold-all button:text-is("▾ Desplegar todo")').click();
+  const openAll = await dayBody.evaluate((el) => [...el.querySelectorAll('details.fold')].map((d) => d.open));
+  await dayBody.locator('.fold-all button:text-is("▸ Plegar todo")').click();
+  const closedAll = await dayBody.evaluate((el) => [...el.querySelectorAll('details.fold')].filter((d) => d.open).length);
+  check('Desplegar todo abre todos los bloques del día y Plegar todo los cierra', openAll.length > 2 && openAll.every(Boolean) && closedAll === 0, `${openAll.filter(Boolean).length} de ${openAll.length} abiertos · ${closedAll} tras plegar`);
   // Resultados de la versión actual del análisis (por defecto) o de todo el historial.
   const versionBar = await page.textContent('#tab-historial .version-bar');
   await page.click('#tab-historial .version-bar button:has-text("Todo el historial")');
@@ -611,6 +652,37 @@ async function withoutExtension(browser, errors) {
   await page.click('#tab-historial .version-bar button:has-text("Versión actual")');
   check('el Historial cuenta desde la versión actual o todo el historial', /Versión actual \(desde el/.test(versionBar) && allActive === 'Todo el historial', `${versionBar.replace(/\s+/g, ' ')} · ${allActive}`);
   await page.screenshot({ path: path.join(OUT, '8-celular-historial.png'), fullPage: false });
+  // Ruta: la presentación con los resultados, la ruta y las apuestas del día.
+  await page.click('.tabs button[data-tab="ruta"]');
+  await page.waitForSelector('#tab-ruta .slide');
+  const steps = await page.$$eval('#tab-ruta .ruta-step', (els) => els.map((e) => e.textContent));
+  const tiles = (await page.$$('#tab-ruta .tile')).length;
+  await page.locator('#tab-ruta .slide').screenshot({ path: path.join(OUT, '13-celular-ruta-inicio.png') });
+  await page.click('#tab-ruta .ruta-nav button:has-text("Siguiente")');
+  const lines = (await page.$$('#tab-ruta .line-chart path.line')).length;
+  await page.locator('#tab-ruta .slide').screenshot({ path: path.join(OUT, '13b-celular-ruta-dinero.png') });
+  await page.click('#tab-ruta .ruta-step:has-text("6.")');
+  const heat = (await page.$$('#tab-ruta .heatmap td')).length;
+  await page.click('#tab-ruta .ruta-step:has-text("8.")');
+  const routeSlide = await page.textContent('#tab-ruta .slide');
+  await page.click('#tab-ruta .ruta-step:has-text("9.")');
+  const todaySlide = await page.textContent('#tab-ruta .slide');
+  await page.click('#tab-ruta .segmented button:has-text("Todo seguido")');
+  const allSlides = (await page.$$('#tab-ruta .slide')).length;
+  check(
+    'Ruta: 9 diapositivas con los resultados, gráficos, la ruta y las apuestas del día',
+    steps.length === 9 &&
+      tiles === 4 &&
+      lines === 4 &&
+      heat === 18 &&
+      /Para seguir/.test(routeSlide) &&
+      /Para evitar/.test(routeSlide) &&
+      /Hoy, según la ruta/.test(todaySlide) &&
+      allSlides === 9 &&
+      !(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)),
+    `${steps.length} pasos · ${tiles} tarjetas · ${lines} líneas · ${heat} casillas · ${allSlides} diapositivas`,
+  );
+  await page.click('#tab-ruta .segmented button:has-text("Presentación")');
   await page.click('.tabs button[data-tab="partidos"]');
   // El reloj de la página va 36 horas adelante (para liquidar): los datos publicados quedan viejos.
   const stale = await page.textContent('.source-bar');

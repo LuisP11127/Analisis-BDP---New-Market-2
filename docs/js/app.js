@@ -13,6 +13,7 @@ import { DatosView } from './views/datos.js';
 import { ErroresView } from './views/errores.js';
 import { analysisText, renderAnalisis, viewSport } from './views/analisis.js';
 import { renderHistorial } from './views/historial.js';
+import { renderRuta } from './views/ruta.js';
 
 const $ = (sel) => document.querySelector(sel);
 const LS = {
@@ -66,6 +67,10 @@ const app = {
     // Historial, vista "Errores de cuota": lugar de la tabla de 3 × 3 y combinaciones que se ven en cada día.
     grid: { venue: 'all', n: 'todos', level: 'todas' },
     pickMethod: 'estadistico', // Historial, vistas "Nivel de confianza" y "vs": método elegido
+    // Historial: lo elegido en el sorteo de cada vista del detalle (history.randomPool, scope).
+    draw: { sport: 'todos', level: 'todos', side: 'todos', type: '', venue: 'all', n: '10', exig: 'media' },
+    // Pestaña Ruta: diapositiva, todas seguidas, método y deporte de los gráficos que los tienen.
+    ruta: { slide: 0, all: false, method: 'estadistico', mktSport: 'todos', errSport: 'todos' },
     index: null,
     network: null,
     openDays: new Set(),
@@ -161,13 +166,14 @@ function render() {
   if (app.state.tab === 'errores') views.errores.render();
   if (app.state.tab === 'analisis') renderAnalisis($('#tab-analisis'), app);
   if (app.state.tab === 'historial') renderHistorial($('#tab-historial'), app);
+  if (app.state.tab === 'ruta' && $('#tab-ruta')) renderRuta($('#tab-ruta'), app);
 }
 
 function showTab(tab) {
   app.state.tab = tab;
   for (const b of document.querySelectorAll('.tabs button')) b.classList.toggle('active', b.dataset.tab === tab);
   // Sin la sección (un index.html anterior todavía en la caché del navegador), se salta.
-  for (const t of ['partidos', 'datos', 'errores', 'analisis', 'historial']) if ($(`#tab-${t}`)) $(`#tab-${t}`).hidden = t !== tab;
+  for (const t of ['partidos', 'datos', 'errores', 'analisis', 'historial', 'ruta']) if ($(`#tab-${t}`)) $(`#tab-${t}`).hidden = t !== tab;
   render();
 }
 app.showTab = showTab;
@@ -421,7 +427,7 @@ async function loadDay(date) {
     app.state.dayCache.set(date, null);
     toast(e.message);
   }
-  if (app.state.tab === 'historial') render();
+  if (app.state.tab === 'historial' || app.state.tab === 'ruta') render();
 }
 
 // Lee el día (una vez) aunque no esté abierto: Random Bets sortea entre sus apuestas.
@@ -437,20 +443,34 @@ app.setRandomN = (n) => {
   LS.set('bdp:random-n', app.state.randomN);
 };
 
-// Random Bets: sortea entre las apuestas por jugar del día elegido arriba y lo guarda en su historial.
-app.randomBets = async (n) => {
+app.setRuta = (patch) => {
+  const slide = app.state.ruta.slide;
+  Object.assign(app.state.ruta, patch);
+  render();
+  // Al cambiar de diapositiva, arriba de la nueva.
+  if (patch.slide != null && patch.slide !== slide) $('#tab-ruta .ruta-steps')?.scrollIntoView?.({ block: 'start' });
+};
+
+app.setDraw = (patch) => {
+  Object.assign(app.state.draw, patch);
+  render();
+};
+
+// Random Bets: sortea entre las apuestas por jugar del día elegido arriba y lo guarda en su
+// historial. scope: lo elegido en el sorteo de una vista del detalle (sin scope, el general).
+app.randomBets = async (n, scope = null) => {
   app.setRandomN(n);
   const { date, randomN } = app.state;
-  busy('Random Bets', 'Sorteando y guardando…', 0.5);
+  busy(scope ? 'Sorteo' : 'Random Bets', 'Sorteando y guardando…', 0.5);
   try {
-    const r = await history.saveRandomDraw(date, randomN);
+    const r = await history.saveRandomDraw(date, randomN, { scope });
     app.state.dayCache.set(date, r.day ?? null);
     if (!r.draw) toast('No quedan apuestas por jugar de ese día');
     else {
       app.state.index = await history.loadIndex();
       const k = r.draw.bets.length;
       const short = k < randomN ? ` (solo había ${k} de mercados distintos)` : '';
-      toast(`Random Bets: ${k} ${k === 1 ? 'apuesta sorteada' : 'apuestas sorteadas'} de ${r.pool}${short}, guardadas en el historial`, 6000);
+      toast(`${scope ? r.draw.label : 'Random Bets'}: ${k} ${k === 1 ? 'apuesta sorteada' : 'apuestas sorteadas'} de ${r.pool}${short}, guardadas en el historial (vista Random Bets)`, 6000);
     }
   } catch (e) {
     toast(`No se pudo sortear: ${e.message}`, 6000);
