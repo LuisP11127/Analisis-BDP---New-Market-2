@@ -21,7 +21,8 @@ import { mergeRecords, recordFromSofascore } from './analysis/records.js';
 import { flashscoreRecords } from './flashscore-link.js';
 import { NetworkSet, networkOf } from './analysis/networks.js';
 import { isPlayerMarket, LEVELS, MARKETS, marketInfo, setCalibration } from './analysis/picks.js';
-import { mergeTracked } from './errores.js';
+import { LEVELS as ERROR_LEVELS, mergeTracked, VENUE_NAMES } from './errores.js';
+import { sportOf } from './sports.js';
 import { basketballLeague, PLAYER_STATS } from './analysis/players.js';
 
 export const INDEX = 'data/historial/index.json';
@@ -544,12 +545,16 @@ export function daySummary(day) {
       }
     }
   }
-  // Random Bets: las apuestas de todos los sorteos del día, también por deporte.
+  // Random Bets: las apuestas de todos los sorteos del día, también por deporte y por
+  // tipo de sorteo (el general o el de cada vista del detalle).
   if (day.random?.length) {
-    out.random = { ...emptyStats(), bySport: {}, draws: day.random.length };
-    for (const b of randomBetsOf(day)) {
-      addResult(out.random, b.status, b.odds);
-      addResult((out.random.bySport[b.sport] ||= emptyStats()), b.status, b.odds);
+    out.random = { ...emptyStats(), bySport: {}, byKind: {}, draws: day.random.length };
+    for (const r of day.random) {
+      for (const b of r.bets) {
+        addResult(out.random, b.status, b.odds);
+        addResult((out.random.bySport[b.sport] ||= emptyStats()), b.status, b.odds);
+        addResult((out.random.byKind[drawKind(r)] ||= emptyStats()), b.status, b.odds);
+      }
     }
   }
   // Por tipo de mercado: cada apuesta del día una vez (de cualquier método o error de cuota).
@@ -617,7 +622,7 @@ async function refreshIndex(days) {
 // niveles y combinadas), en conjunto, errores de cuota (también los de cada
 // combinación de lugar, partidos y exigencia), Random Bets y tipo de mercado.
 export function totals(index, { from = null } = {}) {
-  const out = { all: emptyStats(), byLevel: {}, byMethod: {}, combos: emptyStats(), methods: {}, errores: { ...emptyStats(), bySport: {} }, erroresGrid: {}, random: { ...emptyStats(), bySport: {} }, byMarket: {} };
+  const out = { all: emptyStats(), byLevel: {}, byMethod: {}, combos: emptyStats(), methods: {}, errores: { ...emptyStats(), bySport: {} }, erroresGrid: {}, random: { ...emptyStats(), bySport: {}, byKind: {} }, byMarket: {} };
   const add = (a, b) => {
     for (const k of Object.keys(emptyStats())) a[k] += b[k] || 0;
   };
@@ -634,6 +639,8 @@ export function totals(index, { from = null } = {}) {
     }
     add(out.random, s.random || {});
     for (const [k, v] of Object.entries(s.random?.bySport || {})) add((out.random.bySport[k] ||= emptyStats()), v);
+    // Resúmenes de antes de los sorteos por vista: todos son del general.
+    for (const [k, v] of Object.entries(s.random?.byKind || (s.random?.n ? { general: s.random } : {}))) add((out.random.byKind[k] ||= emptyStats()), v);
     for (const [k, v] of Object.entries(s.byMarket || {})) add((out.byMarket[k] ||= emptyStats()), v);
     for (const [k, v] of Object.entries(s.byLevel || {})) add((out.byLevel[k] ||= emptyStats()), v);
     for (const [k, v] of Object.entries(s.byMethod || {})) add((out.byMethod[k] ||= emptyStats()), v);
@@ -964,15 +971,53 @@ export async function updateResults({ onProgress = () => {} } = {}) {
 
 // ---- Random Bets ----
 
-// Apuestas del día que se pueden sortear: los picks de cada método (lo último de cada
-// mercado, de todos los niveles) y los errores de cuota, pendientes y de partidos que
-// todavía no empiezan. Una vez cada una: si dos métodos (o un método y un error de
-// cuota) mandaron la misma, cuenta una vez, con la mejor cuota y de dónde salió.
+// Tipos de sorteo: el general (Random Bets, todo lo del día) y el de cada vista del
+// detalle de cada día, con lo elegido en ella (scope: { view, sport, level, method,
+// side, type, combo }).
 export const RANDOM_ORIGINS = { estadistico: 'Estadístico', red_neuronal: 'Red neuronal', errores: 'Error de cuota' };
-export function randomPool(day, now = Date.now()) {
+export const DRAW_KINDS = { general: 'General', ambos: 'Ambos', estadistico: 'Estadístico', red_neuronal: 'Red neuronal', nivel: 'Nivel de confianza', vs: 'vs', mercado: 'Por tipo de mercado', errores: 'Errores de cuota' };
+export const drawKind = (r) => (DRAW_KINDS[r?.scope?.view] ? r.scope.view : 'general');
+// Nivel de un sorteo: 'todos', 'sinbaja' o uno de LEVELS.
+export const DRAW_LEVELS = [['todos', 'Todos los niveles'], ['sinbaja', 'Sin Baja'], ...LEVELS.map((l) => [l.id, l.name])];
+const levelOk = (level, want = 'todos') => want === 'todos' || (want === 'sinbaja' ? level !== 'baja' : level === want);
+const LEVEL_OF_DRAW = Object.fromEntries(DRAW_LEVELS);
+const SIDE_OF_DRAW = { todos: 'Todos los lados', over: 'Más', under: 'Menos', yes: 'Sí', no: 'No', home: 'Local', away: 'Visita' };
+
+// Lo elegido en un sorteo, para verlo en Random Bets: "Errores de cuota · Últimos 10 · Media · Todos".
+export function drawLabel(scope) {
+  const view = DRAW_KINDS[scope?.view] ? scope.view : 'general';
+  const sport = scope?.sport && scope.sport !== 'todos' ? [sportOf(scope.sport).name] : [];
+  const method = scope?.method ? [METHOD_NAME[scope.method] ? METHOD_NAME[scope.method][0].toUpperCase() + METHOD_NAME[scope.method].slice(1) : scope.method] : [];
+  const parts = {
+    general: [],
+    ambos: [LEVEL_OF_DRAW[scope?.level || 'todos'], ...sport],
+    estadistico: [LEVEL_OF_DRAW[scope?.level || 'todos'], ...sport],
+    red_neuronal: [LEVEL_OF_DRAW[scope?.level || 'todos'], ...sport],
+    nivel: [...method, LEVEL_OF_DRAW[scope?.level || 'todos']],
+    vs: [...method, SIDE_OF_DRAW[scope?.side || 'todos'], LEVEL_OF_DRAW[scope?.level || 'todos'], ...sport],
+    mercado: scope?.type ? [`${sportOf(marketTypeOfKey(scope.type).sport).name}: ${marketTypeOfKey(scope.type).name}`] : [],
+    errores: (() => {
+      const [venue, n, level] = String(scope?.combo || '').split('|');
+      return [`Últimos ${n}`, `Exigencia ${ERROR_LEVELS[level]?.name || level}`, `Lugar: ${VENUE_NAMES[venue] || venue}`, ...sport];
+    })(),
+  }[view];
+  return [DRAW_KINDS[view], ...parts.filter(Boolean)].join(' · ');
+}
+
+// Apuestas del día que se pueden sortear, pendientes y de partidos que todavía no
+// empiezan. Sin scope (el general): los picks de cada método (lo último de cada
+// mercado, de todos los niveles) y los errores de cuota. Con scope, las de la vista:
+// los picks de un método o de los dos (con su nivel, deporte, lado o tipo de mercado),
+// los de un tipo de mercado (también errores de cuota) o los errores de cuota de una de
+// las 18 combinaciones. Una vez cada una: si dos métodos (o un método y un error de
+// cuota) mandaron la misma, cuenta una vez, con la mejor cuota y de dónde salió.
+export function randomPool(day, now = Date.now(), scope = null) {
+  const view = DRAW_KINDS[scope?.view] ? scope.view : 'general';
+  const sport = scope?.sport || 'todos';
   const pool = new Map();
   const add = (b, from) => {
     if (!b || b.status !== 'pending' || !(b.start > now) || !(b.odds > 1)) return;
+    if (sport !== 'todos' && b.sport !== sport) return;
     const key = `${b.eventId}|${b.market}|${b.sel}|${b.line}`;
     const old = pool.get(key);
     if (old) {
@@ -998,8 +1043,22 @@ export function randomPool(day, now = Date.now()) {
       from: [from],
     });
   };
-  for (const [method, { picks }] of latestByMethod(day || {})) for (const p of picks.values()) add(p, method);
-  for (const e of day?.errores || []) add(e, 'errores');
+  const ofType = (b) => marketTypeOf(b.sport, b.market).key === scope.type;
+  if (view === 'errores') {
+    for (const e of day?.erroresGrid || []) if (e.combos?.[scope.combo]) add(e, 'errores');
+    return [...pool.values()];
+  }
+  const only = ['estadistico', 'red_neuronal'].includes(view) ? view : ['nivel', 'vs'].includes(view) ? scope.method : null;
+  for (const [method, { picks }] of latestByMethod(day || {})) {
+    if (only && method !== only) continue;
+    for (const p of picks.values()) {
+      if (!levelOk(p.level, scope?.level)) continue;
+      if (view === 'vs' && !(sideOf(p) && isCurrentMarket(p) && (!scope.side || scope.side === 'todos' || sideOf(p) === scope.side))) continue;
+      if (view === 'mercado' && !ofType(p)) continue;
+      add(p, method);
+    }
+  }
+  if (view === 'general' || view === 'mercado') for (const e of day?.errores || []) if (view === 'general' || ofType(e)) add(e, 'errores');
   return [...pool.values()];
 }
 
@@ -1032,17 +1091,19 @@ export function drawRandom(pool, n, rand = randomInt) {
 }
 
 // Sortea y guarda en el historial del día: { day, draw, pool } (draw null si no hay
-// apuestas por jugar). Cada sorteo queda aparte, con cuántas se pidieron y entre cuántas.
-export async function saveRandomDraw(date, n, { now = Date.now(), rand = randomInt } = {}) {
+// apuestas por jugar). Cada sorteo queda aparte, con cuántas se pidieron y entre
+// cuántas, y, si es el de una vista del detalle, lo que se eligió (scope y label).
+export async function saveRandomDraw(date, n, { now = Date.now(), rand = randomInt, scope = null } = {}) {
   let draw = null;
   let size = 0;
   // Se sortea sobre lo último guardado del día (si cambió mientras tanto, se vuelve a sortear).
   const day = await store.update(
     dayPath(date),
     (old) => {
-      const pool = randomPool(old, now);
+      const pool = randomPool(old, now, scope);
       size = pool.length;
-      draw = pool.length ? { id: `rb-${now.toString(36)}-${rand(1e6).toString(36)}`, created: new Date(now).toISOString(), asked: n, pool: pool.length, bets: drawRandom(pool, n, rand) } : null;
+      const tag = scope ? { scope, label: drawLabel(scope) } : {};
+      draw = pool.length ? { id: `rb-${now.toString(36)}-${rand(1e6).toString(36)}`, created: new Date(now).toISOString(), asked: n, pool: pool.length, ...tag, bets: drawRandom(pool, n, rand) } : null;
       if (!draw) return undefined;
       old.random = [...(old.random || []), draw];
       return old;
