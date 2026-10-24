@@ -227,6 +227,12 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .method-tag.red_neuronal { background: var(--nn); }
 .method-tag.errores { background: var(--text); color: var(--surface); }
 .method-tag.random { background: var(--rand); color: var(--rand-text); }
+.method-tag.ruta { background: var(--accent); color: var(--accent-text); }
+.origin-tag.o-ruta { color: var(--accent); }
+.why-tags { display: flex; flex-wrap: wrap; gap: 4px 8px; width: 100%; }
+.why-tag { font-size: 12px; border-radius: 999px; padding: 1px 8px; }
+.why-tag.ok { color: var(--ok); background: var(--ok-bg); }
+.why-tag.err { color: var(--err); background: var(--err-bg); }
 .origin-tag { font-size: 11px; font-weight: 700; border-radius: 999px; padding: 0 7px; border: 1px solid currentColor; white-space: nowrap; }
 .origin-tag.o-estadistico { color: var(--accent); }
 .origin-tag.o-red_neuronal { color: var(--nn); }
@@ -613,6 +619,8 @@ dialog { max-height: calc(100dvh - 32px); overflow-y: auto; }
 .seg-card.v-evitar { border-left: 4px solid var(--err); }
 .seg-top { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
 .route-bets li { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.route-save { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.chip.saved { color: var(--ok); background: var(--ok-bg); border-color: transparent; font-weight: 600; }
 .route-why { display: flex; flex-wrap: wrap; gap: 4px 10px; width: 100%; font-size: 13px; }
 .why { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 @media (max-width: 640px) {

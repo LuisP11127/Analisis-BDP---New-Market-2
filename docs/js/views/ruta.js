@@ -1,7 +1,7 @@
 // Pestaña Ruta: una presentación con los resultados del Historial (gráficos, lectura de
 // cada uno y un consejo) que termina en la ruta (qué seguir y qué evitar) y en las
 // apuestas por jugar del día que caen en lo que conviene seguir.
-import { addSides, CURRENT_VERSION, DRAW_KINDS, marketTypeOfKey, sidesOf, SIDES, sortedMarketTypes, totals } from '../history.js';
+import { addSides, CURRENT_VERSION, DRAW_KINDS, marketTypeOfKey, savedRouteKeys, sidesOf, SIDES, sortedMarketTypes, totals } from '../history.js';
 import { BOOKMAKERS, LEVELS } from '../analysis/picks.js';
 import { GRID_LEVELS, GRID_NS, LEVELS as ERROR_LEVELS } from '../errores.js';
 import { bestCombo, comboName, METHOD_NAMES, MIN_N, profitSeries, route, routeBets, segments, SERIES, verdictOf, VERDICTS } from '../ruta.js';
@@ -400,6 +400,7 @@ function slideAzar({ t }) {
     ...Object.keys(DRAW_KINDS)
       .filter((id) => t.random?.byKind?.[id]?.n)
       .map((id) => ({ label: id === 'general' ? 'Random Bets' : `Sorteo: ${DRAW_KINDS[id]}`, sub: id === 'general' ? 'general' : '', stats: t.random.byKind[id] })),
+    ...(t.ruta?.n ? [{ label: 'Ruta guardada', sub: '', stats: t.ruta }] : []),
   ];
   const r = verdictOf(t.random || ZERO);
   const e = verdictOf(est);
@@ -440,13 +441,36 @@ function slideHoy({ app, segs }) {
   const day = state.dayCache.get(date);
   const bets = loaded ? routeBets(day, segs) : [];
   const shown = bets.slice(0, 40);
+  // Lo ya guardado de la ruta del día (se sigue en Historial › Ruta).
+  const saved = savedRouteKeys(day);
+  const isSaved = (b) => saved.has(`${b.eventId}|${b.market}|${b.sel}|${b.line}`);
+  const fresh = bets.filter((b) => !isSaved(b)).length;
+  const lastSave = day?.ruta?.at(-1);
+  const saveBar = h(
+    'div',
+    { class: 'route-save' },
+    h(
+      'button',
+      { class: 'btn primary', disabled: !app.canSave() || !fresh, onclick: () => app.saveRoute() },
+      h('span', { 'aria-hidden': 'true' }, '💾 '),
+      fresh && fresh < bets.length ? `Guardar las ${fresh} nuevas` : 'Guardar la ruta del día',
+    ),
+    h(
+      'span',
+      { class: 'note' },
+      lastSave
+        ? `Guardadas: ${plural(saved.size, 'apuesta', 'apuestas')} (la última vez a las ${fmtTime(Date.parse(lastSave.created))}). Se liquidan como las demás y se siguen en Historial › Ruta.`
+        : 'Guarda esta lista en el historial del día: se liquida como las demás apuestas y se sigue en Historial › Ruta, con su propio sorteo.',
+    ),
+  );
   const body = !loaded
     ? h('p', { class: 'note' }, 'Leyendo las apuestas del día…')
     : !day
       ? h('p', { class: 'note' }, `No hay análisis guardados del ${fmtDay(date).toLowerCase()}: lánzalo o elige otra fecha arriba.`)
       : !bets.length
-        ? h('p', { class: 'note' }, `Ninguna apuesta por jugar del ${fmtDay(date).toLowerCase()} cae en lo que la ruta dice seguir.`)
+        ? h('p', { class: 'note' }, `Ninguna apuesta por jugar del ${fmtDay(date).toLowerCase()} cae en lo que la ruta dice seguir.${saved.size ? ` Guardaste ${plural(saved.size, 'apuesta', 'apuestas')} de la ruta de este día: se siguen en Historial › Ruta.` : ''}`)
         : [
+            saveBar,
             h(
               'ul',
               { class: 'leg-list route-bets' },
@@ -454,6 +478,7 @@ function slideHoy({ app, segs }) {
                 h(
                   'li',
                   {},
+                  isSaved(b) ? h('span', { class: 'chip saved' }, '✓ guardada') : null,
                   h('span', { class: 'note' }, `${fmtTime(b.start)} · ${sportOf(b.sport).icon} ${b.match}`),
                   h('b', {}, b.label),
                   h('span', { class: 'note' }, `@ ${b.odds.toFixed(2)} ${BOOKMAKERS[b.source] || b.source || ''}`),
@@ -467,7 +492,7 @@ function slideHoy({ app, segs }) {
   return {
     lead: `Las apuestas por jugar del ${fmtDay(date).toLowerCase()} (la fecha de arriba) que caen en un grupo para seguir, de la más firme a la menos. Si además caen en un grupo para evitar, se avisa.`,
     body,
-    tip: bets.length ? `Son ${plural(bets.length, 'apuesta', 'apuestas')}. Si son muchas, quédate con las primeras (las de grupos más firmes) o usa el sorteo de su vista en el Historial para elegir unas pocas.` : 'Sin apuestas para hoy: no apostar también es una decisión de la ruta.',
+    tip: bets.length ? `Son ${plural(bets.length, 'apuesta', 'apuestas')}. Si son muchas, quédate con las primeras (las de grupos más firmes) o guárdalas y usa el sorteo de la vista Ruta del Historial para elegir unas pocas.` : 'Sin apuestas para hoy: no apostar también es una decisión de la ruta.',
   };
 }
 
