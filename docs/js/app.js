@@ -14,6 +14,7 @@ import { ErroresView } from './views/errores.js';
 import { analysisText, renderAnalisis, viewSport } from './views/analisis.js';
 import { renderHistorial } from './views/historial.js';
 import { renderRuta } from './views/ruta.js';
+import { routeBets, segments } from './ruta.js';
 
 const $ = (sel) => document.querySelector(sel);
 const LS = {
@@ -68,7 +69,7 @@ const app = {
     grid: { venue: 'all', n: 'todos', level: 'todas' },
     pickMethod: 'estadistico', // Historial, vistas "Nivel de confianza" y "vs": método elegido
     // Historial: lo elegido en el sorteo de cada vista del detalle (history.randomPool, scope).
-    draw: { sport: 'todos', level: 'todos', side: 'todos', type: '', venue: 'all', n: '10', exig: 'media' },
+    draw: { sport: 'todos', level: 'todos', side: 'todos', type: '', venue: 'all', n: '10', exig: 'media', verdict: 'todos' },
     // Pestaña Ruta: diapositiva, todas seguidas, método y deporte de los gráficos que los tienen.
     ruta: { slide: 0, all: false, method: 'estadistico', mktSport: 'todos', errSport: 'todos' },
     index: null,
@@ -449,6 +450,29 @@ app.setRuta = (patch) => {
   render();
   // Al cambiar de diapositiva, arriba de la nueva.
   if (patch.slide != null && patch.slide !== slide) $('#tab-ruta .ruta-steps')?.scrollIntoView?.({ block: 'start' });
+};
+
+// Ruta: guarda en el historial del día elegido arriba las apuestas por jugar que la ruta dice
+// seguir (con los resultados de la versión actual o de todo el historial, como se ve en Ruta).
+app.saveRoute = async () => {
+  const { date, histAll, index } = app.state;
+  const from = histAll ? null : history.CURRENT_VERSION.from;
+  const segs = segments(history.totals(index || { days: {} }, { from }));
+  busy('Ruta', 'Guardando las apuestas de la ruta…', 0.5);
+  try {
+    const r = await history.saveRoute(date, (day) => routeBets(day, segs), { from });
+    app.state.dayCache.set(date, r.day ?? null);
+    if (r.save) {
+      app.state.index = await history.loadIndex();
+      const k = r.save.bets.length;
+      toast(`Ruta: ${k} ${k === 1 ? 'apuesta guardada' : 'apuestas guardadas'} en el historial (Historial › Ruta)`, 6000);
+    } else toast(r.found ? 'Esas apuestas de la ruta ya estaban guardadas' : 'No hay apuestas por jugar que sigan la ruta');
+  } catch (e) {
+    toast(`No se pudo guardar la ruta: ${e.message}`, 6000);
+  } finally {
+    idle();
+  }
+  render();
 };
 
 app.setDraw = (patch) => {
