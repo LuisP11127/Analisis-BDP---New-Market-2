@@ -1,9 +1,9 @@
 {
- "generated": "2026-10-24T12:55:45.608Z",
+ "generated": "2026-10-25T13:22:17.491Z",
  "min": 300,
  "markets": {
   "baseball:HCP": {
-   "n": 10,
+   "n": 12,
    "apply": false
   },
   "baseball:ML": {
@@ -27,12 +27,12 @@
    "apply": false
   },
   "basketball:OU.player": {
-   "n": 2341,
-   "t": 0.1,
-   "shift": -0.2,
-   "loss": 0.6862,
-   "raw": 0.7303,
-   "house": 0.6889,
+   "n": 2898,
+   "t": 0.05,
+   "shift": -0.15,
+   "loss": 0.6908,
+   "raw": 0.7386,
+   "house": 0.6893,
    "apply": true
   },
   "basketball:OU@h1": {
@@ -44,11 +44,16 @@
    "apply": false
   },
   "football:BTTS@h1": {
-   "n": 158,
-   "apply": false
+   "n": 321,
+   "t": 1.25,
+   "shift": 0.2,
+   "loss": 0.4849,
+   "raw": 0.4864,
+   "house": 0.4837,
+   "apply": true
   },
   "football:HCP.corners": {
-   "n": 97,
+   "n": 170,
    "apply": false
   },
   "football:OU": {
@@ -64,15 +69,20 @@
    "apply": false
   },
   "football:OU.corners@h1": {
-   "n": 184,
-   "apply": false
+   "n": 370,
+   "t": 0.05,
+   "shift": 0,
+   "loss": 0.6932,
+   "raw": 0.6999,
+   "house": 0.6948,
+   "apply": true
   },
   "football:OU.shots": {
-   "n": 49,
+   "n": 84,
    "apply": false
   },
   "football:OU.shots_on": {
-   "n": 49,
+   "n": 84,
    "apply": false
   }
  }
