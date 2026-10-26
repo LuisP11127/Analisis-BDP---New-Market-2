@@ -1,4 +1,4 @@
-// Entrena las 38 redes especializadas con los resultados de los análisis guardados
+// Entrena las 39 redes especializadas con los resultados de los análisis guardados
 // (docs/data/entrenamiento) y las selecciones de la reproducción histórica
 // (data/historico), y guarda docs/data/modelo/redes.json. Corre cada día en GitHub
 // Actions (.github/workflows/entrenar.yml); la página solo lee el archivo.

@@ -910,7 +910,7 @@ async function betanoTabs(browser) {
     );
     const netRows = await page.$$eval('.nets-table tbody tr:not(.net-group)', (els) => els.length);
     const netGroups = await page.$$eval('.nets-table tr.net-group th', (els) => els.map((e) => e.firstChild.textContent.trim()));
-    check('38 redes (17 de mercado y 21 de jugador), agrupadas', netRows === 38 && netGroups.join() === 'Fútbol,Básquet,Béisbol,Básquet: jugadores', `${netRows} redes · ${netGroups.join(', ')}`);
+    check('39 redes (18 de mercado y 21 de jugador), agrupadas', netRows === 39 && netGroups.join() === 'Fútbol,Básquet,Béisbol,Básquet: jugadores', `${netRows} redes · ${netGroups.join(', ')}`);
     await page.screenshot({ path: path.join(OUT, '3-historial.png'), fullPage: true });
     await (await page.$('.nets-panel')).screenshot({ path: path.join(OUT, '3d-redes.png') });
 
@@ -918,7 +918,7 @@ async function betanoTabs(browser) {
     await page.click('#run-nn');
     await page.waitForSelector('#tab-analisis .summary h2:has-text("red neuronal")', { timeout: 60000 });
     const nnBanner = await page.textContent('#tab-analisis .summary .banner');
-    check('el análisis con red neuronal explica el estado de las redes especializadas', /Redes especializadas que corrigen: \d+ de 38/.test(nnBanner), nnBanner.slice(0, 160));
+    check('el análisis con red neuronal explica el estado de las redes especializadas', /Redes especializadas que corrigen: \d+ de 39/.test(nnBanner), nnBanner.slice(0, 160));
     const nnSummary = await page.textContent('#tab-analisis .summary');
     check('la red neuronal usa noticias de Flashscore, ESPN y FotMob', /Noticias · \d+ noticias/.test(nnSummary), nnSummary.match(/Noticias[^A-Z]*/)?.[0]);
     const compare = await page.textContent('#tab-analisis .compare');

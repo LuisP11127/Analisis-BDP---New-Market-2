@@ -23,6 +23,7 @@ const NAMES = {
   Football_ShotsOnTarget_Model: 'Fútbol: tiros al arco',
   Football_Shots_Model: 'Fútbol: remates totales',
   Football_CornersH1_Model: 'Fútbol: córners del primer tiempo',
+  Basketball_Winner_Model: 'Básquet: ganador',
   Basketball_Totals_Model: 'Básquet: total de puntos',
   Basketball_Handicap_Model: 'Básquet: hándicap',
   Basketball_HandicapH1_Model: 'Básquet: hándicap del primer tiempo',
