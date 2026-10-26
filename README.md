@@ -272,11 +272,11 @@ autorizadas).
   ganancia y ROI por nivel y de las combinadas para el análisis estadístico y
   para el de red neuronal: los tres niveles principales con su total ("Total sin
   Baja"), Baja aparte, el **total con Baja** (hoy Baja son casi todos los picks) y
-  las combinadas. Por defecto cuenta desde la **versión actual del análisis**
+  las combinadas. Cuenta solo desde la **versión actual del análisis**
   (calibrada con las líneas reales desde el 17 de octubre y, desde el 18, el fútbol
   con los últimos 30 partidos de cada equipo): las anteriores usaban
-  otras líneas u otro modelo y no se mezclan; *Todo el historial* las suma, y cada
-  día anterior dice "versión anterior". Las apuestas de mercados que ya no se
+  otras líneas u otro modelo y no se mezclan; sus días se siguen viendo, con la
+  marca "versión anterior", pero no suman en los resultados. Las apuestas de mercados que ya no se
   analizan (resultado, hándicap con empate... de la primera versión) se ven en su
   día pero no cuentan en ningún total. Se liquidan con el registro completo del partido (marcador por
   periodo, goles con minuto, tarjetas y estadísticas de Flashscore y Sofascore;

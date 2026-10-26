@@ -341,12 +341,6 @@ async function runAnalysis(methods) {
   }
 }
 
-// Historial: resultados de la versión actual del análisis o de todo el historial.
-app.setHistAll = (all) => {
-  app.state.histAll = all;
-  render();
-};
-
 app.setHistMethod = (method) => {
   app.state.histMethod = method;
   render();
