@@ -430,6 +430,11 @@ las redes, *Entrenar redes*):
   calibrar sin esperar los resultados de los análisis propios. La prueba
   retrospectiva y el entrenamiento de las redes todavía no leen el archivo: los
   equipos de Flashscore no tienen el id de los de ESPN y Sofascore.
+  El archivo solo tiene Apuesta Total (Betano responde solo desde el Perú, con la
+  extensión). Para comparar las dos casas, cada día del historial guarda también
+  (`casas`) las cuotas de las dos en las líneas que ofrecen ambas, con sus dos lados,
+  de los partidos analizados antes de empezar (la lectura más nueva de cada uno);
+  `scripts/historico/casas.mjs` las cruza con los resultados del archivo.
   Fuera del archivo quedan las cuotas leídas con el partido ya en vivo en Apuesta
   Total y los partidos de fútbol sin los tiempos (no se sabe si hubo prórroga); un
   mercado que falta en la última lectura se queda con la cuota de la anterior
@@ -567,6 +572,7 @@ node scripts/historico/ajuste-nba.mjs                    # y los de la NBA
 node scripts/historico/entrenar.mjs                      # entrena las 38 redes (docs/data/modelo/redes.json)
 node scripts/historico/archivo-diario.mjs [días]          # archivo de Flashscore con las cuotas de Apuesta Total (de la caché de la publicación)
 node scripts/historico/calibracion.mjs                   # calibra los mercados sin calibrar con el archivo (docs/data/modelo/calibracion.json)
+node scripts/historico/casas.mjs [--desde AAAA-MM-DD]   # Apuesta Total frente a Betano con los resultados del archivo (solo lee)
 ```
 
 ## Cómo se usa

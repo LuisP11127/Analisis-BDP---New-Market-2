@@ -89,6 +89,11 @@ test('cada casa elige su línea por separado; si coinciden, se compara la cuota'
   assert.deepEqual(by['OU|over|3.5'].prices, { betano: 1.95 });
   assert.deepEqual(by['BTTS|yes|'].prices, { apuestatotal: 1.56, betano: 1.6 });
   assert.equal(by['BTTS|yes|'].best.source, 'betano');
+  // Para comparar las casas (se guarda en el historial): las líneas que tienen las dos.
+  const { houses } = baseCandidates(ev, details, all, {});
+  assert.deepEqual(houses.BTTS, [[null, 1.56, by['BTTS|no|'].prices.apuestatotal, 1.6, 2.3]]);
+  // También las que no son las más parejas de cada casa (Betano eligió 3.5).
+  assert.deepEqual(houses.OU.map((r) => [r[0], ...r.slice(3)]), [[2.5, 1.5, 2.6], [3.5, 1.95, 1.85]]);
 });
 
 test('sin líneas .5 no hay candidatos de ese mercado', () => {

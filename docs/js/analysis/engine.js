@@ -21,6 +21,7 @@ import { buildFeatures, FEATURE_VERSION } from './features.js';
 import {
   balancedLines,
   BETTABLE,
+  bothHouses,
   candidateKey,
   isHalfLine,
   marketProbabilities,
@@ -532,7 +533,9 @@ export function baseCandidates(ev, d, offers, { xg, simulations = SIMULATIONS } 
   const roster = rosterOf(d);
   // Bajas seguras (las dudas no: el jugador puede jugar y la apuesta seguir viva).
   const missing = [...(d?.missing?.home || []), ...(d?.missing?.away || [])].filter((m) => m?.type !== 'doubtful').map((m) => ({ name: m.player || m.name || '' }));
-  const chosen = balancedLines(canonicalPlayers(offers, roster), (o) => acceptsOffer(ev.sport, o.market, o.line), { whole: (m) => wholeLinesOk(ev.sport, m) });
+  const canonical = canonicalPlayers(offers, roster);
+  const accepted = (o) => acceptsOffer(ev.sport, o.market, o.line);
+  const chosen = balancedLines(canonical, accepted, { whole: (m) => wholeLinesOk(ev.sport, m) });
   const lines = (market) => [...new Set(chosen.filter((o) => o.market === market).map((o) => o.line))];
   const model = predict(ev, d, cfg, { lines: { OU: lines('OU'), HCP: lines('HCP') }, xg });
   const enough = Math.min(model?.form?.home?.n ?? 0, model?.form?.away?.n ?? 0) >= MIN_MATCHES;
@@ -632,7 +635,9 @@ export function baseCandidates(ev, d, offers, { xg, simulations = SIMULATIONS } 
   // La línea más pareja de cada casa con sus dos cuotas, también en los mercados sin
   // probabilidad (pestaña Errores de cuota: la comparan con los datos de cada partido).
   const chosenLines = chosen.map((o) => ({ market: o.market, sel: o.sel, line: o.line, source: o.source, price: o.price, label: selectionLabel(o, ev, cfg.unit) }));
-  return { model, candidates: out, simulated, noData, wholeOnly, lines: chosenLines };
+  // Las dos casas en las mismas líneas (se guardan en el historial para compararlas).
+  const houses = bothHouses(canonical, accepted);
+  return { model, candidates: out, simulated, noData, wholeOnly, lines: chosenLines, houses };
 }
 
 // Aplica el método: con red neuronal, la red especializada de cada mercado
@@ -777,6 +782,7 @@ export async function analyzeMany(events, { methods = ['estadistico'], settings 
   const base = [];
   const eventInfo = {};
   const lines = {}; // líneas más parejas de cada partido (no se guardan en el historial)
+  const houses = {}; // cuotas de las dos casas en las mismas líneas (history.mergeHouses)
   let simulated = 0;
   for (const [i, ev] of pending.entries()) {
     onProgress(`Calculando probabilidades ${i + 1} de ${pending.length}`, 0.86 + (0.12 * i) / Math.max(1, pending.length));
@@ -788,6 +794,7 @@ export async function analyzeMany(events, { methods = ['estadistico'], settings 
     simulated += r.simulated;
     base.push(...r.candidates);
     lines[ev.id] = r.lines;
+    if (Object.keys(r.houses).length) houses[ev.id] = r.houses;
     eventInfo[ev.id] = {
       ...summaryOf(ev),
       hasModel: Boolean(r.model),
@@ -820,6 +827,7 @@ export async function analyzeMany(events, { methods = ['estadistico'], settings 
       sources,
       events: eventInfo,
       lines,
+      houses,
       candidates,
       picks: selectPicks(candidates, settings),
       combos: buildCombos(candidates, settings),

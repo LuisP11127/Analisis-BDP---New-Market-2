@@ -279,6 +279,39 @@ export function balancedLines(offers, allowed, { whole = () => false } = {}) {
   return out;
 }
 
+// Cuotas de las casas apostables en las mismas líneas, con sus dos lados, solo donde
+// las tienen todas (para comparar las casas entre sí): { mercado: [[línea, lado 1 y
+// lado 2 de cada casa en el orden de BETTABLE], ...] } (Más/Menos: más, menos;
+// hándicap: local, visita con la línea del local; ambos anotan: sí, no; ganador:
+// local, visita). Líneas .5 o sin línea, y con un margen normal en cada casa.
+export function bothHouses(offers, allowed = () => true) {
+  const byLine = new Map(); // mercado|línea -> { market, line, pair, casa: { selección: cuota } }
+  for (const o of offers) {
+    if (!BETTABLE.includes(o.source) || !(o.price > 1) || !allowed(o)) continue;
+    const spec = parseMarketId(o.market);
+    const pair = PAIRS[spec?.t];
+    if (!pair?.includes(o.sel)) continue;
+    const hasLine = spec.t === 'OU' || spec.t === 'HCP';
+    if (hasLine ? !isHalfLine(o.line) : o.line != null) continue;
+    const key = `${o.market}|${o.line ?? ''}`;
+    const e = byLine.get(key) || byLine.set(key, { market: o.market, line: o.line ?? null, pair, houses: {} }).get(key);
+    const sides = (e.houses[o.source] ||= {});
+    sides[o.sel] = Math.max(sides[o.sel] || 0, o.price);
+  }
+  const out = {};
+  for (const { market, line, pair, houses } of byLine.values()) {
+    const row = BETTABLE.flatMap((source) => pair.map((sel) => houses[source]?.[sel]));
+    if (!row.every((p) => p > 1)) continue;
+    const normal = BETTABLE.every((_, i) => {
+      const overround = 1 / row[2 * i] + 1 / row[2 * i + 1];
+      return overround >= 0.98 && overround <= 1.3;
+    });
+    if (normal) (out[market] ||= []).push([line, ...row]);
+  }
+  for (const list of Object.values(out)) list.sort((a, b) => (a[0] ?? 0) - (b[0] ?? 0));
+  return out;
+}
+
 // Mejor cuota por casa para cada selección: Map(clave -> { casa: cuota }).
 export function pricesByKey(offers) {
   const out = new Map();
