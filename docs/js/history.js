@@ -6,7 +6,8 @@
 //   data/historial/index.json         resumen por día
 //   data/historial/AAAA-MM-DD.json    análisis del día con sus picks y combinadas, los
 //                                     errores de cuota (aparte: son los mismos en los dos métodos)
-//                                     y los sorteos de Random Bets
+//                                     y los sorteos de Random Bets, y las cuotas de las dos
+//                                     casas en las mismas líneas (casas: mergeHouses)
 //   data/entrenamiento/AAAA-MM.json   selecciones analizadas + resultado real (para la red)
 //   data/modelo/redes.json            pesos de las redes especializadas (una por mercado y por estadística de jugador)
 import * as ext from './ext.js';
@@ -14,7 +15,7 @@ import * as provider from './provider.js';
 import * as store from './storage.js';
 import { addDays, groupBy, limaDateOf, limaToday } from './util.js';
 import { FEATURE_VERSION } from './analysis/features.js';
-import { recordFromResult, settle } from './analysis/markets.js';
+import { BETTABLE, recordFromResult, settle } from './analysis/markets.js';
 import { parseMarketId, scopeLabel, STAT_NAME, TYPES } from './analysis/catalog.js';
 import { profitOf } from './analysis/outcomes.js';
 import { mergeRecords, recordFromSofascore } from './analysis/records.js';
@@ -209,6 +210,28 @@ export function mergeRows(oldRows = [], newRows = []) {
   return [...map.values()];
 }
 
+// Cuotas de las dos casas en las mismas líneas (markets.bothHouses) de cada partido
+// analizado antes de empezar, para comparar las casas con los resultados del archivo
+// diario (scripts/historico/casas.mjs): { orden: casas, partidos: { id: { t: leídas
+// (s), k: { mercado: [[línea, lado 1 y lado 2 de cada casa], ...] } } } }. Una lectura
+// más nueva del mismo partido reemplaza a la anterior (más cerca del inicio).
+export function mergeHouses(old, result) {
+  const at = Date.parse(result?.created);
+  const order = old?.orden || BETTABLE;
+  if (!result?.houses || !Number.isFinite(at) || order.join() !== BETTABLE.join()) return old;
+  const events = { ...(old?.partidos || {}) };
+  let changed = false;
+  for (const [id, k] of Object.entries(result.houses)) {
+    const start = result.events?.[id]?.start;
+    if (!(start > at) || !Object.keys(k).length) continue;
+    const t = Math.round(at / 1000);
+    if (events[id] && events[id].t > t) continue;
+    events[id] = { t, k };
+    changed = true;
+  }
+  return changed ? { orden: order, partidos: events } : old;
+}
+
 // Guarda uno o varios análisis del mismo día (p. ej. estadístico y red
 // neuronal hechos juntos) con un solo cambio por archivo, y sus errores de cuota
 // (result.errores, ya listos para el seguimiento: errores.trackedErrors) y los de las 18
@@ -228,6 +251,8 @@ export async function saveAnalysis(input) {
       const next = old || { date, analyses: [] };
       next.analyses = next.analyses.filter((a) => !ids.has(a.id)).concat(stored);
       if (withErrors) next.errores = mergeTracked(next.errores, withErrors.errores, Object.keys(withErrors.events || {}));
+      const casas = mergeHouses(next.casas, results.find((r) => r.houses));
+      if (casas) next.casas = casas;
       if (withErrors?.erroresGrid?.length) next.erroresGrid = mergeTracked(next.erroresGrid, withErrors.erroresGrid, Object.keys(withErrors.events || {}));
       return next;
     },
