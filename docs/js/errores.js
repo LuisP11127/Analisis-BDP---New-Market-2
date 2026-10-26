@@ -16,7 +16,7 @@ import { matchPlayer } from './analysis/players.js';
 
 // Estadística de la pestaña Datos de cada mercado (total del partido o hándicap).
 const TEAM_STAT = {
-  football: { OU: 'goals', 'OU.corners': 'corners', 'OU.cards': 'cards', 'OU.shots': 'shots', 'OU.shots_on': 'shots_on', 'OU.corners@h1': 'corners_h1', 'HCP.corners': 'corners' },
+  football: { OU: 'goals', 'OU.corners': 'corners', 'OU.cards': 'cards', 'OU.shots': 'shots', 'OU.shots_on': 'shots_on', 'OU.corners@h1': 'corners_h1', HCP: 'goals', 'HCP.corners': 'corners' },
   basketball: { OU: 'points', HCP: 'points' },
   baseball: { OU: 'runs', HCP: 'runs' },
 };

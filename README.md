@@ -98,12 +98,15 @@ autorizadas).
   analizar un partido, sus errores pendientes se reemplazan por los nuevos.
 - **Mercados analizados** (solo estos):
   - Fútbol: goles totales Más/Menos, ambos equipos anotan (en el partido y en el
-    **primer tiempo**), Más/Menos córners, **hándicap de córners** (el de dos
+    **primer tiempo**), **hándicap de goles** (el asiático, solo líneas .5: sin
+    devolución), Más/Menos córners, **hándicap de córners** (el de dos
     opciones; el de tres, con empate, no), total de tarjetas, tiros al arco,
     remates totales y córners del primer tiempo (siempre el total del partido, no
     los de cada equipo). Ambos anotan en el primer tiempo: en Betano, "Ambos
     equipos anotan en el Primer tiempo" (pestañas Todo y Primer Tiempo); en
-    Apuesta Total, "1ra Mitad - Ambos equipos anotan" (tipo QA2934).
+    Apuesta Total, "1ra Mitad - Ambos equipos anotan" (tipo QA2934). Hándicap de
+    goles: "Hándicap asiático" de Apuesta Total (tipo HC0) y de Betano (pestaña
+    Hándicaps).
   - Básquet: total de puntos, hándicap, hándicap y total de puntos del primer
     tiempo y los **Más/Menos de jugador** (puntos, rebotes, asistencias, robos,
     tapones, pérdidas, rebotes ofensivos y defensivos; triples, tiros de campo,
@@ -167,12 +170,13 @@ autorizadas).
   El ganador de un partido de béisbol es difícil de anticipar: la mejora sobre
   la frecuencia de la liga es chica (lo normal en este deporte) y viene sobre
   todo de los abridores; la ventaja frente a la casa suele ser pequeña.
-- **Análisis con red neuronal**: **37 redes especializadas** y ninguna mezcla
+- **Análisis con red neuronal**: **38 redes especializadas** y ninguna mezcla
   mercados (los córners del primer tiempo no aprenden de los del partido, ni los
   tiros al arco de los remates, ni los rebotes de un jugador de sus puntos):
-  - Una por mercado de la lista (16): `Football_Goals_Model` (goles totales),
+  - Una por mercado de la lista (17): `Football_Goals_Model` (goles totales),
     `Football_BTTS_Model` (ambos anotan), `Football_BTTSH1_Model` (ambos anotan
-    en el primer tiempo), `Football_Corners_Model` (córners),
+    en el primer tiempo), `Football_Handicap_Model` (hándicap de goles),
+    `Football_Corners_Model` (córners),
     `Football_CornersHandicap_Model` (hándicap de córners),
     `Football_Cards_Model` (tarjetas), `Football_ShotsOnTarget_Model` (tiros al
     arco), `Football_Shots_Model` (remates totales), `Football_CornersH1_Model`
@@ -232,7 +236,7 @@ autorizadas).
   en el mismo orden y también se filtra por deporte.
 - **Combinadas** de cuota 5 o más (y 10 o más) en una misma casa, con la mayor
   probabilidad estimada posible.
-- **Mercados sin calibrar**: hándicap de córners, córners del 1.er tiempo,
+- **Mercados sin calibrar**: hándicap de goles, hándicap de córners, córners del 1.er tiempo,
   remates, tiros al arco, los Más/Menos de jugador y el run line de la MLB solo se
   probaron con líneas simuladas (la media reciente: más fáciles de ganar que las
   de la casa), así que su probabilidad puede estar inflada. Se ven con la marca
@@ -511,6 +515,14 @@ moneda) se ajustó el análisis estadístico con los partidos hasta junio de
   el 1.er tiempo en el 19 % de los partidos) y 0.4947 sin calibrar; gana en cada
   temporada. No hay cuotas reales de la casa de este mercado en los históricos,
   así que no se sabe cuánto gana frente a ella: queda sin calibrar.
+- **Hándicap de goles** (octubre de 2026): con la línea de cierre real del
+  hándicap asiático de football-data (21 600 partidos de las ligas con cuotas en
+  que esa línea es .5; hasta junio de 2025 para ajustar, 7 900 posteriores para
+  probar). El modelo de goles casi no sabe más que esa línea: sin calibrar se pasa
+  de seguro (0.7391, peor que decir 50 %: 0.6935) y separar más a los equipos no
+  ayuda. Calibrado (casi todo hacia el 50 %) queda en 0.6934; la casa, en 0.6921.
+  Por eso sus picks salen en Baja: se siguen en el Historial y entrenan su red, que
+  tiene filas con cuotas reales de la casa para aprobar si encuentra algo.
 - **NBA**: frente a una línea puesta con la media reciente el modelo casi no
   tiene ventaja, así que sus desvíos se ampliaron: ya no inventa ventajas.
 - **MLB**: el modelo (ajustado con 2026) también gana a la frecuencia fija en
@@ -575,7 +587,7 @@ NODE_USE_ENV_PROXY=1 node scripts/historico/cuotas-flashscore.mjs  # cuotas real
 node scripts/historico/prueba.mjs [futbol] [nba] [mlb]   # prueba retrospectiva por mercado (nba: también Euroliga y ACB)
 node scripts/historico/ajuste-futbol.mjs                 # busca los ajustes del fútbol
 node scripts/historico/ajuste-nba.mjs                    # y los de la NBA
-node scripts/historico/entrenar.mjs                      # entrena las 37 redes (docs/data/modelo/redes.json)
+node scripts/historico/entrenar.mjs                      # entrena las 38 redes (docs/data/modelo/redes.json)
 node scripts/historico/archivo-diario.mjs [días]          # archivo de Flashscore con las cuotas de Apuesta Total (de la caché de la publicación)
 node scripts/historico/calibracion.mjs                   # calibra los mercados sin calibrar con el archivo (docs/data/modelo/calibracion.json)
 ```

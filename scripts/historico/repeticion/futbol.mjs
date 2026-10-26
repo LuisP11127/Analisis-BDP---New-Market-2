@@ -1,5 +1,6 @@
 // Fútbol: partidos de ESPN y de Sofascore (todas las competiciones descargadas) con las
-// cuotas de cierre de football-data.co.uk (Más/Menos 2.5 goles) y el xG de Understat.
+// cuotas de cierre de football-data.co.uk (Más/Menos 2.5 goles y hándicap asiático) y el
+// xG de Understat.
 import { teamStatsFrom } from '../../../docs/js/analysis/teamstats.js';
 import { acceptsOffer } from '../../../docs/js/analysis/picks.js';
 import { FD_SOFA } from '../futbol.mjs';
@@ -106,7 +107,7 @@ function fdRows(code) {
     for (const r of d.rows) {
       const [dd, mm, yy] = String(r[ix.Date]).split('/');
       const year = yy.length === 2 ? 2000 + Number(yy) : Number(yy);
-      out.push({ day: Date.UTC(year, Number(mm) - 1, Number(dd)), home: r[ix.HomeTeam], away: r[ix.AwayTeam], g: [r[ix.FTHG], r[ix.FTAG]], over: r[ix['AvgC>2.5']] ?? r[ix['BbAv>2.5']], under: r[ix['AvgC<2.5']] ?? r[ix['BbAv<2.5']], hc: [r[ix.HC], r[ix.AC]], hy: [r[ix.HY], r[ix.AY]], hr: [r[ix.HR], r[ix.AR]], hs: [r[ix.HS], r[ix.AS]], hst: [r[ix.HST], r[ix.AST]] });
+      out.push({ day: Date.UTC(year, Number(mm) - 1, Number(dd)), home: r[ix.HomeTeam], away: r[ix.AwayTeam], g: [r[ix.FTHG], r[ix.FTAG]], over: r[ix['AvgC>2.5']] ?? r[ix['BbAv>2.5']], under: r[ix['AvgC<2.5']] ?? r[ix['BbAv<2.5']], hc: [r[ix.HC], r[ix.AC]], hy: [r[ix.HY], r[ix.AY]], hr: [r[ix.HR], r[ix.AR]], hs: [r[ix.HS], r[ix.AS]], hst: [r[ix.HST], r[ix.AST]], ah: [r[ix.AHCh], r[ix.AvgCAHH], r[ix.AvgCAHA]] });
     }
   }
   return out;
@@ -243,9 +244,15 @@ export function* footballCases({ from = 0, to = Infinity, lastCount = 30 } = {})
     const k = { ...(m.k || {}) };
     const odds = fd.get(m.id);
     if (!k.OU && odds && odds.over > 1 && odds.under > 1) k.OU = [[2.5, odds.over, odds.under]];
+    // Hándicap de goles: la línea de cierre del hándicap asiático (del local) si es .5
+    // (sin devolución); si no, la diferencia de goles reciente de los dos equipos.
+    const [ahLine, ahHome, ahAway] = odds?.ah || [];
+    if (!k.HCP && Number.isFinite(ahLine) && Math.abs(ahLine % 1) === 0.5 && ahHome > 1 && ahAway > 1) k.HCP = [[ahLine, ahHome, ahAway]];
     const g = mean([...ph.map((x) => x.ft[0] + x.ft[1]), ...pa.map((x) => x.ft[0] + x.ft[1])]);
     plan.push({ market: 'OU', sels: ['over', 'under'], line: countLine(g) });
     plan.push({ market: 'BTTS', sels: ['yes', 'no'], line: null });
+    const margin = (list, id) => mean(list.map((x) => view(x, id).gf - view(x, id).ga));
+    plan.push({ market: 'HCP', sels: ['home', 'away'], line: halfLine(-(margin(ph, m.h.id) - margin(pa, m.a.id)) / 2) });
     // Ambos anotan en el 1.er tiempo: solo con el marcador de cada tiempo (para liquidarlo).
     if (m.ls) plan.push({ market: 'BTTS@h1', sels: ['yes', 'no'], line: null });
     const both = (code) => totalMean(sh, code) != null && totalMean(sa, code) != null && sh.filter((x) => x.stats[code]?.ft).length >= 4 && sa.filter((x) => x.stats[code]?.ft).length >= 4;
