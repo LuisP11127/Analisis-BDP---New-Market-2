@@ -92,6 +92,7 @@ export function* replayNba({ from = 0, to = Infinity, players: withProps = true,
     // Líneas de la casa: total y margen de las medias recientes.
     const total = mean([...H.map((x) => x.g[0] + x.g[1]), ...A.map((x) => x.g[0] + x.g[1])]);
     const margin = mean(H.map((x) => view(x, g.h.id).gf - view(x, g.h.id).ga)) / 2 - mean(A.map((x) => view(x, g.a.id).gf - view(x, g.a.id).ga)) / 2 + 2.5;
+    plan.push({ market: 'ML', sels: ['home', 'away'], line: null });
     plan.push({ market: 'OU', sels: ['over', 'under'], line: halfLine(total) });
     plan.push({ market: 'HCP', sels: ['home', 'away'], line: halfLine(-margin) });
     plan.push({ market: 'OU@h1', sels: ['over', 'under'], line: halfLine(total / 2) });

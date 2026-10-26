@@ -219,7 +219,11 @@ export function goalsModel(ev, d, cfg, ctx = {}, opts = {}) {
 // Elegidos con la prueba retrospectiva de 3 temporadas de la NBA (ver README): frente
 // a líneas puestas con la media reciente el modelo casi no tiene ventaja, así que
 // los desvíos son amplios (no inventa ventajas).
-export const BASKETBALL = { decay: 0.9, venue: 0.2, marginShrink: 0, ha: 1.5, sdMargin: 0.1, sdTotal: 0.12 };
+// Ganador (con prórroga): con los desvíos amplios el modelo se quedaba corto (decía 60 %
+// y acertaba más); calibrado (mlT, mlShift) con la cuota real de cierre de la NBA, la
+// Euroliga y la Liga ACB: 11 000 partidos hasta jun 2024; en la prueba (4 070 desde jul
+// 2024) 0.6282, sin calibrar 0.6416, 50 % fijo 0.6931, la casa 0.5874.
+export const BASKETBALL = { decay: 0.9, venue: 0.2, marginShrink: 0, ha: 1.5, sdMargin: 0.1, sdTotal: 0.12, mlT: 1.71, mlShift: 0.08 };
 
 export function pointsModel(ev, d, cfg, ctx = {}, opts = {}) {
   const o = ev.sport === 'basketball' ? { ...BASKETBALL, ...opts } : { decay: DECAY, venue: 0.4, marginShrink: 2, ha: cfg.ha || 0, sdMargin: cfg.sdMargin || 0.055, sdTotal: cfg.sdTotal || 0.08, ...opts };
@@ -231,7 +235,7 @@ export function pointsModel(ev, d, cfg, ctx = {}, opts = {}) {
   const margin = (((fh.gf - fh.ga) - (fa.gf - fa.ga)) / 2) * (n / (n + o.marginShrink)) + (cfg.neutral ? 0 : o.ha);
   const sdM = cfg.sdMarginAbs || Math.max(4, o.sdMargin * total);
   const sdT = cfg.sdTotalAbs || Math.max(5, o.sdTotal * total);
-  const pHome = normCdf(margin / sdM);
+  const pHome = calibrate(normCdf(margin / sdM), o.mlT ?? 1, o.mlShift ?? 0);
   const c = [
     ['ML', 'home', null, pHome],
     ['ML', 'away', null, 1 - pHome],

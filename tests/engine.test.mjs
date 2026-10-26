@@ -242,14 +242,19 @@ const basketAt = [
   { name: 'Ganador (incl. prórroga)', type: 'ML0', selections: [{ name: 'Lakers', price: 1.4 }, { name: 'Celtics', price: 3 }] },
 ];
 
-test('básquet: total y hándicap con el modelo de puntos; el 1.er tiempo, simulado', () => {
+test('básquet: ganador, total y hándicap con el modelo de puntos; el 1.er tiempo, simulado', () => {
   const list = offersFromApuestaTotal(basketAt, { home: 'Lakers', away: 'Celtics' }, basketEv);
   const { candidates } = analyzeEvent(basketEv, basketDetails, list, {});
   const by = byKey(candidates);
   assert.deepEqual(
     candidates.map((c) => c.key).sort(),
-    ['HCP@h1|away|-3.5', 'HCP@h1|home|-3.5', 'HCP|away|-6.5', 'HCP|home|-6.5', 'OU@h1|over|107.5', 'OU@h1|under|107.5', 'OU|over|214.5', 'OU|under|214.5'],
+    ['HCP@h1|away|-3.5', 'HCP@h1|home|-3.5', 'HCP|away|-6.5', 'HCP|home|-6.5', 'ML|away|', 'ML|home|', 'OU@h1|over|107.5', 'OU@h1|under|107.5', 'OU|over|214.5', 'OU|under|214.5'],
   );
+  // Ganador (con prórroga): del modelo de puntos, sin empate; el local gana por ~10.
+  assert.equal(by['ML|home|'].via, 'modelo');
+  assert.ok(Math.abs(by['ML|home|'].pModel + by['ML|away|'].pModel - 1) < 1e-9);
+  assert.ok(by['ML|home|'].pModel > by['HCP|home|-6.5'].pModel, 'ganar es más fácil que cubrir el -6.5');
+  assert.deepEqual(by['ML|home|'].prices, { apuestatotal: 1.4 });
   assert.equal(by['OU|over|214.5'].via, 'modelo');
   assert.equal(by['HCP@h1|home|-3.5'].via, 'simulación');
   assert.ok(Math.abs(by['HCP@h1|home|-3.5'].p + by['HCP@h1|away|-3.5'].p - 1) < 1e-9);

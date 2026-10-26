@@ -35,6 +35,7 @@ export const MARKETS = [
   { sport: 'football', market: 'OU.shots_on', name: 'Tiros al arco', range: [2.5, 22.5], net: 'Football_ShotsOnTarget_Model', calibrated: false },
   { sport: 'football', market: 'OU.shots', name: 'Remates totales', range: [8.5, 45.5], net: 'Football_Shots_Model', calibrated: false },
   { sport: 'football', market: 'OU.corners@h1', name: 'Córners en el primer tiempo Más/Menos', range: [0.5, 10.5], net: 'Football_CornersH1_Model', calibrated: false },
+  { sport: 'basketball', market: 'ML', name: 'Ganador (incluye prórroga)', net: 'Basketball_Winner_Model', calibrated: false },
   { sport: 'basketball', market: 'OU', name: 'Total de puntos', range: [80.5, 300.5], net: 'Basketball_Totals_Model', calibrated: true },
   { sport: 'basketball', market: 'HCP', name: 'Hándicap', range: [-75.5, 75.5], net: 'Basketball_Handicap_Model', calibrated: true },
   { sport: 'basketball', market: 'OU.player', name: 'Jugador: Más/Menos (puntos, rebotes, asistencias, triples...)', range: [0.5, 80.5], net: null, calibrated: false },
