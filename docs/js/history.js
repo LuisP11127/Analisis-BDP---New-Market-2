@@ -5,8 +5,8 @@
 // Archivos (dentro de docs/ en GitHub o en el navegador):
 //   data/historial/index.json         resumen por día
 //   data/historial/AAAA-MM-DD.json    análisis del día con sus picks y combinadas, los
-//                                     errores de cuota (aparte: son los mismos en los dos métodos),
-//                                     los sorteos de Random Bets y la ruta guardada (pestaña Ruta)
+//                                     errores de cuota (aparte: son los mismos en los dos métodos)
+//                                     y los sorteos de Random Bets
 //   data/entrenamiento/AAAA-MM.json   selecciones analizadas + resultado real (para la red)
 //   data/modelo/redes.json            pesos de las redes especializadas (una por mercado y por estadística de jugador)
 import * as ext from './ext.js';
@@ -497,7 +497,6 @@ export const sortedMarketTypes = (byMarket = {}) =>
 
 const methodStats = () => ({ ...emptyStats(), byLevel: {}, combos: emptyStats(), valor: emptyStats(), valorCombos: emptyStats() });
 const randomBetsOf = (day) => (day.random || []).flatMap((r) => r.bets); // apuestas de los sorteos de Random Bets
-const routeBetsOf = (day) => (day.ruta || []).flatMap((r) => r.bets); // apuestas guardadas de la ruta (pestaña Ruta)
 
 // Resumen de un día: por método (methods) y la suma de ambos. Los picks de
 // nivel Baja tienen su fila (byLevel.baja) pero no entran en los totales.
@@ -558,14 +557,6 @@ export function daySummary(day) {
       }
     }
   }
-  // Ruta: las apuestas guardadas desde la pestaña Ruta, también por deporte.
-  if (day.ruta?.length) {
-    out.ruta = { ...emptyStats(), bySport: {}, saves: day.ruta.length };
-    for (const b of routeBetsOf(day)) {
-      addResult(out.ruta, b.status, b.odds);
-      addResult((out.ruta.bySport[b.sport] ||= emptyStats()), b.status, b.odds);
-    }
-  }
   // Por tipo de mercado: cada apuesta del día una vez (de cualquier método o error de cuota).
   const bets = marketBets(day).filter(isCurrentMarket);
   if (bets.length) {
@@ -574,7 +565,7 @@ export function daySummary(day) {
   }
   const valorPending = Object.values(out.methods).reduce((n, m) => n + m.valor.pending + m.valorCombos.pending, 0);
   const gridPending = (day.erroresGrid || []).filter((e) => e.status === 'pending').length;
-  out.pendingAll = out.pending + out.combos.pending + (out.byLevel.baja?.pending || 0) + (out.errores?.pending || 0) + (out.random?.pending || 0) + (out.ruta?.pending || 0) + valorPending + gridPending;
+  out.pendingAll = out.pending + out.combos.pending + (out.byLevel.baja?.pending || 0) + (out.errores?.pending || 0) + (out.random?.pending || 0) + valorPending + gridPending;
   return out;
 }
 
@@ -631,7 +622,7 @@ async function refreshIndex(days) {
 // niveles y combinadas), en conjunto, errores de cuota (también los de cada
 // combinación de lugar, partidos y exigencia), Random Bets y tipo de mercado.
 export function totals(index, { from = null } = {}) {
-  const out = { all: emptyStats(), byLevel: {}, byMethod: {}, combos: emptyStats(), methods: {}, errores: { ...emptyStats(), bySport: {} }, erroresGrid: {}, random: { ...emptyStats(), bySport: {}, byKind: {} }, ruta: { ...emptyStats(), bySport: {} }, byMarket: {} };
+  const out = { all: emptyStats(), byLevel: {}, byMethod: {}, combos: emptyStats(), methods: {}, errores: { ...emptyStats(), bySport: {} }, erroresGrid: {}, random: { ...emptyStats(), bySport: {}, byKind: {} }, byMarket: {} };
   const add = (a, b) => {
     for (const k of Object.keys(emptyStats())) a[k] += b[k] || 0;
   };
@@ -650,8 +641,6 @@ export function totals(index, { from = null } = {}) {
     for (const [k, v] of Object.entries(s.random?.bySport || {})) add((out.random.bySport[k] ||= emptyStats()), v);
     // Resúmenes de antes de los sorteos por vista: todos son del general.
     for (const [k, v] of Object.entries(s.random?.byKind || (s.random?.n ? { general: s.random } : {}))) add((out.random.byKind[k] ||= emptyStats()), v);
-    add(out.ruta, s.ruta || {});
-    for (const [k, v] of Object.entries(s.ruta?.bySport || {})) add((out.ruta.bySport[k] ||= emptyStats()), v);
     for (const [k, v] of Object.entries(s.byMarket || {})) add((out.byMarket[k] ||= emptyStats()), v);
     for (const [k, v] of Object.entries(s.byLevel || {})) add((out.byLevel[k] ||= emptyStats()), v);
     for (const [k, v] of Object.entries(s.byMethod || {})) add((out.byMethod[k] ||= emptyStats()), v);
@@ -739,7 +728,7 @@ function settleDay(day, results, now) {
     }
   }
   for (const e of [...(day.errores || []), ...(day.erroresGrid || [])]) if (resolveLeg(e, results, now)) (resolved++, (changed = true));
-  for (const b of [...randomBetsOf(day), ...routeBetsOf(day)]) if (resolveLeg(b, results, now)) (resolved++, (changed = true));
+  for (const b of randomBetsOf(day)) if (resolveLeg(b, results, now)) (resolved++, (changed = true));
   return { resolved, changed };
 }
 
@@ -773,14 +762,12 @@ const monthsBack = (n) => {
 };
 
 // Apuestas de un día: picks y patas de combinadas de cada análisis, los errores de
-// cuota (los elegidos y los de las 18 combinaciones), las de los sorteos de Random Bets y
-// las de la ruta guardada.
+// cuota (los elegidos y los de las 18 combinaciones) y las de los sorteos de Random Bets.
 const legsOfDay = (day) => [
   ...day.analyses.flatMap((a) => [...a.picks, ...(a.combos || []).flatMap((k) => k.legs), ...(a.valuePicks || []), ...(a.valueCombos || []).flatMap((k) => k.legs)]),
   ...(day.errores || []),
   ...(day.erroresGrid || []),
   ...randomBetsOf(day),
-  ...routeBetsOf(day),
 ];
 
 export async function updateResults({ onProgress = () => {} } = {}) {
@@ -987,17 +974,14 @@ export async function updateResults({ onProgress = () => {} } = {}) {
 // Tipos de sorteo: el general (Random Bets, todo lo del día) y el de cada vista del
 // detalle de cada día, con lo elegido en ella (scope: { view, sport, level, method,
 // side, type, combo }).
-export const RANDOM_ORIGINS = { estadistico: 'Estadístico', red_neuronal: 'Red neuronal', errores: 'Error de cuota', ruta: 'Ruta' };
-export const DRAW_KINDS = { general: 'General', ambos: 'Ambos', estadistico: 'Estadístico', red_neuronal: 'Red neuronal', nivel: 'Nivel de confianza', vs: 'vs', mercado: 'Por tipo de mercado', errores: 'Errores de cuota', ruta: 'Ruta' };
+export const RANDOM_ORIGINS = { estadistico: 'Estadístico', red_neuronal: 'Red neuronal', errores: 'Error de cuota' };
+export const DRAW_KINDS = { general: 'General', ambos: 'Ambos', estadistico: 'Estadístico', red_neuronal: 'Red neuronal', nivel: 'Nivel de confianza', vs: 'vs', mercado: 'Por tipo de mercado', errores: 'Errores de cuota' };
 export const drawKind = (r) => (DRAW_KINDS[r?.scope?.view] ? r.scope.view : 'general');
 // Nivel de un sorteo: 'todos', 'sinbaja' o uno de LEVELS.
 export const DRAW_LEVELS = [['todos', 'Todos los niveles'], ['sinbaja', 'Sin Baja'], ...LEVELS.map((l) => [l.id, l.name])];
 const levelOk = (level, want = 'todos') => want === 'todos' || (want === 'sinbaja' ? level !== 'baja' : level === want);
 const LEVEL_OF_DRAW = Object.fromEntries(DRAW_LEVELS);
 const SIDE_OF_DRAW = { todos: 'Todos los lados', over: 'Más', under: 'Menos', yes: 'Sí', no: 'No', home: 'Local', away: 'Visita' };
-// Veredicto de las apuestas de la ruta guardada que entran en su sorteo.
-export const DRAW_VERDICTS = [['todos', 'Apostar y Prometedor'], ['apostar', 'Solo Apostar'], ['prometedor', 'Solo Prometedor']];
-const VERDICT_OF_DRAW = Object.fromEntries(DRAW_VERDICTS);
 
 // Lo elegido en un sorteo, para verlo en Random Bets: "Errores de cuota · Últimos 10 · Media · Todos".
 export function drawLabel(scope) {
@@ -1012,7 +996,6 @@ export function drawLabel(scope) {
     nivel: [...method, LEVEL_OF_DRAW[scope?.level || 'todos']],
     vs: [...method, SIDE_OF_DRAW[scope?.side || 'todos'], LEVEL_OF_DRAW[scope?.level || 'todos'], ...sport],
     mercado: scope?.type ? [`${sportOf(marketTypeOfKey(scope.type).sport).name}: ${marketTypeOfKey(scope.type).name}`] : [],
-    ruta: [VERDICT_OF_DRAW[scope?.verdict || 'todos'], ...sport],
     errores: (() => {
       const [venue, n, level] = String(scope?.combo || '').split('|');
       return [`Últimos ${n}`, `Exigencia ${ERROR_LEVELS[level]?.name || level}`, `Lugar: ${VENUE_NAMES[venue] || venue}`, ...sport];
@@ -1025,8 +1008,8 @@ export function drawLabel(scope) {
 // empiezan. Sin scope (el general): los picks de cada método (lo último de cada
 // mercado, de todos los niveles) y los errores de cuota. Con scope, las de la vista:
 // los picks de un método o de los dos (con su nivel, deporte, lado o tipo de mercado),
-// los de un tipo de mercado (también errores de cuota), los errores de cuota de una de
-// las 18 combinaciones o las de la ruta guardada del día. Una vez cada una: si dos métodos (o un método y un error de
+// los de un tipo de mercado (también errores de cuota) o los errores de cuota de una de
+// las 18 combinaciones. Una vez cada una: si dos métodos (o un método y un error de
 // cuota) mandaron la misma, cuenta una vez, con la mejor cuota y de dónde salió.
 export function randomPool(day, now = Date.now(), scope = null) {
   const view = DRAW_KINDS[scope?.view] ? scope.view : 'general';
@@ -1063,11 +1046,6 @@ export function randomPool(day, now = Date.now(), scope = null) {
   const ofType = (b) => marketTypeOf(b.sport, b.market).key === scope.type;
   if (view === 'errores') {
     for (const e of day?.erroresGrid || []) if (e.combos?.[scope.combo]) add(e, 'errores');
-    return [...pool.values()];
-  }
-  if (view === 'ruta') {
-    const want = scope.verdict || 'todos';
-    for (const b of routeBetsOf(day || {})) if (want === 'todos' || b.why?.some((w) => w.verdict === want)) for (const f of b.from?.length ? b.from : ['ruta']) add(b, f);
     return [...pool.values()];
   }
   const only = ['estadistico', 'red_neuronal'].includes(view) ? view : ['nivel', 'vs'].includes(view) ? scope.method : null;
@@ -1136,61 +1114,6 @@ export async function saveRandomDraw(date, n, { now = Date.now(), rand = randomI
   return { day, draw, pool: size };
 }
 
-// ---- Ruta guardada ----
-
-const betKey = (b) => `${b.eventId}|${b.market}|${b.sel}|${b.line}`;
-// Lo que se guarda de cada apuesta de la ruta: lo necesario para liquidarla y verla, y
-// por qué la recomendó (why) o la desaconsejaba otro grupo (warn), con su veredicto.
-const routeEntry = (b) => ({
-  key: b.key || `${b.market}|${b.sel}|${b.line}`,
-  eventId: b.eventId,
-  sport: b.sport,
-  start: b.start,
-  match: b.match,
-  url: b.url || null,
-  ...(b.fsId ? { fsId: b.fsId } : {}),
-  market: b.market,
-  sel: b.sel,
-  line: b.line,
-  label: b.label,
-  status: 'pending',
-  odds: b.odds,
-  source: b.source,
-  from: [...(b.from || [])],
-  why: (b.why || []).map((x) => ({ name: x.name, verdict: x.verdict?.id || x.verdict })),
-  ...(b.warn?.length ? { warn: b.warn.map((x) => ({ name: x.name, verdict: x.verdict?.id || x.verdict })) } : {}),
-});
-
-// Guarda en el historial del día las apuestas que la ruta dice seguir (pestaña Ruta,
-// diapositiva 9). pick(day) las da sobre lo último guardado del día (ruta.routeBets).
-// Cada vez se agregan solo las que no estaban: una apuesta cuenta una vez aunque la ruta
-// se guarde varias veces. from: desde qué día contaba los resultados la ruta (null: todo).
-// { day, save, found } (save null si no había nada nuevo).
-export async function saveRoute(date, pick, { now = Date.now(), from = null } = {}) {
-  let save = null;
-  let found = 0;
-  const day = await store.update(
-    dayPath(date),
-    (old) => {
-      if (!old) return undefined;
-      const saved = new Set(routeBetsOf(old).map(betKey));
-      const list = pick(old) || [];
-      found = list.length;
-      const bets = list.filter((b) => !saved.has(betKey(b))).map(routeEntry);
-      if (!bets.length) return undefined;
-      save = { id: `ru-${now.toString(36)}`, created: new Date(now).toISOString(), from, bets };
-      old.ruta = [...(old.ruta || []), save];
-      return old;
-    },
-    `Historial: ruta del ${date}`,
-  );
-  if (save) await refreshIndex([day]);
-  return { day, save, found };
-}
-
-// Claves (partido, mercado, lado y línea) de las apuestas de la ruta ya guardadas de un día.
-export const savedRouteKeys = (day) => new Set(routeBetsOf(day || {}).map(betKey));
-
 // ---- Redes especializadas ----
 
 // Las redes que entrena GitHub Actions (lunes, miércoles y viernes; docs/data/modelo/redes.json). En
@@ -1252,10 +1175,6 @@ function mergeLocalDay(remote, local) {
   const draws = new Set((merged.random || []).map((r) => r.id));
   const moreDraws = (local.random || []).filter((r) => !draws.has(r.id));
   if (moreDraws.length) merged.random = [...(merged.random || []), ...moreDraws];
-  // Ruta guardada: lo que no esté ya en GitHub.
-  const saves = new Set((merged.ruta || []).map((r) => r.id));
-  const moreSaves = (local.ruta || []).filter((r) => !saves.has(r.id));
-  if (moreSaves.length) merged.ruta = [...(merged.ruta || []), ...moreSaves];
   return merged;
 }
 
