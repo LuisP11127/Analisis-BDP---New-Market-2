@@ -246,7 +246,6 @@ h4 .draw-label { font-weight: 600; }
 .fold-all { margin: 0 0 8px; gap: 6px; }
 .market-panel { margin-bottom: 12px; }
 .version-bar .note:last-child { flex: 1 1 260px; }
-.version-bar .segmented button { white-space: normal; }
 .chip.version-old { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--muted); }
 .market-group .market-stats { margin: -4px 0 8px; }
 /* Aciertos por tipo de mercado en la fila del día: los nombres largos pasan a otra línea en el celular. */

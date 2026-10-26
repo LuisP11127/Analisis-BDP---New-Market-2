@@ -647,10 +647,7 @@ async function withoutExtension(browser, errors) {
   check('Desplegar todo abre todos los bloques del día y Plegar todo los cierra', openAll.length > 2 && openAll.every(Boolean) && closedAll === 0, `${openAll.filter(Boolean).length} de ${openAll.length} abiertos · ${closedAll} tras plegar`);
   // Resultados de la versión actual del análisis (por defecto) o de todo el historial.
   const versionBar = await page.textContent('#tab-historial .version-bar');
-  await page.click('#tab-historial .version-bar button:has-text("Todo el historial")');
-  const allActive = await page.textContent('#tab-historial .version-bar button.active');
-  await page.click('#tab-historial .version-bar button:has-text("Versión actual")');
-  check('el Historial cuenta desde la versión actual o todo el historial', /Versión actual \(desde el/.test(versionBar) && allActive === 'Todo el historial', `${versionBar.replace(/\s+/g, ' ')} · ${allActive}`);
+  check('el Historial cuenta solo desde la versión actual', /Versión actual \(desde el/.test(versionBar) && !/Todo el historial/.test(versionBar) && (await page.$$('#tab-historial .version-bar button')).length === 0, versionBar.replace(/\s+/g, ' '));
   await page.screenshot({ path: path.join(OUT, '8-celular-historial.png'), fullPage: false });
   await page.click('.tabs button[data-tab="partidos"]');
   // El reloj de la página va 36 horas adelante (para liquidar): los datos publicados quedan viejos.

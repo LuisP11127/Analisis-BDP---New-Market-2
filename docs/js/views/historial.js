@@ -1000,23 +1000,15 @@ export function renderHistorial(root, app) {
   root.append(randomDrawPanel(app));
 
   const index = state.index || { days: {} };
-  // Por defecto, los resultados de la versión actual del análisis (las anteriores usaban otras líneas u otro modelo).
-  const all = Boolean(state.histAll);
-  const t = totals(index, { from: all ? null : CURRENT_VERSION.from });
+  // Los resultados de la versión actual del análisis: las anteriores usaban otras líneas u
+  // otro modelo y no se mezclan (sus días se siguen viendo, con la marca "versión anterior").
+  const t = totals(index, { from: CURRENT_VERSION.from });
   root.append(
     h(
       'div',
       { class: 'toolbar version-bar' },
-      h('span', { class: 'note' }, 'Resultados:'),
-      h(
-        'div',
-        { class: 'segmented levels', role: 'group', 'aria-label': 'Desde cuándo contar los resultados' },
-        [
-          [false, `Versión actual (desde el ${CURRENT_VERSION.from.slice(8, 10)}/${CURRENT_VERSION.from.slice(5, 7)})`],
-          [true, 'Todo el historial'],
-        ].map(([value, name]) => h('button', { class: value === all ? 'active' : '', 'aria-pressed': String(value === all), onclick: () => app.setHistAll(value) }, name)),
-      ),
-      h('span', { class: 'note' }, all ? 'Incluye versiones anteriores del análisis, con otras líneas u otro modelo.' : `${CURRENT_VERSION.name}. Las versiones anteriores siguen en cada día.`),
+      h('span', { class: 'chip' }, `Versión actual (desde el ${CURRENT_VERSION.from.slice(8, 10)}/${CURRENT_VERSION.from.slice(5, 7)})`),
+      h('span', { class: 'note' }, `${CURRENT_VERSION.name}. Los resultados cuentan desde ese día; los días de versiones anteriores siguen en la lista de días, sin sumar.`),
     ),
     h(
       'div',
