@@ -112,6 +112,32 @@ test('ambos anotan en el primer tiempo: con los goles esperados, menos probable 
   assert.equal(yes.label, 'Ambos marcan: Sí (1.er tiempo)');
 });
 
+test('hándicap de goles: la línea .5 más pareja del hándicap asiático, cerca del 50 % (el modelo casi no sabe más que la casa)', () => {
+  const ah = {
+    name: 'Hándicap asiático',
+    type: 'HC0',
+    selections: [
+      { name: 'Bélgica -1.5', price: 1.95 },
+      { name: 'Turquía +1.5', price: 1.85 },
+      { name: 'Bélgica -0.5', price: 1.45 },
+      { name: 'Turquía +0.5', price: 2.7 },
+      { name: 'Bélgica -1', price: 1.6 },
+      { name: 'Turquía +1', price: 2.3 },
+      { name: 'Bélgica -1.25', price: 1.75 },
+      { name: 'Turquía +1.25', price: 2.05 },
+    ],
+  };
+  const by = byKey(analyzeEvent(ev, details, offers([...atMarkets, ah]), {}).candidates);
+  const home = by['HCP|home|-1.5'];
+  const away = by['HCP|away|-1.5'];
+  assert.ok(home && away, Object.keys(by).join(' '));
+  assert.ok(!Object.keys(by).some((k) => /^HCP\|.*\|(-0.5|-1|-1.25)$/.test(k)), 'solo la .5 más pareja (ni la entera ni la asiática de cuarto)');
+  assert.ok(Math.abs(home.p + away.p - 1) < 1e-9);
+  assert.ok(home.p > 0.4 && home.p < 0.6, `${home.p}`);
+  assert.deepEqual(home.prices, { apuestatotal: 1.95 });
+  assert.match(home.label, /-1\.5 \(hándicap\)/);
+});
+
 // Córners, tarjetas y tiros: promedios de los equipos (sin mirar las cuotas).
 const betanoStats = [
   { name: 'Más/Menos Córners', selections: [{ name: 'Más de 9.5', price: 1.85 }, { name: 'Menos de 9.5', price: 1.9 }, { name: 'Más de 10.5', price: 2.3 }, { name: 'Menos de 10.5', price: 1.55 }] },

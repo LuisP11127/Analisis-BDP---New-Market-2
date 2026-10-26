@@ -120,13 +120,20 @@ export function scoreOutcomes(m) {
 //    62 000 posteriores: pérdida 0.4939, sin calibrar 0.4947, frecuencia fija 0.4976).
 //    Sin cuotas reales de la casa para compararla: el mercado sigue sin calibrar en
 //    picks.MARKETS.
+//  hcpT / hcpShift: calibración del hándicap de goles (asiático, líneas .5) en escala
+//    logit, con las líneas de cierre reales de football-data (21 600 partidos de las
+//    ligas con cuotas: hasta jun 2025 para ajustar, 7 900 posteriores para probar).
+//    El modelo casi no sabe más que esa línea: sin calibrar se pasa de seguro (pérdida
+//    0.7391 en la prueba, peor que decir 50 %: 0.6935; separar más a los equipos no
+//    ayuda); calibrado queda en 0.6934, cerca del 50 %, y la casa en 0.6921. Por eso
+//    sus picks salen en Baja hasta que la red o los resultados digan otra cosa.
 // Elegidos con la prueba retrospectiva de unos 15 000 partidos (ver README). formN,
 // prior, decay y la calibración (ouT, bttsT, bttsShift), con las líneas reales de la
 // casa (jul 2023 - jun 2025, probado desde jul 2025): con 30 partidos de cada equipo en
 // vez de 10 la pérdida baja en goles (0.6897 → 0.6875) y en ambos anotan (0.6863 →
 // 0.6851), en cada temporada; la referencia de la liga y la fuerza de los rivales no
 // mejoraron frente a esas líneas.
-export const FOOTBALL = { prior: 10, ha: 1.3, xgWeight: 0.7, rho: -0.12, venue: 0.2, decay: 0.97, formN: 30, stretch: 1.1, totalScale: 1, ouT: 0.6, bttsT: 0.6, bttsShift: 0, h1Share: 0.45, bttsH1T: 0.59, bttsH1Shift: -0.61 };
+export const FOOTBALL = { prior: 10, ha: 1.3, xgWeight: 0.7, rho: -0.12, venue: 0.2, decay: 0.97, formN: 30, stretch: 1.1, totalScale: 1, ouT: 0.6, bttsT: 0.6, bttsShift: 0, h1Share: 0.45, bttsH1T: 0.59, bttsH1Shift: -0.61, hcpT: 0.043, hcpShift: -0.056 };
 const GOALS = { prior: 3, xgWeight: 0.5, rho: -0.08, venue: 0.4, decay: DECAY, stretch: 1, totalScale: 1, ouT: 1, bttsT: 1, bttsShift: 0 };
 // p → sigmoid(t · logit(p) + shift): t < 1 acerca al 50 %.
 export const calibrate = (p, t = 1, shift = 0) => (t === 1 && !shift ? p : sigmoid(t * logit(clamp(p, 1e-6, 1 - 1e-6)) + shift));
@@ -189,7 +196,7 @@ export function goalsModel(ev, d, cfg, ctx = {}, opts = {}) {
   }
   for (const line of ctx.lines?.HCP || []) {
     if (!isHalfLine(line)) continue;
-    const p = o2.handicap(line);
+    const p = calibrate(o2.handicap(line), o.hcpT ?? 1, o.hcpShift ?? 0);
     c.push(['HCP', 'home', line, p], ['HCP', 'away', line, 1 - p]);
   }
   return {

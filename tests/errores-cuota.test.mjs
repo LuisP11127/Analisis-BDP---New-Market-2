@@ -47,6 +47,9 @@ test('errores de cuota: hándicap (diferencia del local frente a su línea), jug
   const weak = team(Array.from({ length: 10 }, () => [1, 4]));
   const hcp = E.findErrors(analysis([o('HCP', 'home', -2.5, 1.9), o('HCP', 'away', -2.5, 1.9)], 'basketball'), () => data(strong, weak));
   assert.deepEqual([hcp[0].sel, hcp[0].kind, hcp[0].avg, hcp[0].hits], ['home', 'margin', 6, 10]);
+  // En el fútbol, el hándicap de goles igual (la diferencia de goles de cada equipo).
+  const goalsHcp = E.findErrors(analysis([o('HCP', 'home', -1.5, 1.9), o('HCP', 'away', -1.5, 1.9)]), () => data(strong, weak));
+  assert.deepEqual([goalsHcp[0].sel, goalsHcp[0].kind, goalsHcp[0].avg, goalsHcp[0].stat], ['home', 'margin', 6, 'goals']);
   // Jugador: su promedio de puntos + rebotes + asistencias frente a la línea.
   const games = Array.from({ length: 10 }, (_, i) => ({ start: Date.UTC(2026, 3, 30 - i), opp: 'BOS', home: true, pts: 20, reb: 8, ast: 6 + (i % 2) }));
   const pl = E.findErrors(analysis([o('OU.pl_pra#LeBron James', 'over', 28.5, 1.87), o('OU.pl_pra#LeBron James', 'under', 28.5, 1.93)], 'basketball'), () => data([], [], [{ side: 'home', name: 'LeBron James', games }]));
