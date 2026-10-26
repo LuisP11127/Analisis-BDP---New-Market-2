@@ -435,67 +435,6 @@ async function withoutExtension(browser, errors) {
   );
   await page.locator('#tab-historial .draw-block').screenshot({ path: path.join(OUT, '11b-celular-sorteo-de-una-vista.png') });
   await page.click('#tab-historial .day-views button:has-text("Ambos")');
-  // Ruta guardada: con un día anterior inventado en el índice donde un tipo de mercado y lado de
-  // un pick de hoy gana claro (40 de 50), la ruta lo recomienda; "Guardar la ruta del día" lo
-  // guarda en el historial del día y se ve en Historial › Ruta, con su sorteo. Después se quita
-  // el día inventado.
-  const H = await import(pathToFileURL(path.join(ROOT, 'docs/js/history.js')).href);
-  const INDEX_FILE = 'docs/data/historial/index.json';
-  const todayFile = JSON.parse(repo.get(`docs/data/historial/${DAY}.json`).text);
-  // Con la hora de la página (la de prueba), no la de esta máquina.
-  const pageNow = await page.evaluate(() => Date.now());
-  const target = H.dayBets(todayFile, 'estadistico').find((b) => H.sideOf(b) && H.isCurrentMarket(b) && b.start > pageNow);
-  const group = target.by.estadistico.level === 'baja' ? 'baja' : 'main';
-  const realIndex = JSON.parse(repo.get(INDEX_FILE).text);
-  const fakeDay = new Date(Date.parse(`${DAY}T12:00:00Z`) - 86400000).toISOString().slice(0, 10);
-  const fake = JSON.parse(JSON.stringify(realIndex.days[DAY]));
-  fake.methods.estadistico.vs = { main: {}, baja: {}, [group]: { [H.marketTypeOf(target.sport, target.market).key]: { [H.sideOf(target)]: [50, 40, 10, 0, 0, 26, 50] } } };
-  repo.set(INDEX_FILE, { text: JSON.stringify({ ...realIndex, days: { ...realIndex.days, [fakeDay]: fake } }), sha: 'falso-1' });
-  await page.click('#tab-historial .toolbar button:text-is("↻")');
-  await page.waitForTimeout(800);
-  await page.click('.tabs button[data-tab="ruta"]');
-  await page.click('#tab-ruta .ruta-step:has-text("9.")');
-  await page.waitForSelector('#tab-ruta .route-save button');
-  const routeLabels = await page.$$eval('#tab-ruta .route-bets li b', (els) => els.map((e) => e.textContent));
-  await page.click('#tab-ruta .route-save button');
-  await page.waitForFunction(() => /Ruta:|No se pudo guardar|ya estaban|No hay apuestas/.test(document.querySelector('#toast').textContent), null, { timeout: 15000 });
-  const routeToast = await page.textContent('#toast');
-  await page.waitForSelector('#tab-ruta .route-bets .chip.saved');
-  const savedRoute = JSON.parse(repo.get(`docs/data/historial/${DAY}.json`).text).ruta || [];
-  const saveDisabled = await page.$eval('#tab-ruta .route-save button', (b) => b.disabled);
-  await page.locator('#tab-ruta .slide').screenshot({ path: path.join(OUT, '13c-celular-ruta-guardar.png') });
-  // Se quita el día inventado (queda el resumen de hoy, ya con la ruta guardada).
-  const afterSave = JSON.parse(repo.get(INDEX_FILE).text);
-  delete afterSave.days[fakeDay];
-  repo.set(INDEX_FILE, { text: JSON.stringify(afterSave), sha: 'falso-2' });
-  await page.click('.tabs button[data-tab="historial"]');
-  await page.click('#tab-historial .toolbar button:text-is("↻")');
-  await page.waitForTimeout(800);
-  await page.click('#tab-historial .day-views button:text-is("Ruta")');
-  await page.click('#tab-historial .day-head');
-  await page.waitForSelector('#tab-historial .day-body .method-tag.ruta');
-  const routeLine = await page.textContent('.day-line:has(b:text("Ruta"))');
-  const routeItems = await page.$$eval('#tab-historial .day-body .analysis-block li', (els) => els.length);
-  await page.click('#tab-historial .draw-block > summary');
-  const routeDrawPool = await page.textContent('#tab-historial .draw-block .random-pool');
-  check(
-    'Ruta guardada: el botón guarda las apuestas que la ruta dice seguir, una vez cada una, y se ven en Historial › Ruta con su sorteo',
-    routeLabels.includes(target.label) &&
-      /Ruta: \d+ apuestas? guardadas? en el historial/.test(routeToast) &&
-      savedRoute.length === 1 &&
-      savedRoute[0].bets.some((b) => b.eventId === target.eventId && b.market === target.market && b.why[0].verdict === 'apostar') &&
-      savedRoute[0].bets.length === routeLabels.length &&
-      saveDisabled &&
-      JSON.parse(repo.get(INDEX_FILE).text).days[DAY].ruta.n === savedRoute[0].bets.length &&
-      !JSON.parse(repo.get(INDEX_FILE).text).days[fakeDay] &&
-      new RegExp(`${savedRoute[0].bets.length} apuestas?`).test(routeLine) &&
-      routeItems === savedRoute[0].bets.length &&
-      new RegExp(`^${savedRoute[0].bets.length} apuestas? por jugar`).test(routeDrawPool),
-    `${routeLabels.join(' | ')} · ${routeToast} · ${routeLine} · ${routeDrawPool}`,
-  );
-  await page.locator('#tab-historial .day').first().screenshot({ path: path.join(OUT, '13d-celular-historial-ruta.png') });
-  await page.click('#tab-historial .day-head');
-  await page.click('#tab-historial .day-views button:has-text("Ambos")');
   await page.evaluate(() => {
     const real = Date.now.bind(Date);
     Date.now = () => real() + 36 * 3600000;
@@ -561,8 +500,6 @@ async function withoutExtension(browser, errors) {
       (await page.$$('.day-body .method-tag.estadistico, .day-body .method-tag.errores')).length === 0,
     `${settledRandom.map((b) => `${b.label}: ${b.status}`).join(', ')} · ${randomPanelText.slice(0, 120)} · ${randomLine} · en Ambos: ${randomInAmbos}`,
   );
-  const settledRoute = (JSON.parse(repo.get(`docs/data/historial/${DAY}.json`).text).ruta || []).flatMap((r) => r.bets);
-  check('Ruta guardada: se liquida con las demás apuestas', settledRoute.length > 0 && settledRoute.every((b) => b.status !== 'pending'), settledRoute.map((b) => `${b.label}: ${b.status}`).join(', '));
   // Errores de cuota por combinación: las 18 de lugar, partidos y exigencia; tabla de 3 × 3 del lugar elegido y,
   // en cada día, un bloque por combinación elegida con las listas desplegables.
   await page.click('#tab-historial .day-views button:has-text("Errores de cuota")');
@@ -715,38 +652,6 @@ async function withoutExtension(browser, errors) {
   await page.click('#tab-historial .version-bar button:has-text("Versión actual")');
   check('el Historial cuenta desde la versión actual o todo el historial', /Versión actual \(desde el/.test(versionBar) && allActive === 'Todo el historial', `${versionBar.replace(/\s+/g, ' ')} · ${allActive}`);
   await page.screenshot({ path: path.join(OUT, '8-celular-historial.png'), fullPage: false });
-  // Ruta: la presentación con los resultados, la ruta y las apuestas del día.
-  await page.click('.tabs button[data-tab="ruta"]');
-  await page.waitForSelector('#tab-ruta .slide');
-  await page.click('#tab-ruta .ruta-step:has-text("1.")'); // la pestaña recuerda la última diapositiva vista
-  const steps = await page.$$eval('#tab-ruta .ruta-step', (els) => els.map((e) => e.textContent));
-  const tiles = (await page.$$('#tab-ruta .tile')).length;
-  await page.locator('#tab-ruta .slide').screenshot({ path: path.join(OUT, '13-celular-ruta-inicio.png') });
-  await page.click('#tab-ruta .ruta-nav button:has-text("Siguiente")');
-  const lines = (await page.$$('#tab-ruta .line-chart path.line')).length;
-  await page.locator('#tab-ruta .slide').screenshot({ path: path.join(OUT, '13b-celular-ruta-dinero.png') });
-  await page.click('#tab-ruta .ruta-step:has-text("6.")');
-  const heat = (await page.$$('#tab-ruta .heatmap td')).length;
-  await page.click('#tab-ruta .ruta-step:has-text("8.")');
-  const routeSlide = await page.textContent('#tab-ruta .slide');
-  await page.click('#tab-ruta .ruta-step:has-text("9.")');
-  const todaySlide = await page.textContent('#tab-ruta .slide');
-  await page.click('#tab-ruta .segmented button:has-text("Todo seguido")');
-  const allSlides = (await page.$$('#tab-ruta .slide')).length;
-  check(
-    'Ruta: 9 diapositivas con los resultados, gráficos, la ruta y las apuestas del día',
-    steps.length === 9 &&
-      tiles === 4 &&
-      lines === 4 &&
-      heat === 18 &&
-      /Para seguir/.test(routeSlide) &&
-      /Para evitar/.test(routeSlide) &&
-      /Hoy, según la ruta/.test(todaySlide) &&
-      allSlides === 9 &&
-      !(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)),
-    `${steps.length} pasos · ${tiles} tarjetas · ${lines} líneas · ${heat} casillas · ${allSlides} diapositivas`,
-  );
-  await page.click('#tab-ruta .segmented button:has-text("Presentación")');
   await page.click('.tabs button[data-tab="partidos"]');
   // El reloj de la página va 36 horas adelante (para liquidar): los datos publicados quedan viejos.
   const stale = await page.textContent('.source-bar');

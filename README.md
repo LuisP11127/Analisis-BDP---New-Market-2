@@ -287,7 +287,7 @@ autorizadas).
   archivo se guarda solo si nadie lo cambió desde que se leyó; si otro
   dispositivo (o pestaña) guardó en el medio, se vuelve a leer y el cambio se
   aplica encima, así no se pierde nada.
-  El **detalle de cada día** se ve de nueve maneras: *Ambos*, *Estadístico*,
+  El **detalle de cada día** se ve de ocho maneras: *Ambos*, *Estadístico*,
   *Red neuronal*, **Nivel de confianza** (los picks del método elegido en una
   lista desplegable —Estadístico o Red neuronal—, de todos los deportes juntos:
   arriba, resueltas, aciertos, ganancia y ROI de Alta, Moderada-alta, Moderada y
@@ -307,9 +307,8 @@ autorizadas).
   aciertos, ganancia y ROI de cada combinación, marcada la de mejor ROI con al menos
   10 resueltos (tocar una casilla la elige), y en cada día su propia tabla de
   3 × 3 y un bloque por combinación elegida; empiezan con los análisis de esta
-  versión),
-  **Random Bets** (solo los días con sorteos, con cada sorteo) y **Ruta** (solo los
-  días con la ruta guardada, con el porqué de cada apuesta).
+  versión)
+  y **Random Bets** (solo los días con sorteos, con cada sorteo).
   Todo va en **bloques plegables** con el resumen de cada uno (apuestas, aciertos,
   pendientes y ganancia): la tabla del día por nivel, los errores de cuota, cada
   deporte, cada liga y cada partido (los botones **Desplegar todo** y **Plegar
@@ -334,36 +333,14 @@ autorizadas).
   y ROI (a 1 u cada una), en total, por tipo de sorteo y por deporte, y la pestaña
   *Random Bets* del detalle de cada día muestra los sorteos.
   **Sorteo de cada vista**: cada vista del detalle (Ambos, Estadístico, Red
-  neuronal, Nivel de confianza, vs, Por tipo de mercado, Errores de cuota y Ruta) tiene
+  neuronal, Nivel de confianza, vs, Por tipo de mercado y Errores de cuota) tiene
   su bloque *Sorteo de esta vista* con sus listas desplegables: nivel y deporte;
   en Nivel de confianza y vs, del método elegido en la vista (en vs, también el
   lado); en Por tipo de mercado, el tipo; en Errores de cuota, lugar, partidos
-  (últimos 5, 10 o 15) y exigencia; en Ruta, el veredicto (Apostar, Prometedor o
-  los dos) entre las apuestas guardadas de la ruta del día. Sortea igual que Random Bets, pero solo entre
+  (últimos 5, 10 o 15) y exigencia. Sortea igual que Random Bets, pero solo entre
   las apuestas por jugar del día que cumplen lo elegido, y se guarda con lo
   elegido ("Errores de cuota · Últimos 10 · Exigencia Media · Lugar: Todos"). Todos
   los sorteos se siguen en Random Bets; el general sigue como estaba.
-- **Ruta** (después de Historial): una presentación de 9 diapositivas con los
-  resultados del Historial (de la versión actual o de todo el historial), cada
-  una con su gráfico, la lectura de los números y un consejo: cómo va cada fuente
-  (estadístico, red neuronal, errores de cuota y Random Bets), la ganancia
-  acumulada día a día, el ROI por nivel de confianza, por tipo de mercado y por
-  lado (vs), las 18 combinaciones de errores de cuota en tablas de 3 × 3, si el
-  análisis le gana al azar, **la ruta** y las apuestas por jugar del día elegido
-  arriba que la siguen. La ruta junta cada grupo de apuestas (cada nivel de cada
-  método, cada tipo de mercado y lado, cada combinación de errores de cuota por
-  deporte) y le da un veredicto: *Apostar* (gana, con al menos 40 resueltas y la
-  ganancia a 2 errores estándar o más de cero), *Prometedor* (gana a 1 error
-  estándar o más), *Sin ventaja*, *Evitar* (pierde a 1,5 errores estándar o más) o
-  *Pocas apuestas* (menos de 20 resueltas). Si el estadístico y la red neuronal
-  tienen los mismos resultados en un grupo, va una vez. El botón **Guardar la ruta
-  del día** (diapositiva 9) guarda en el historial del día las apuestas que la ruta
-  dice seguir, con el porqué de cada una (al guardar otra vez, solo entran las
-  nuevas): se liquidan como las demás, tienen su panel "Ruta" y su vista **Ruta**
-  en el detalle de cada día del Historial, con su sorteo (veredicto y deporte), y
-  salen en la diapositiva "¿Le ganamos al azar?". Se pasa de diapositiva con
-  los botones, las flechas del teclado o deslizando el dedo; *Todo seguido* las
-  muestra una debajo de otra. Cada gráfico tiene sus datos en una tabla.
 
 Los niveles, la cuota mínima de las selecciones de las combinadas, las cuotas
 objetivo de las combinadas, **cuáles
@@ -667,7 +644,7 @@ Configuración (una vez):
 docs/                 página web (Cloudflare Workers)
   index.html, css/    interfaz
   js/app.js           une todo
-  js/views/           pestañas Partidos, Datos, Errores de cuota, Análisis, Historial y Ruta (barras.js: gráfico de barras)
+  js/views/           pestañas Partidos, Datos, Errores de cuota, Análisis e Historial (barras.js: gráfico de barras)
   js/analysis/        modelos, cuotas y línea más pareja, emparejamiento, picks, combinadas, red neuronal
     catalog.js        traduce los mercados de Betano y Apuesta Total a un formato común
     outcomes.js       liquida cualquier mercado con el registro del partido
@@ -683,7 +660,6 @@ docs/                 página web (Cloudflare Workers)
   js/data-format.js   formato compacto de esos datos
   js/datos.js         cálculos de la pestaña Datos (últimos N, local/visita, línea, resumen)
   js/errores.js       cálculos de la pestaña Errores de cuota (línea de la casa frente a los datos)
-  js/ruta.js          cálculos de la pestaña Ruta (veredicto de cada grupo de apuestas, la ruta, las apuestas del día)
   js/github.js        guardar en GitHub con el token del navegador
   js/history.js       guardar y liquidar resultados, filas de entrenamiento de la red
   data/               historial, filas de entrenamiento y redes especializadas
