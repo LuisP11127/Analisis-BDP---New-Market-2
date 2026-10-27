@@ -25,6 +25,9 @@ export const TEAM_STATS = {
     { id: 'reb', name: 'Rebotes', of: (m) => sum(m.stats?.reb), market: null, step: 1 },
     { id: 'ast', name: 'Asistencias', of: (m) => sum(m.stats?.ast), market: null, step: 1 },
     { id: 'threes', name: 'Triples', of: (m) => sum(m.stats?.threes), market: null, step: 1 },
+    // 1.er tiempo: el total (con la línea de la casa) y el hándicap (la diferencia).
+    { id: 'points_h1', name: 'Puntos 1.er tiempo', of: (m) => sum(m.stats?.points_h1), market: 'OU@h1', step: 1, summary: false },
+    { id: 'hcp_h1', name: 'Hándicap 1.er tiempo', of: (m) => sum(m.stats?.points_h1), market: null, step: 1, who: 'diff', summary: false },
   ],
   baseball: [{ id: 'runs', name: 'Carreras', of: (m) => sum([m.gf, m.ga]), market: 'OU', step: 1 }],
 };
@@ -147,9 +150,13 @@ export const defaultPlayerStat = (sport) => (sport === 'football' ? 'fpl_sot' : 
 export const footballPlayerStatName = (code) => FOOTBALL_PLAYER[code]?.[1] || null;
 
 // Partidos del jugador: los últimos `n` o, con `vs`, todos contra ese rival (sigla).
-export function playerGames(player, { n = 10, vs = null } = {}) {
+// venue: 'home' o 'away' (de sus últimos 20, los de local o los de visita).
+export const PLAYER_VENUE_GAMES = 20;
+export function playerGames(player, { n = 10, vs = null, venue = null } = {}) {
   const games = player?.games || [];
-  return vs ? games.filter((g) => g.opp === vs) : games.slice(0, n);
+  if (vs) return games.filter((g) => g.opp === vs);
+  if (venue) return games.slice(0, PLAYER_VENUE_GAMES).filter((g) => g.home === (venue === 'home'));
+  return games.slice(0, n);
 }
 
 export function playerSeries(games, code) {

@@ -111,7 +111,7 @@ export class DatosView {
   }
 
   open(id) {
-    this.set({ id, line: {}, player: null, playerStat: null, playerVs: false });
+    this.set({ id, line: {}, player: null, playerStat: null, playerVs: false, playerVenue: false });
     window.scrollTo?.({ top: 0 });
   }
 
@@ -323,7 +323,7 @@ export class DatosView {
         segmented(Object.entries(VENUES), st.venue, (venue) => this.set({ venue }), 'Partidos de local o de visita'),
         segmented(Object.entries(D.WHO), who, (w) => this.set({ who: w }), 'De quién'),
       ),
-      h('div', { class: 'stat-chips', role: 'group', 'aria-label': 'Estadística' }, stats.map((s) => h('button', { type: 'button', class: `chip-btn${s.id === stat.id ? ' active' : ''}`, 'aria-pressed': String(s.id === stat.id), onclick: () => this.set({ stat: s.id }) }, s.name))),
+      h('div', { class: 'stat-chips', role: 'group', 'aria-label': 'Estadística' }, stats.map((s) => h('button', { type: 'button', class: `chip-btn${s.id === stat.id ? ' active' : ''}`, 'aria-pressed': String(s.id === stat.id), onclick: () => this.set({ stat: s.id, ...(s.who ? { who: s.who } : {}) }) }, s.name))),
       lineControl(line, stat.step, source, (v) => this.set({ line: { ...st.line, [key]: v } }), who === 'diff' ? -Infinity : 0.5),
     );
   }
@@ -451,7 +451,7 @@ export class DatosView {
       [`${goals} en contra (prom.)`, fmtNum(rh.ga), fmtNum(ra.ga)],
     ];
     if (ev.sport === 'football') rows.push(['Más de 2.5 goles', pctText(rh.over25), pctText(ra.over25)], ['Ambos marcan', pctText(rh.btts), pctText(ra.btts)]);
-    for (const stat of D.statsOf(ev.sport).slice(1)) {
+    for (const stat of D.statsOf(ev.sport).slice(1).filter((s) => s.summary !== false)) {
       const ph = D.averagePair(home, stat);
       const pa = D.averagePair(away, stat);
       if (!ph && !pa) continue;
@@ -492,7 +492,10 @@ export class DatosView {
     const rivalAbbr = data.abbr ? data.abbr[player.side === 'home' ? 1 : 0] : null;
     const rivalName = player.side === 'home' ? ev.away.name : ev.home.name;
     const vs = st.playerVs && rivalAbbr ? rivalAbbr : null;
-    const games = D.playerGames(player, { n: st.playerN, vs });
+    // Local / Visita (básquet): de local si hoy juega de local; si no, de visita.
+    const hasVenue = ev.sport === 'basketball' && player.games.some((g) => g.home != null);
+    const venue = !vs && st.playerVenue && hasVenue ? player.side : null;
+    const games = D.playerGames(player, { n: st.playerN, vs, venue });
     const series = D.playerSeries(games, code);
     const key = `p|${player.name}|${code}`;
     const { line, source } = this.lineFor(key, series.map((x) => x.value), lines[code]);
@@ -545,11 +548,16 @@ export class DatosView {
               )
             : null;
         }),
-        h('p', { class: 'note' }, `${statName} de ${player.name}, partido a partido (el más reciente a la derecha).`),
+        h('p', { class: 'note' }, venue ? `${statName} de ${player.name} de ${venue === 'home' ? 'local' : 'visita'} (como hoy), de sus últimos ${D.PLAYER_VENUE_GAMES} partidos: ${games.length} de ${venue === 'home' ? 'local' : 'visita'} (el más reciente a la derecha).` : `${statName} de ${player.name}, partido a partido (el más reciente a la derecha).`),
         h(
           'div',
           { class: 'filter-row' },
-          segmented([...PLAYER_NS.map((n) => [`n${n}`, `Últimos ${n}`]), ...(rivalAbbr ? [['vs', `vs ${rivalName}`]] : [])], vs ? 'vs' : `n${st.playerN}`, (v) => (v === 'vs' ? pick({ playerVs: true }) : pick({ playerVs: false, playerN: Number(v.slice(1)) })), 'Partidos del jugador'),
+          segmented(
+            [...PLAYER_NS.map((n) => [`n${n}`, `Últimos ${n}`]), ...(hasVenue ? [['venue', 'Local / Visita']] : []), ...(rivalAbbr ? [['vs', `vs ${rivalName}`]] : [])],
+            vs ? 'vs' : venue ? 'venue' : `n${st.playerN}`,
+            (v) => (v === 'vs' ? pick({ playerVs: true, playerVenue: false }) : v === 'venue' ? pick({ playerVs: false, playerVenue: true }) : pick({ playerVs: false, playerVenue: false, playerN: Number(v.slice(1)) })),
+            'Partidos del jugador',
+          ),
           lineControl(line, 1, source, (v) => this.set({ line: { ...st.line, [key]: v } })),
         ),
         summaryRow(D.summarize(series.map((x) => x.value), line), line),
@@ -564,7 +572,7 @@ export class DatosView {
                 title: `${fmtDate(game.start)} · ${game.home === false ? 'visita en' : 'vs'} ${game.opp || '?'} · ${statName}: ${fmtNum(value)}${Number.isFinite(game.min) ? ` · ${game.min} min` : ''}`,
               })),
             })
-          : h('p', { class: 'note' }, vs ? `No jugó contra ${rivalName} en los partidos que tenemos.` : 'Sin partidos con esta estadística.'),
+          : h('p', { class: 'note' }, vs ? `No jugó contra ${rivalName} en los partidos que tenemos.` : venue ? `Sin partidos de ${venue === 'home' ? 'local' : 'visita'} en sus últimos ${D.PLAYER_VENUE_GAMES}.` : 'Sin partidos con esta estadística.'),
       ),
     ];
   }

@@ -34,7 +34,7 @@ import { addDays, limaToday } from '../docs/js/util.js';
 import { ACTIVE_SPORTS } from '../docs/js/sports.js';
 import { marketsOf } from '../docs/js/analysis/picks.js';
 import { compactDay, compactMatchData, compactMatchStats, compactResult, expandDay } from '../docs/js/data-format.js';
-import { footballPlayersFromPMS, parseFsGames, parseFsIncidents, parseFsPlayers, parseFsStats, periodsFromRow, recordFromFlashscore } from '../docs/js/analysis/records.js';
+import { firstHalfPoints, footballPlayersFromPMS, parseFsGames, parseFsIncidents, parseFsPlayers, parseFsStats, periodsFromRow, recordFromFlashscore } from '../docs/js/analysis/records.js';
 import { teamStatsFrom } from '../docs/js/analysis/teamstats.js';
 import { modelK, ODDS_DIR, saveModel, saveOdds } from './historico/archivo.mjs';
 import { baseCandidates } from '../docs/js/analysis/engine.js';
@@ -273,6 +273,23 @@ async function matchStats(fsId, sport, b) {
   }
   parsedStats.set(key, stats);
   return stats;
+}
+
+// Puntos del 1.er tiempo de un partido de básquet terminado: [local, visita], de los
+// cuartos del resumen (df_sui, con caché). null si no está.
+async function firstHalfOf(fsId, b) {
+  let f;
+  try {
+    f = await feedsCached(fsId, ['sui'], b);
+  } catch {
+    return null;
+  }
+  if (typeof f.sui !== 'string') return null;
+  try {
+    return firstHalfPoints(parseFsIncidents(f.sui, 'basketball'));
+  } catch {
+    return null;
+  }
 }
 
 // Jugadores de un partido de básquet terminado (box score de ESPN; se prueba la
@@ -598,7 +615,13 @@ async function main() {
       const d = await detailsOf(ev);
       if (!d) return;
       const withStats = ev.sport === 'football' || ev.sport === 'basketball';
-      const stats = async (fsId) => (withStats && fsId ? matchStats(fsId, ev.sport, DATA_BUDGET) : null);
+      const fsStats = async (fsId) => (withStats && fsId ? matchStats(fsId, ev.sport, DATA_BUDGET) : null);
+      // Básquet: con los puntos del 1.er tiempo (de los cuartos del resumen, df_sui).
+      const stats = async (fsId) => {
+        const s = await fsStats(fsId);
+        const h1 = ev.sport === 'basketball' && fsId ? await firstHalfOf(fsId, DATA_BUDGET) : null;
+        return h1 ? { ...(s || {}), points: { ...(s?.points || {}), h1 } } : s;
+      };
       // Estadísticas de cada partido del equipo: [a favor, en contra].
       const team = async (last) => {
         const out = [];

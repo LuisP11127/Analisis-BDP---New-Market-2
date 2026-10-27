@@ -122,8 +122,9 @@ async function fixtures() {
       id: 'fs:b2',
       sport: 'basketball',
       generated,
-      home: { name: 'New York Knicks', last: nbaLast(3).map((m) => ({ ...m, opp: 'Boston Celtics', league: 'NBA', stats: null })) },
-      away: { name: 'Cleveland Cavaliers', last: nbaLast(5).map((m) => ({ ...m, opp: 'Miami Heat', league: 'NBA', stats: null })) },
+      // Con los puntos del 1.er tiempo (p1: [a favor, en contra]) de cada partido.
+      home: { name: 'New York Knicks', last: nbaLast(3).map((m, i) => ({ ...m, opp: 'Boston Celtics', league: 'NBA', stats: { p1: [55, 50 + i] } })) },
+      away: { name: 'Cleveland Cavaliers', last: nbaLast(5).map((m, i) => ({ ...m, opp: 'Miami Heat', league: 'NBA', stats: { p1: [52, 54] } })) },
       h2h: [],
       abbr: ['NY', 'CLE'],
       // De más a menos minutos; solo Robinson tiene línea en la casa.
@@ -340,6 +341,27 @@ async function withoutExtension(browser, errors) {
   await page.click('.players .segmented button:has-text("vs Cleveland")');
   const vs = await page.$$eval('.players .bars .col', (cols) => cols.map((c) => c.querySelector('.val').textContent));
   check('Datos: jugadores con la línea de la casa y sus partidos contra el rival', /11\.5/.test(playerLine) && offered === 'P+R+A 11.5' && JSON.stringify(vs) === '["15","29","23"]', `${playerLine} · ${offered} · ${JSON.stringify(vs)}`);
+  // Local / Visita: Robinson (Knicks, hoy de local) solo con sus partidos de local de los últimos 20.
+  await page.click('.players .segmented button:has-text("Local / Visita")');
+  const atHome = await page.$$eval('.players .bars .col', (cols) => cols.map((c) => c.querySelector('.val').textContent));
+  const tabs = await page.$$eval('.players .segmented button', (els) => els.map((e) => e.textContent));
+  check('Datos: jugador de local o de visita (como hoy)', JSON.stringify(atHome) === '["15","29","13","19"]' && tabs.join() === 'Últimos 5,Últimos 10,Últimos 15,Últimos 20,Local / Visita,vs Cleveland Cavaliers' && /de local \(como hoy\)/.test(await page.textContent('.players')), `${JSON.stringify(atHome)} · ${tabs.join()}`);
+  await page.click('.players .segmented button:has-text("vs Cleveland")');
+  // Equipos: puntos y hándicap del 1.er tiempo, con los gráficos de los dos equipos
+  // (sigue elegido Local / Visita: los Knicks de local y los Cavaliers de visita).
+  const teamChips = await page.$$eval('.datos-filters .stat-chips .chip-btn', (els) => els.map((e) => e.textContent));
+  await page.click('.datos-filters .chip-btn:text-is("Puntos 1.er tiempo")');
+  const h1Totals = await page.$$eval('#tab-datos .chart-grid .chart-card', (cards) => cards.map((c) => [...c.querySelectorAll('.bars .col .val')].map((v) => v.textContent).join(' ')));
+  await page.click('.datos-filters .chip-btn:text-is("Hándicap 1.er tiempo")');
+  const whoActive = await page.textContent('.datos-filters .segmented button.active:has-text("Diferencia")').catch(() => '');
+  const h1Diff = await page.$$eval('#tab-datos .chart-grid .chart-card', (cards) => cards.map((c) => [...c.querySelectorAll('.bars .col .val')].map((v) => v.textContent).join(' ')));
+  check(
+    'Datos: puntos y hándicap del 1.er tiempo de los dos equipos',
+    teamChips.join() === 'Puntos,Puntos 1.er tiempo,Hándicap 1.er tiempo' && h1Totals.length === 2 && h1Totals[0] === '113 111 109 107 105' && h1Totals[1] === Array(5).fill('106').join(' ') && whoActive === 'Diferencia' && h1Diff[0] === '-3 -1 1 3 5' && h1Diff[1] === Array(5).fill('-2').join(' '),
+    `${teamChips.join()} · ${JSON.stringify(h1Totals)} · ${whoActive} · ${JSON.stringify(h1Diff)}`,
+  );
+  await page.click('.datos-filters .segmented button:has-text("Del partido")');
+  await page.click('.datos-filters .chip-btn:text-is("Puntos")');
   // Tiros: de campo intentados contra el rival (rebotes, sin separar en ofensivos y defensivos).
   const groups = await page.$$eval('.players .stat-group', (els) => els.map((e) => `${e.querySelector('.note').textContent}: ${e.querySelectorAll('.chip-btn').length}`));
   await page.click('.players .stat-group .chip-btn:text-is("De campo intentados")');

@@ -292,6 +292,16 @@ export function parseFsIncidents(text, sport) {
   return { per, labels, events, stats: extra, duration };
 }
 
+// Puntos del 1.er tiempo (básquet) de los periodos del resumen (parseFsIncidents):
+// [local, visita], la suma de los dos primeros cuartos o, en las ligas que juegan por
+// mitades, la primera. null si faltan.
+export function firstHalfPoints({ per = [], labels = [] } = {}) {
+  const n = /mitad|tiempo/i.test(labels[0] || '') ? 1 : 2;
+  const first = per.slice(0, n);
+  if (first.length < n || !first.every((p) => p.every(Number.isFinite))) return null;
+  return [first.reduce((s, p) => s + p[0], 0), first.reduce((s, p) => s + p[1], 0)];
+}
+
 const hoursToMin = (t) => {
   const m = String(t || '').match(/^(\d+):(\d+)$/);
   return m ? Number(m[1]) * 60 + Number(m[2]) : null;

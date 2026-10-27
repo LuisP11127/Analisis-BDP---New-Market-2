@@ -37,6 +37,9 @@ autorizadas).
     Flashscore), quién ganó cada uno y la misma estadística en cada uno; y un
     resumen de los dos equipos (ganados, goles, más de 2.5, ambos marcan, córners
     y tarjetas a favor y en contra).
+  - **Básquet, 1.er tiempo**: los puntos (con la línea del total del 1.er tiempo de la
+    casa) y el hándicap (la diferencia) del 1.er tiempo de cada partido de los dos
+    equipos, de los cuartos del resumen de Flashscore de cada partido.
   - **Jugadores del básquet**: en la NBA y la WNBA salen de ESPN (los 8 de cada
     equipo con más minutos en sus últimos 30 partidos, también en la pretemporada,
     con su registro de dos temporadas); en las demás ligas (Euroliga, ACB, LNB,
@@ -44,7 +47,8 @@ autorizadas).
     los últimos 15 partidos de cada equipo y de sus enfrentamientos (los 8 con más
     minutos; las tablas quedan en caché y se completan de a poco, con un tope de
     pedidos por actualización). Más los que ofrece la casa. Sus últimos 5, 10, 15 o
-    20 partidos o todos los que jugó contra el rival de hoy, en puntos, rebotes, asistencias y los combinados (P+R+A,
+    20 partidos, los de local o de visita de sus últimos 20 (como juega hoy) o todos
+    los que jugó contra el rival de hoy, en puntos, rebotes, asistencias y los combinados (P+R+A,
     P+R, P+A, R+A); tiros de campo, triples, de 2 y libres, anotados e intentados;
     robos, tapones, robos+tapones, pérdidas y minutos. Con la línea de la casa si
     la ofrece (si no, una cerca del promedio).

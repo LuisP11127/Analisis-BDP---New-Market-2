@@ -192,6 +192,7 @@ const MATCH_STATS = [
   ['as', 'ast', 'ast', 'ft'],
   ['tp', 'threes', 'threes', 'ft'],
   ['to', 'tov', 'tov', 'ft'],
+  ['p1', 'points_h1', 'points', 'h1'], // básquet: puntos del 1.er tiempo (de los cuartos)
 ];
 
 // Estadísticas de un partido (parseFsStats) → { código: [a, b] } en el orden pedido:
