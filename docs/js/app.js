@@ -76,7 +76,7 @@ const app = {
     tab: 'partidos',
     // Pestaña Datos: partido abierto, cuántos partidos, local/visita, estadística, de
     // quién y líneas elegidas con − y +; jugadores (básquet) y abridores (béisbol).
-    datos: { id: null, n: 10, venue: 'all', stat: null, who: 'total', line: {}, search: '', onlyOdds: false, open: {}, player: null, playerStat: null, playerN: 10, playerVs: false, pitcherStat: 'k', pitcherN: 10 },
+    datos: { id: null, n: 10, venue: 'all', stat: null, who: 'total', line: {}, search: '', onlyOdds: false, open: {}, player: null, playerStat: null, playerN: 10, playerVs: false, playerVenue: false, pitcherStat: 'k', pitcherN: 10 },
     errores: { n: 10, venue: 'all', level: 'media' },
     randomN: LS.get('bdp:random-n', 5), // cuántas apuestas sortea Random Bets (Historial)
     settings: savedSettings(),

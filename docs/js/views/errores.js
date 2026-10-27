@@ -239,7 +239,7 @@ export class ErroresView {
     const id = dataIdOf(e.eventId, ev);
     const st = this.app.state.datos;
     const patch = { id, n: this.st.n, venue: this.st.venue, line: { ...st.line } };
-    if (e.player) Object.assign(patch, { player: e.player, playerStat: e.stat, playerN: [5, 10, 15, 20].includes(this.st.n) ? this.st.n : 10, playerVs: false, line: { ...patch.line, [`p|${e.player}|${e.stat}`]: e.line } });
+    if (e.player) Object.assign(patch, { player: e.player, playerStat: e.stat, playerN: [5, 10, 15, 20].includes(this.st.n) ? this.st.n : 10, playerVs: false, playerVenue: false, line: { ...patch.line, [`p|${e.player}|${e.stat}`]: e.line } });
     // Hándicap: la diferencia de cada equipo (a favor menos en contra) en sus partidos.
     else Object.assign(patch, { stat: e.stat, who: e.kind === 'margin' ? 'diff' : 'total', ...(e.kind === 'total' ? { line: { ...patch.line, [`${e.stat}|total`]: e.line } } : {}) });
     this.app.openDatos(patch, { date: limaDateOf(ev.start), sport: ev.sport });
