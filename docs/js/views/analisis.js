@@ -6,6 +6,7 @@
 import { MIN_SAMPLES } from '../analysis/neural.js';
 import { NETWORKS } from '../analysis/networks.js';
 import { BETANO_PAGES, BOOKMAKERS, DEFAULT_SETTINGS, isCalibrated, isPlayerMarket, LEVELS, marketInfo, MARKETS } from '../analysis/picks.js';
+import { fatigueText } from '../analysis/cansancio.js';
 import { sportOf } from '../sports.js';
 import { fmtDateTime, fmtTime, groupBy, h, pct } from '../util.js';
 import { bySportAndLeague } from './grupos.js';
@@ -136,6 +137,8 @@ function matchCard(picks, ev, method, { all = false, marketsOff = [], value = fa
     { class: 'match-card' },
     h('div', { class: 'meta' }, fmtTime(ev.start)),
     h('div', { class: 'teams' }, `${ev.home} vs ${ev.away}`),
+    // NBA: el local jugó ayer y la visita descansó (no cambia los picks; se sigue en el Historial).
+    ev.fatigue ? h('div', { class: 'chip warn', title: 'En estos partidos la casa no ajustaba del todo el cansancio (prueba con las líneas reales de 2018-19 a 2025-26). Son pocos: se siguen en el Historial antes de apostarlos.' }, `Cansancio: ${fatigueText(ev.rest)} · en seguimiento: Más del total y hándicap de la visita`) : null,
     rows,
     extra,
     players.length ? [h('h4', {}, `Jugadores (${players.length})`), ...players.map((p) => marketRow(p, method, { value }))] : null,

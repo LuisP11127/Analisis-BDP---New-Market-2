@@ -474,6 +474,9 @@ async function withoutExtension(browser, errors) {
   const trainRows = JSON.parse(repo.get(`docs/data/entrenamiento/${DAY.slice(0, 7)}.json`).text).rows;
   check('los archivos grandes se leen completos (sin perder filas)', bigFiles.length > 0 && trainRows.length > 0 && trainRows.some((r) => r.y != null), `${bigFiles.join(', ')} · ${trainRows.length} filas`);
   check('los resultados quedan en GitHub', JSON.parse(repo.get(`docs/data/historial/${DAY}.json`).text).analyses.every((a) => a.picks.every((p) => p.status !== 'pending')));
+  // Cansancio (NBA): su panel, vacío mientras no haya partidos marcados.
+  const fatiguePanel = await page.textContent('#tab-historial .grid2 .panel:has(h3:text("Cansancio (NBA)"))');
+  check('Historial: panel de cansancio de la NBA (sin partidos marcados todavía)', /Todavía no hay partidos marcados/.test(fatiguePanel), fatiguePanel.slice(0, 80));
   // Errores de cuota: liquidados con los córners y las tarjetas del partido, aparte de los métodos.
   const settledErrors = JSON.parse(repo.get(`docs/data/historial/${DAY}.json`).text).errores.map((e) => `${e.label}: ${e.status}`);
   const errorsPanel = await page.textContent('#tab-historial .panel:has(h3:text("Errores de cuota"))');

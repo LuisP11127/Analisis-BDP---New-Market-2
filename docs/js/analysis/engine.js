@@ -43,6 +43,7 @@ import { estimate, simParams } from './simulate.js';
 import { MIN_MATCHES, statProbability } from './stats.js';
 import { xgFromTeamStats } from './teamstats.js';
 import { newsFeatures, prepareNews } from './news.js';
+import { fatigueBets, fatigueOf } from './cansancio.js';
 
 // Ligas de Understat según el id de torneo de Sofascore.
 const UNDERSTAT_LEAGUES = { 17: 'EPL', 8: 'La_liga', 35: 'Bundesliga', 23: 'Serie_A', 34: 'Ligue_1' };
@@ -783,6 +784,7 @@ export async function analyzeMany(events, { methods = ['estadistico'], settings 
   const eventInfo = {};
   const lines = {}; // líneas más parejas de cada partido (no se guardan en el historial)
   const houses = {}; // cuotas de las dos casas en las mismas líneas (history.mergeHouses)
+  const cansancio = []; // NBA: local que jugó ayer contra visita descansada (cansancio.js)
   let simulated = 0;
   for (const [i, ev] of pending.entries()) {
     onProgress(`Calculando probabilidades ${i + 1} de ${pending.length}`, 0.86 + (0.12 * i) / Math.max(1, pending.length));
@@ -795,6 +797,7 @@ export async function analyzeMany(events, { methods = ['estadistico'], settings 
     base.push(...r.candidates);
     lines[ev.id] = r.lines;
     if (Object.keys(r.houses).length) houses[ev.id] = r.houses;
+    const fatigue = fatigueOf(ev, details[ev.id]);
     eventInfo[ev.id] = {
       ...summaryOf(ev),
       hasModel: Boolean(r.model),
@@ -807,7 +810,9 @@ export async function analyzeMany(events, { methods = ['estadistico'], settings 
       wholeOnly: r.wholeOnly,
       ...(betano.has(ev.id) ? { betano: betano.get(ev.id) } : {}),
       ...(details[ev.id]?.fsId ? { fsId: details[ev.id].fsId } : {}),
+      ...(fatigue ? { rest: { home: fatigue.home, away: fatigue.away }, ...(fatigue.flag ? { fatigue: true } : {}) } : {}),
     };
+    if (fatigue?.flag) cansancio.push(...fatigueBets(ev, eventInfo[ev.id], r.lines, fatigue));
   }
   sources.simulacion = { ok: true, matched: simulated };
   const out = {};
@@ -828,6 +833,7 @@ export async function analyzeMany(events, { methods = ['estadistico'], settings 
       events: eventInfo,
       lines,
       houses,
+      cansancio,
       candidates,
       picks: selectPicks(candidates, settings),
       combos: buildCombos(candidates, settings),
