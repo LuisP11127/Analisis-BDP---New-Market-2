@@ -62,6 +62,7 @@ const app = {
     histMethod: 'ambos', // detalle de cada día en Historial: 'ambos' o un método
     histLevel: 'sinbaja', // nivel de las apuestas que se ven en cada día (history.LEVEL_FILTERS)
     histStatus: 'todas', // resultado de las apuestas que se ven en cada día (history.STATUS_FILTERS)
+    histOnlyErrors: false, // "Por tipo de mercado": solo los errores de cuota
     folds: new Map(), // bloques del detalle de cada día abiertos o cerrados a mano (id → abierto)
     // Historial, vista "Errores de cuota": lugar de la tabla de 3 × 3 y combinaciones que se ven en cada día.
     grid: { venue: 'all', n: 'todos', level: 'todas' },
@@ -363,6 +364,11 @@ app.setHistLevel = (level) => {
 
 app.setHistStatus = (status) => {
   app.state.histStatus = status;
+  render();
+};
+
+app.setHistOnlyErrors = (on) => {
+  app.state.histOnlyErrors = on;
   render();
 };
 

@@ -73,6 +73,10 @@ test('Por tipo de mercado: en el resumen del día y en los totales de todos los 
     sortedMarketTypes(t.byMarket).map((x) => x.name),
     ['Goles totales Más/Menos', 'Más/Menos córners', 'Jugador: puntos', 'Jugador: rebotes'],
   );
+  // Botón "Errores de cuota": solo los errores de cuota, por tipo de mercado.
+  assert.deepEqual(s.byMarketErrores, { 'football|OU.corners': { ...s.byMarketErrores['football|OU.corners'], n: 1, won: 1 }, 'football|OU': { ...s.byMarketErrores['football|OU'], n: 1, pending: 1 } });
+  assert.deepEqual([t.byMarketErrores['football|OU.corners'].won, t.byMarketErrores['football|OU'].pending], [2, 2]);
+  assert.equal(daySummary({ ...day, errores: [] }).byMarketErrores, undefined);
   // Desde una fecha: solo los días desde esa fecha.
   assert.deepEqual(Object.keys(totals({ days: { '2026-10-16': s, '2026-10-17': s } }, { from: '2026-10-17' }).byMarket).length, 4);
   assert.equal(totals({ days: { '2026-10-16': s, '2026-10-17': s } }, { from: '2026-10-17' }).byMarket['football|OU'].won, 1);
