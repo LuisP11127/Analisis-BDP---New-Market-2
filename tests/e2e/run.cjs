@@ -589,6 +589,19 @@ async function withoutExtension(browser, errors) {
       (await page.$$('.day-body .method-tag')).length === 0,
     `${shownGroups.join(', ')} · esperado ${expectedGroups.join(', ')} · ${origins.join(', ')}`,
   );
+  // Botón "Errores de cuota" (al costado de Perdidas): solo los errores de cuota, por tipo de mercado.
+  await page.click('#tab-historial .bet-filters button:text-is("Errores de cuota")');
+  const expectedErr = hist.byMarketType(hist.marketBets(savedDay).filter((b) => b.from.includes('errores'))).map((g) => `${g.name}|${g.bets.length}`);
+  const shownErr = await page.$$eval('.day-body .market-group', (els) => els.map((e) => `${e.querySelector('h4').firstChild.textContent.replace(/^\S+\s/, '')}|${e.querySelectorAll('li').length}`));
+  const errOrigins = await page.$$eval('.day-body .market-group li', (els) => els.every((li) => li.textContent.includes('Error de cuota')));
+  const errPanel = await page.textContent('#tab-historial .market-panel h3');
+  check(
+    'Por tipo de mercado: el botón Errores de cuota deja solo los errores de cuota',
+    expectedErr.length > 0 && JSON.stringify(shownErr) === JSON.stringify(expectedErr) && errOrigins && errPanel === 'Por tipo de mercado · errores de cuota' && (await page.$$('.day-line b:text-is("Errores de cuota por mercado")')).length > 0,
+    `${shownErr.join(', ')} · esperado ${expectedErr.join(', ')} · ${errPanel}`,
+  );
+  await page.locator('#tab-historial .toolbar.bet-filters').screenshot({ path: path.join(OUT, '12d-celular-por-mercado-errores.png') });
+  await page.click('#tab-historial .bet-filters button:text-is("Errores de cuota")');
   await page.locator('#tab-historial .market-panel').screenshot({ path: path.join(OUT, '12-celular-por-mercado.png') });
   await page.locator('#tab-historial .day').first().screenshot({ path: path.join(OUT, '12b-celular-por-mercado-dia.png') });
   await page.locator('#tab-historial .toolbar:has(.day-views)').screenshot({ path: path.join(OUT, '12c-celular-detalle-de-cada-dia.png') });
