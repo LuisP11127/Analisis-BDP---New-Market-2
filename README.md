@@ -242,6 +242,13 @@ autorizadas).
   en el mismo orden y también se filtra por deporte.
 - **Combinadas** de cuota 5 o más (y 10 o más) en una misma casa, con la mayor
   probabilidad estimada posible.
+- **Cansancio (NBA)**: los partidos en que el local jugó el día anterior y la visita
+  descansó 2 días o más se marcan en el análisis. En las líneas reales de la casa de
+  2018-19 a 2025-26 (cuota ~1.90) el Más del total acertó 81 de 128 (63 %) y la
+  visita en el hándicap 72 de 116 (62 %); en los demás casos de cansancio la casa ya
+  lo ajustaba. Son pocos partidos (unos 16 por temporada), así que no cambian los
+  picks: esas dos apuestas, en la línea más pareja de Apuesta Total y con cuota de
+  1.50 o más, se guardan y se liquidan en el Historial (panel "Cansancio (NBA)").
 - **Mercados sin calibrar**: hándicap de goles, ganador del básquet, hándicap de córners, córners del 1.er tiempo,
   remates, tiros al arco, los Más/Menos de jugador y el run line de la MLB solo se
   probaron con líneas simuladas (la media reciente: más fáciles de ganar que las
