@@ -1027,7 +1027,21 @@ export function renderHistorial(root, app) {
   root.append(actions);
   root.append(randomDrawPanel(app));
 
-  const index = state.index || { days: {} };
+  // Mientras se lee el índice (la primera vez después de una actualización recalcula el
+  // resumen de cada día y tarda), no se muestra vacío: parecería que no hay historial.
+  if (!state.index) {
+    root.append(
+      h(
+        'div',
+        { class: 'empty' },
+        state.indexError
+          ? `No se pudo leer el historial (${state.indexError}). Los datos siguen guardados: toca ↻ para intentar de nuevo.`
+          : 'Cargando el historial… Después de una actualización de la página, la primera vez recalcula el resumen de cada día y puede tardar un poco.',
+      ),
+    );
+    return;
+  }
+  const index = state.index;
   // Los resultados de la versión actual del análisis: las anteriores usaban otras líneas u
   // otro modelo y no se mezclan (sus días se siguen viendo, con la marca "versión anterior").
   const t = totals(index, { from: CURRENT_VERSION.from });

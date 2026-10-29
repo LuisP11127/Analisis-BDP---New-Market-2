@@ -400,6 +400,7 @@ app.copyAnalysis = async () => {
 // ---- Historial ----
 
 app.reloadHistory = async () => {
+  app.state.indexError = null;
   try {
     app.state.index = await history.loadIndex({ upgrade: true });
     app.state.network = await history.loadNetwork();
@@ -410,6 +411,7 @@ app.reloadHistory = async () => {
       app.state.localFiles = paths.filter((p) => p.startsWith('data/historial/2') || p.startsWith('data/entrenamiento/')).length;
     }
   } catch (e) {
+    app.state.indexError = e.message;
     toast(`No se pudo leer el historial: ${e.message}`, 6000);
   }
   for (const date of app.state.openDays) loadDay(date);
