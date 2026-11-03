@@ -481,9 +481,13 @@ export class DatosView {
     const hasLines = (p) => Object.keys(linesOf.get(p)).length > 0;
     // Por defecto, el primero que ofrece la casa (o el de más minutos del local).
     const player = players.find((p) => p.name === st.player) || players.find(hasLines) || players[0];
-    const lines = linesOf.get(player);
+    // 1.er cuarto (NBA y WNBA, de la jugada a jugada de ESPN): sin las líneas de la casa
+    // (son del partido) ni los minutos.
+    const hasQuarter = ev.sport === 'basketball' && player.games.some((g) => g.q1);
+    const quarter = Boolean(st.playerQ1 && hasQuarter);
+    const lines = quarter ? {} : linesOf.get(player);
     // Las que tienen datos en sus partidos o línea en la casa.
-    const available = (c) => lines[c] != null || D.playerSeries(player.games, c).length > 0;
+    const available = (c) => lines[c] != null || D.playerSeries(player.games, c, { quarter }).length > 0;
     const groups = D.playerGroups(ev.sport);
     const codes = groups.flatMap(([, list]) => list.map(([c]) => c));
     const fallback = Object.keys(lines)[0] || D.defaultPlayerStat(ev.sport);
@@ -496,8 +500,8 @@ export class DatosView {
     const hasVenue = ev.sport === 'basketball' && player.games.some((g) => g.home != null);
     const venue = !vs && st.playerVenue && hasVenue ? player.side : null;
     const games = D.playerGames(player, { n: st.playerN, vs, venue });
-    const series = D.playerSeries(games, code);
-    const key = `p|${player.name}|${code}`;
+    const series = D.playerSeries(games, code, { quarter });
+    const key = `p|${player.name}|${code}${quarter ? '|q1' : ''}`;
     const { line, source } = this.lineFor(key, series.map((x) => x.value), lines[code]);
     const nameOf = (c) => (c === 'min' ? 'Minutos' : D.footballPlayerStatName(c) || capital(STAT_NAME[c] || c));
     const statName = nameOf(code);
@@ -548,7 +552,9 @@ export class DatosView {
               )
             : null;
         }),
-        h('p', { class: 'note' }, venue ? `${statName} de ${player.name} de ${venue === 'home' ? 'local' : 'visita'} (como hoy), de sus últimos ${D.PLAYER_VENUE_GAMES} partidos: ${games.length} de ${venue === 'home' ? 'local' : 'visita'} (el más reciente a la derecha).` : `${statName} de ${player.name}, partido a partido (el más reciente a la derecha).`),
+        h('p', { class: 'note' }, quarter
+          ? `${statName} de ${player.name} en el 1.er cuarto${venue ? ` de ${venue === 'home' ? 'local' : 'visita'} (como hoy)` : vs ? ` contra ${rivalName}` : ''}, partido a partido (el más reciente a la derecha): ${series.length} de ${games.length} partidos con la jugada a jugada de ESPN. Las líneas de la casa son del partido entero: aquí, una cerca del promedio.`
+          : venue ? `${statName} de ${player.name} de ${venue === 'home' ? 'local' : 'visita'} (como hoy), de sus últimos ${D.PLAYER_VENUE_GAMES} partidos: ${games.length} de ${venue === 'home' ? 'local' : 'visita'} (el más reciente a la derecha).` : `${statName} de ${player.name}, partido a partido (el más reciente a la derecha).`),
         h(
           'div',
           { class: 'filter-row' },
@@ -558,6 +564,14 @@ export class DatosView {
             (v) => (v === 'vs' ? pick({ playerVs: true, playerVenue: false }) : v === 'venue' ? pick({ playerVs: false, playerVenue: true }) : pick({ playerVs: false, playerVenue: false, playerN: Number(v.slice(1)) })),
             'Partidos del jugador',
           ),
+          // Se prende y se apaga; se combina con los partidos elegidos.
+          hasQuarter
+            ? h(
+                'div',
+                { class: 'segmented', role: 'group', 'aria-label': 'Estadísticas del primer cuarto' },
+                h('button', { type: 'button', class: quarter ? 'active' : '', 'aria-pressed': String(quarter), onclick: () => pick({ playerQ1: !quarter }) }, 'Primer cuarto'),
+              )
+            : null,
           lineControl(line, 1, source, (v) => this.set({ line: { ...st.line, [key]: v } })),
         ),
         summaryRow(D.summarize(series.map((x) => x.value), line), line),
@@ -569,10 +583,10 @@ export class DatosView {
                 value,
                 // Sigla de ESPN (NBA y WNBA) o, en las demás ligas, la del nombre del rival.
                 label: `${game.home === false ? '@' : ''}${!game.opp ? '?' : game.opp.length > 4 ? D.shortName(game.opp) : game.opp}`,
-                title: `${fmtDate(game.start)} · ${game.home === false ? 'visita en' : 'vs'} ${game.opp || '?'} · ${statName}: ${fmtNum(value)}${Number.isFinite(game.min) ? ` · ${game.min} min` : ''}`,
+                title: `${fmtDate(game.start)} · ${game.home === false ? 'visita en' : 'vs'} ${game.opp || '?'} · ${statName}${quarter ? ' (1.er cuarto)' : ''}: ${fmtNum(value)}${Number.isFinite(game.min) ? ` · ${game.min} min en el partido` : ''}`,
               })),
             })
-          : h('p', { class: 'note' }, vs ? `No jugó contra ${rivalName} en los partidos que tenemos.` : venue ? `Sin partidos de ${venue === 'home' ? 'local' : 'visita'} en sus últimos ${D.PLAYER_VENUE_GAMES}.` : 'Sin partidos con esta estadística.'),
+          : h('p', { class: 'note' }, quarter ? 'Sin datos del 1.er cuarto en estos partidos.' : vs ? `No jugó contra ${rivalName} en los partidos que tenemos.` : venue ? `Sin partidos de ${venue === 'home' ? 'local' : 'visita'} en sus últimos ${D.PLAYER_VENUE_GAMES}.` : 'Sin partidos con esta estadística.'),
       ),
     ];
   }

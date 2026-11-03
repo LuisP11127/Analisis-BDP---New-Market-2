@@ -130,7 +130,8 @@ async function fixtures() {
       // De más a menos minutos; solo Robinson tiene línea en la casa.
       players: [
         { side: 'home', name: 'Jalen Brunson', games: robinson.map((g) => ({ ...g, min: 35, pts: g.pts + 15 })) },
-        { side: 'home', name: 'Mitchell Robinson', games: robinson },
+        // Con el 1.er cuarto (jugada a jugada de ESPN) en sus 4 partidos más recientes.
+        { side: 'home', name: 'Mitchell Robinson', games: robinson.map((g, i) => (i < 4 ? { ...g, q1: { pts: i + 1, reb: 2, ast: 0, tpm: 0, stl: 0, blk: 0, tov: 0, oreb: 1, dreb: 1, ftm: 0, fgm: 1, fga: 2, tpa: 0, fta: 0 } } : g)) },
         { side: 'away', name: 'Donovan Mitchell', games: robinson.map((g) => ({ ...g, opp: 'NY', pts: g.pts + 20 })) },
       ],
     }),
@@ -345,7 +346,7 @@ async function withoutExtension(browser, errors) {
   await page.click('.players .segmented button:has-text("Local / Visita")');
   const atHome = await page.$$eval('.players .bars .col', (cols) => cols.map((c) => c.querySelector('.val').textContent));
   const tabs = await page.$$eval('.players .segmented button', (els) => els.map((e) => e.textContent));
-  check('Datos: jugador de local o de visita (como hoy)', JSON.stringify(atHome) === '["15","29","13","19"]' && tabs.join() === 'Últimos 5,Últimos 10,Últimos 15,Últimos 20,Local / Visita,vs Cleveland Cavaliers' && /de local \(como hoy\)/.test(await page.textContent('.players')), `${JSON.stringify(atHome)} · ${tabs.join()}`);
+  check('Datos: jugador de local o de visita (como hoy)', JSON.stringify(atHome) === '["15","29","13","19"]' && tabs.join() === 'Últimos 5,Últimos 10,Últimos 15,Últimos 20,Local / Visita,vs Cleveland Cavaliers,Primer cuarto' && /de local \(como hoy\)/.test(await page.textContent('.players')), `${JSON.stringify(atHome)} · ${tabs.join()}`);
   await page.click('.players .segmented button:has-text("vs Cleveland")');
   // Equipos: puntos y hándicap del 1.er tiempo, con los gráficos de los dos equipos
   // (sigue elegido Local / Visita: los Knicks de local y los Cavaliers de visita).
@@ -362,6 +363,20 @@ async function withoutExtension(browser, errors) {
   );
   await page.click('.datos-filters .segmented button:has-text("Del partido")');
   await page.click('.datos-filters .chip-btn:text-is("Puntos")');
+  // Primer cuarto: se prende y se apaga; con sus partidos que tienen la jugada a jugada.
+  await page.click('.players .segmented button:has-text("Últimos 10")');
+  await page.click('.players .segmented button:text-is("Primer cuarto")');
+  const q1Bars = await page.$$eval('.players .bars .col', (cols) => cols.map((c) => c.querySelector('.val').textContent));
+  const q1Note = await page.textContent('.players');
+  const q1Line = await page.textContent('.players .line-ctl');
+  await page.click('.players .segmented button:text-is("Primer cuarto")');
+  const fullBars = await page.$$eval('.players .bars .col', (cols) => cols.length);
+  await page.click('.players .segmented button:has-text("vs Cleveland")');
+  check(
+    'Datos: jugador en el 1.er cuarto (se prende y se apaga)',
+    JSON.stringify(q1Bars) === '["6","5","4","3"]' && /en el 1\.er cuarto/.test(q1Note) && /4 de 7 partidos/.test(q1Note) && /cerca del promedio/.test(q1Line) && fullBars === 7 && !(await page.$('.players .segmented button.active:text-is("Primer cuarto")')),
+    `${JSON.stringify(q1Bars)} · ${q1Line} · ${fullBars} barras al apagarlo`,
+  );
   // Tiros: de campo intentados contra el rival (rebotes, sin separar en ofensivos y defensivos).
   const groups = await page.$$eval('.players .stat-group', (els) => els.map((e) => `${e.querySelector('.note').textContent}: ${e.querySelectorAll('.chip-btn').length}`));
   await page.click('.players .stat-group .chip-btn:text-is("De campo intentados")');

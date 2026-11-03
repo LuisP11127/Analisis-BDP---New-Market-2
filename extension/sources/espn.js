@@ -180,6 +180,56 @@ export function playersFromSummary(summary) {
   return playersOfBox(boxFromSummary(summary));
 }
 
+// Estadísticas de cada jugador en un periodo, de la jugada a jugada del resumen
+// (summary.plays): { [nombre]: { pts, reb, ast, tpm, stl, blk, tov, oreb, dreb, ftm, fgm,
+// fga, tpa, fta } }. period: 1 = primer cuarto; null, el partido entero. Sin minutos (la
+// jugada a jugada no los da). null si el resumen no trae la jugada a jugada.
+export const PERIOD_FIELDS = ['pts', 'reb', 'ast', 'tpm', 'stl', 'blk', 'tov', 'oreb', 'dreb', 'ftm', 'fgm', 'fga', 'tpa', 'fta'];
+export function periodStats(summary, period = 1) {
+  const plays = summary?.plays;
+  if (!Array.isArray(plays) || !plays.length) return null;
+  const names = {};
+  for (const team of summary?.boxscore?.players || []) for (const block of team.statistics || []) for (const a of block.athletes || []) if (a.athlete?.id) names[String(a.athlete.id)] = a.athlete.displayName;
+  const out = {};
+  // Todos los que jugaron (aunque no hayan hecho nada en ese periodo) quedan en cero.
+  for (const name of Object.values(names)) out[name] = Object.fromEntries(PERIOD_FIELDS.map((f) => [f, 0]));
+  const add = (id, f, n = 1) => {
+    const row = out[names[String(id)]];
+    if (row) row[f] += n;
+  };
+  for (const x of plays) {
+    if (period != null && x.period?.number !== period) continue;
+    const [a, b] = (x.participants || []).map((p) => p.athlete?.id);
+    const type = String(x.type?.text || '');
+    const text = String(x.text || '');
+    // Los lanzamientos desde lejos al terminar el cuarto (heave) no cuentan en la estadística oficial.
+    if (x.shootingPlay && a != null && !(/heave/i.test(type) && !x.scoringPlay)) {
+      const made = Boolean(x.scoringPlay);
+      if (x.pointsAttempted === 1) {
+        add(a, 'fta');
+        if (made) add(a, 'ftm');
+      } else if (x.pointsAttempted >= 2) {
+        add(a, 'fga');
+        if (made) add(a, 'fgm');
+        if (x.pointsAttempted === 3) {
+          add(a, 'tpa');
+          if (made) add(a, 'tpm');
+        }
+      }
+      if (made) add(a, 'pts', x.scoreValue || 0);
+      if (b != null && made && /assists/i.test(text)) add(b, 'ast');
+      if (b != null && !made && /blocks/i.test(text)) add(b, 'blk');
+    } else if (/rebound/i.test(type) && a != null) {
+      add(a, 'reb');
+      add(a, /offensive/i.test(type) ? 'oreb' : 'dreb');
+    } else if (/turnover/i.test(type) && a != null) {
+      add(a, 'tov');
+      if (b != null && /steals/i.test(text)) add(b, 'stl');
+    }
+  }
+  return out;
+}
+
 function playersOfBox(box) {
   const out = {};
   for (const list of Object.values(box || {})) for (const p of list) if (!(p.name in out)) out[p.name] = p.row;
@@ -368,7 +418,7 @@ export function gamesFromGamelog(data) {
         const start = toMs(ev?.gameDate);
         const row = athleteRow({ stats: e.stats }, cols);
         // Rival (sigla) y si jugó de local: para ver sus partidos contra el rival de hoy.
-        if (Number.isFinite(start) && !row.dnp) out.push({ start, ...row, opp: ev?.opponent?.abbreviation || null, home: ev?.atVs ? ev.atVs !== '@' : null });
+        if (Number.isFinite(start) && !row.dnp) out.push({ start, ...row, opp: ev?.opponent?.abbreviation || null, home: ev?.atVs ? ev.atVs !== '@' : null, id: e.eventId ? String(e.eventId) : null });
       }
     }
   }
@@ -627,6 +677,16 @@ export async function getPlayerHistory({ league, home, away, start, names = [], 
   };
   const [hs, as] = await Promise.all([side(matchEspnTeam(home, teams), home), side(matchEspnTeam(away, teams), away)]);
   return { home: hs, away: as, incomplete };
+}
+
+// Primer cuarto (o el periodo pedido) de cada jugador de un partido terminado, de la
+// jugada a jugada: { [nombre]: { pts, reb, ... } }, o null si el partido no terminó o
+// el resumen no la trae.
+export async function getPeriodStats({ league, id, period = 1 } = {}) {
+  checkLeague(league);
+  const summary = await getJson(`${BASKET_API}/${league}/summary?event=${id}`);
+  const ended = (summary?.plays || []).some((x) => /end game/i.test(x.type?.text || ''));
+  return ended ? periodStats(summary, period) : null;
 }
 
 // Box score del partido (nombres de equipo y hora de inicio): { id, state, score, players }

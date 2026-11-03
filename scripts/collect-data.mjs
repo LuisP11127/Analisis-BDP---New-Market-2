@@ -20,7 +20,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { getFootballPlayerStats, getH2H, getMatchFeeds, getNews as flashscoreNews, getSportDay, SPORT_IDS } from '../extension/sources/flashscore.js';
-import { getAllNews as espnNews, getBoxScore, getPlayerHistory, getPlayerLogs } from '../extension/sources/espn.js';
+import { getAllNews as espnNews, getBoxScore, getPeriodStats, getPlayerHistory, getPlayerLogs, PERIOD_FIELDS } from '../extension/sources/espn.js';
 import { getNews as fotmobNews } from '../extension/sources/fotmob.js';
 import { compactNews } from '../docs/js/analysis/news.js';
 import { getEventList, getMarkets } from '../extension/sources/apuestatotal.js';
@@ -59,7 +59,8 @@ const DATA_MATCHES = 15;
 const DATA_H2H = 10;
 const DATA_PLAYER_GAMES = 20;
 const DATA_TOP_PLAYERS = 8; // de cada equipo, los de más minutos (más los que ofrece la casa)
-const PLAYER_HISTORY_CACHE = path.resolve('.cache/jugadores-datos-v1'); // jugadores de la pestaña Datos (por partido)
+const PLAYER_HISTORY_CACHE = path.resolve('.cache/jugadores-datos-v2'); // jugadores de la pestaña Datos (por partido; v2: con el id de ESPN de cada partido)
+const QUARTER_CACHE = path.resolve('.cache/espn-cuarto1-v1'); // 1.er cuarto de cada jugador en partidos terminados de ESPN (no cambian)
 const FOOTBALL_PLAYERS_CACHE = path.resolve('.cache/jugadores-futbol-v1'); // remates de cada jugador en partidos de fútbol terminados
 const DATA_STARTS = 20;
 const DATA_BUDGET_MS = 5 * 60000;
@@ -67,6 +68,8 @@ const DATA_H2H_MS = 4 * 60000; // H2H de los partidos sin cuotas (los que no alc
 const DATA_BOX_MS = 4 * 60000; // estadísticas de jugadores de Flashscore (básquet sin ESPN; quedan en caché)
 const DATA_FOOT_MS = 4 * 60000; // remates de cada jugador de fútbol (Flashscore; quedan en caché)
 const DATA_FOOT_MAX = 1500; // partidos de fútbol nuevos por corrida (dos pedidos cada uno)
+const DATA_QUARTER_MS = 4 * 60000; // 1.er cuarto de los jugadores (jugada a jugada de ESPN; queda en caché)
+const DATA_QUARTER_MAX = 300; // partidos nuevos por corrida
 const CACHE_HOURS = 12;
 const AHEAD = [0, 1];
 const BACK = [-7, -6, -5, -4, -3, -2, -1];
@@ -135,6 +138,7 @@ const RECORDS_BUDGET = budget(DETAIL_BUDGET_MS); // registros de los partidos an
 const DATA_BUDGET = budget(DATA_BUDGET_MS); // más partidos y enfrentamientos (pestaña Datos)
 const BOX_BUDGET = budget(DATA_BOX_MS); // jugadores de las ligas de básquet sin ESPN (pestaña Datos)
 const FOOT_BUDGET = { ...budget(DATA_FOOT_MS), max: DATA_FOOT_MAX }; // jugadores de fútbol (pestaña Datos)
+const QUARTER_BUDGET = { ...budget(DATA_QUARTER_MS), max: DATA_QUARTER_MAX }; // 1.er cuarto de los jugadores (pestaña Datos)
 const hasBudget = (b) => b.used < b.max && (!b.start || Date.now() - b.start < b.ms);
 
 // Feeds de detalle de un partido terminado, con caché permanente. De a uno por
@@ -273,6 +277,50 @@ async function matchStats(fsId, sport, b) {
   }
   parsedStats.set(key, stats);
   return stats;
+}
+
+// 1.er cuarto de cada jugador de un partido terminado de la NBA o la WNBA (jugada a jugada
+// de ESPN), con caché permanente de solo lo que usa la página: { [nombre]: [PERIOD_FIELDS] }
+// o null. Se recuerda también si ESPN no lo trae; si falta presupuesto, undefined.
+const quarterMemo = new Map();
+function firstQuarterOf(league, id) {
+  const key = `${league}-${id}`;
+  if (!quarterMemo.has(key)) {
+    const p = withLock(`cuarto:${key}`, async () => {
+      const file = path.join(QUARTER_CACHE, `${key}.json`);
+      try {
+        const cached = JSON.parse(await fs.readFile(file, 'utf8'));
+        return cached.none ? null : cached.players;
+      } catch {
+        // sin caché
+      }
+      if (!hasBudget(QUARTER_BUDGET)) return undefined;
+      QUARTER_BUDGET.start ||= Date.now();
+      QUARTER_BUDGET.used++;
+      let stats;
+      try {
+        stats = await getPeriodStats({ league, id, period: 1 });
+      } catch {
+        return undefined; // error de ESPN: se reintenta en la próxima corrida
+      }
+      const players = stats ? Object.fromEntries(Object.entries(stats).map(([name, row]) => [name, PERIOD_FIELDS.map((f) => row[f])])) : null;
+      await writeJson(file, players ? { players } : { none: true });
+      return players;
+    });
+    quarterMemo.set(key, p);
+    p.then((v) => v === undefined && quarterMemo.delete(key));
+  }
+  return quarterMemo.get(key);
+}
+
+// Suma a cada partido de los jugadores (con el id de ESPN) su 1.er cuarto: g.q1.
+async function addFirstQuarter(players, league) {
+  const games = players.flatMap((p) => p.games.filter((g) => g.id).map((g) => [p, g]));
+  await pool(games, async ([p, g]) => {
+    const q = await firstQuarterOf(league, g.id);
+    const row = q?.[p.name];
+    if (row) g.q1 = Object.fromEntries(PERIOD_FIELDS.map((f, i) => [f, row[i]]));
+  }, 4);
 }
 
 // Puntos del 1.er tiempo de un partido de básquet terminado: [local, visita], de los
@@ -645,8 +693,9 @@ async function main() {
           const r = await playerHistoryCached(ev, league, names);
           abbr = [r.home.abbr, r.away.abbr];
           for (const [side, mine, rival] of [['home', r.home, r.away], ['away', r.away, r.home]]) {
-            for (const p of mine.players) players.push({ side, name: p.name, games: p.games.filter((g, i) => i < DATA_PLAYER_GAMES || (rival.abbr && g.opp === rival.abbr)) });
+            for (const p of mine.players) players.push({ side, name: p.name, games: p.games.filter((g, i) => i < DATA_PLAYER_GAMES || (rival.abbr && g.opp === rival.abbr)).map((g) => ({ ...g })) });
           }
+          await addFirstQuarter(players, league);
           if (players.length) dataPlayers++;
         } catch (e) {
           log(`Datos, jugadores ${ev.home.name} - ${ev.away.name}: ${e.message}`);
@@ -729,7 +778,7 @@ async function main() {
     },
     8,
   );
-  log(`Datos: ${Object.keys(matchData).length} partidos (${rest.length} sin cuotas: ${extra.missing} sin H2H todavía, ${extra.errors} errores; ${DATA_BUDGET.used} feeds nuevos; ${dataPlayers} con jugadores (${BOX_BUDGET.used} tablas de básquet y ${FOOT_BUDGET.used} partidos de fútbol nuevos de Flashscore), ${dataPitchers} con abridores)`);
+  log(`Datos: ${Object.keys(matchData).length} partidos (${rest.length} sin cuotas: ${extra.missing} sin H2H todavía, ${extra.errors} errores; ${DATA_BUDGET.used} feeds nuevos; ${dataPlayers} con jugadores (${BOX_BUDGET.used} tablas de básquet y ${FOOT_BUDGET.used} partidos de fútbol nuevos de Flashscore; ${QUARTER_BUDGET.used} partidos nuevos con el 1.er cuarto de ESPN), ${dataPitchers} con abridores)`);
 
   // 4) xG de Understat (fútbol, 5 grandes ligas).
   const xg = {};

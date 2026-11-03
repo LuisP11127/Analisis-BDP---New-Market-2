@@ -51,7 +51,10 @@ autorizadas).
     los que jugó contra el rival de hoy, en puntos, rebotes, asistencias y los combinados (P+R+A,
     P+R, P+A, R+A); tiros de campo, triples, de 2 y libres, anotados e intentados;
     robos, tapones, robos+tapones, pérdidas y minutos. Con la línea de la casa si
-    la ofrece (si no, una cerca del promedio).
+    la ofrece (si no, una cerca del promedio). En la NBA y la WNBA, el botón
+    **Primer cuarto** muestra lo mismo solo en el 1.er cuarto de cada partido (de la
+    jugada a jugada de ESPN; sin minutos ni líneas de la casa, que son del partido):
+    la publicación lo calcula una vez por partido terminado y lo guarda en caché.
   - **Jugadores del fútbol**: de las estadísticas de jugadores de Flashscore de los
     últimos 15 partidos de cada equipo y de sus enfrentamientos, los 8 que más
     rematan de cada equipo (sin arqueros). Sus últimos 5, 10, 15 o 20 partidos o
