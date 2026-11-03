@@ -221,6 +221,9 @@ const START_ROW = ['ip', 'h', 'er', 'bb', 'k', 'hr'];
 //  pitchers: { home: { name, starts: [{ start, opp, ip, h, er, bb, k, hr }] }, away }
 // Campos de cada partido de un jugador en el archivo de un partido, por deporte.
 const MATCH_PLAYER_FIELDS = { football: ['min', 'sh', 'sot', 'gl', 'xg'] };
+// Básquet (NBA y WNBA): 1.er cuarto de cada partido, al final de la fila (de la jugada a
+// jugada de ESPN, sin minutos; mismo orden que espn.PERIOD_FIELDS).
+export const QUARTER_FIELDS = ['pts', 'reb', 'ast', 'tpm', 'stl', 'blk', 'tov', 'oreb', 'dreb', 'ftm', 'fgm', 'fga', 'tpa', 'fta'];
 const playerFieldsOf = (sport) => MATCH_PLAYER_FIELDS[sport] || PLAYER_FIELDS;
 
 export function compactMatchData(d) {
@@ -234,7 +237,7 @@ export function compactMatchData(d) {
   const last = (list = []) => list.map((m) => [ts(m.start), m.home ? 1 : 0, m.opp || '', m.gf, m.ga, li(m.league), m.stats || 0]);
   const out = { v: 1, id: d.id, sp: d.sport, g: d.generated, n: [d.home?.name || '', d.away?.name || ''], h: last(d.home?.last), a: last(d.away?.last), hh: (d.h2h || []).map((m) => [ts(m.start), m.home ? 1 : 0, m.gf, m.ga, li(m.league), m.stats || 0]) };
   if (d.abbr) out.ab = d.abbr;
-  if (d.players?.length) out.pl = d.players.map((p) => [p.side === 'away' ? 'a' : 'h', p.name, p.games.map((g) => [ts(g.start), g.opp || '', g.home == null ? null : g.home ? 1 : 0, ...fields.map((f) => g[f] ?? null)])]);
+  if (d.players?.length) out.pl = d.players.map((p) => [p.side === 'away' ? 'a' : 'h', p.name, p.games.map((g) => [ts(g.start), g.opp || '', g.home == null ? null : g.home ? 1 : 0, ...fields.map((f) => g[f] ?? null), ...(g.q1 ? [QUARTER_FIELDS.map((f) => g.q1[f] ?? null)] : [])])]);
   const pitcher = (p) => (p ? [p.name || '', (p.starts || []).map((g) => [ts(g.start), g.opp || '', ...START_ROW.map((f) => (f === 'ip' ? Math.round(g.ip * 1000) / 1000 : g[f] ?? null))])] : null);
   if (d.pitchers?.home || d.pitchers?.away) out.mp = { h: pitcher(d.pitchers.home), a: pitcher(d.pitchers.away) };
   out.L = leagues;
@@ -256,7 +259,13 @@ export function expandMatchData(c) {
     players: (c.pl || []).map(([side, name, games]) => ({
       side: side === 'a' ? 'away' : 'home',
       name,
-      games: games.map(([st, opp, home, ...v]) => ({ start: st * 1000, opp, home: home == null ? null : Boolean(home), ...Object.fromEntries(fields.map((f, i) => [f, v[i] ?? null])) })),
+      games: games.map(([st, opp, home, ...v]) => ({
+        start: st * 1000,
+        opp,
+        home: home == null ? null : Boolean(home),
+        ...Object.fromEntries(fields.map((f, i) => [f, v[i] ?? null])),
+        ...(Array.isArray(v[fields.length]) ? { q1: Object.fromEntries(QUARTER_FIELDS.map((f, i) => [f, v[fields.length][i] ?? null])) } : {}),
+      })),
     })),
     abbr: c.ab || null,
     pitchers: c.mp ? { home: pitcher(c.mp.h), away: pitcher(c.mp.a) } : null,

@@ -159,9 +159,11 @@ export function playerGames(player, { n = 10, vs = null, venue = null } = {}) {
   return games.slice(0, n);
 }
 
-export function playerSeries(games, code) {
+// quarter: del 1.er cuarto (game.q1; sin minutos); los partidos sin él no cuentan.
+export function playerSeries(games, code, { quarter = false } = {}) {
   return games
     .map((game) => {
+      if (quarter) return { value: code === 'min' || !game.q1 ? null : statValue(game.q1, code), game };
       const field = code === 'min' ? 'min' : FOOTBALL_PLAYER[code]?.[0];
       const value = field ? (Number.isFinite(game[field]) && !game.dnp ? game[field] : null) : statValue(game, code);
       return { value, game };
