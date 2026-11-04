@@ -45,9 +45,9 @@ async function fixtures() {
     score: null,
   });
   const events = [
-    ev('e1', 'Liga 1', 'PERÚ', 'PE', 990, 'Alianza Lima', 'Sporting Cristal', 13),
-    ev('e2', 'Liga 1', 'PERÚ', 'PE', 990, 'Universitario', 'Melgar', 15),
-    ev('e3', 'Liga 1', 'PERÚ', 'PE', 990, 'Cienciano', 'ADT', 18),
+    ev('e1', 'Liga 1 - Clausura', 'PERÚ', 'PE', 990, 'Alianza Lima', 'Sporting Cristal', 13),
+    ev('e2', 'Liga 1 - Clausura', 'PERÚ', 'PE', 990, 'Universitario', 'Melgar', 15),
+    ev('e3', 'Liga 1 - Clausura', 'PERÚ', 'PE', 990, 'Cienciano', 'ADT', 18),
     ev('e4', 'Premier League', 'INGLATERRA', 'EN', 1000, 'Arsenal', 'Chelsea', 11),
   ];
   const last = (goals) => goals.map(([gf, ga], i) => ({ start: at(-24 * (i + 3)), home: i % 2 === 0, gf, ga, r: gf > ga ? 'W' : gf < ga ? 'L' : 'D' }));
@@ -219,7 +219,7 @@ async function withoutExtension(browser, errors) {
   check('sin extensión la fuente Sofascore está desactivada', await page.$eval('.segmented button:has-text("Sofascore")', (b) => b.disabled));
   check('muestra cuándo se actualizaron los datos', (await page.textContent('.source-bar')).includes('hace 35 min'), await page.textContent('.source-bar'));
   const leagues = await page.$$eval('.league .name', (els) => els.map((e) => e.textContent));
-  check('ligas automáticas ordenadas por país', leagues.join(',') === 'Premier League,Liga 1', leagues.join(', '));
+  check('ligas automáticas ordenadas por país', leagues.join(',') === 'Premier League,Liga 1 - Clausura', leagues.join(', '));
   await page.click('.league:has-text("Liga 1") .league-title');
   const shown = await page.$$eval('.league:has-text("Liga 1") .match', (els) => els.length);
   check('"Solo con cuotas" oculta los partidos sin cuotas', shown === 2 && (await page.$$('.odds-badge')).length === 2, `${shown} partidos`);
