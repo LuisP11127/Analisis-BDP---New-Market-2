@@ -4,6 +4,7 @@
 // mediana y cuántas veces quedó por encima).
 import { PLAYER_STATS, statValue } from './analysis/players.js';
 import { balancedLines } from './analysis/markets.js';
+import { basicNorm } from './analysis/matching.js';
 
 const sum = (v) => (Array.isArray(v) && v.every(Number.isFinite) ? v : null);
 const both = (v) => (v ? v[0] + v[1] : null);
@@ -39,11 +40,14 @@ export const statById = (sport, id) => statsOf(sport).find((s) => s.id === id) |
 export const WHO = { total: 'Del partido', for: 'A favor', against: 'En contra', diff: 'Diferencia' };
 export const valueOf = (pair, who) => (!pair ? null : who === 'for' ? pair[0] : who === 'against' ? pair[1] : who === 'diff' ? pair[0] - pair[1] : both(pair));
 
+// La misma competición (el nombre de Flashscore, sin tildes ni mayúsculas).
+export const sameLeague = (a, b) => Boolean(a && b) && basicNorm(a) === basicNorm(b);
+
 // Últimos `n` partidos (la lista viene del más reciente al más viejo); venue: 'all',
-// 'home' (solo de local) o 'away' (solo de visita).
-export function pickMatches(list = [], { n = 10, venue = 'all' } = {}) {
+// 'home' (solo de local) o 'away' (solo de visita); league: solo los de esa competición.
+export function pickMatches(list = [], { n = 10, venue = 'all', league = null } = {}) {
   const ok = venue === 'home' ? (m) => m.home : venue === 'away' ? (m) => !m.home : () => true;
-  return list.filter(ok).slice(0, n);
+  return list.filter((m) => ok(m) && (!league || sameLeague(m.league, league))).slice(0, n);
 }
 
 // Valor de la estadística en cada partido (los que no la tienen no cuentan):
