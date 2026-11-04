@@ -147,3 +147,19 @@ test('barras: siglas de los rivales', () => {
   assert.equal(D.shortName('Atlético de Madrid'), 'MAD');
   assert.equal(D.shortName(''), '?');
 });
+
+test('Esta competencia: solo los partidos de la competición de hoy', async () => {
+  const { pickMatches, sameLeague } = await import('../docs/js/datos.js');
+  const list = [
+    { home: true, league: 'Liga 1' },
+    { home: false, league: 'Copa Libertadores' },
+    { home: true, league: 'Copa Libertadores' },
+    { home: false, league: 'LIGA 1' },
+  ];
+  assert.equal(pickMatches(list, { n: 10, league: 'Liga 1' }).length, 2);
+  assert.equal(pickMatches(list, { n: 10, venue: 'home', league: 'Copa Libertadores' }).length, 1);
+  assert.equal(pickMatches(list, { n: 10 }).length, 4, 'sin elegir, todas');
+  assert.equal(sameLeague('Champions League', 'champions league'), true);
+  assert.equal(sameLeague('AFC Champions League 2', 'AFC Champions League'), false);
+  assert.equal(sameLeague(null, 'Liga 1'), false);
+});

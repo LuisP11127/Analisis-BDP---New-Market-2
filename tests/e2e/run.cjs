@@ -82,7 +82,8 @@ async function fixtures() {
       opp: ['Melgar', 'Cienciano', 'ADT', 'Sport Huancayo', 'Cusco FC', 'Los Chankas'][(i + seed) % 6],
       gf: (i * seed) % 4,
       ga: (i + seed) % 3,
-      league: 'Liga 1',
+      // Dos de otra competición (botón "Esta competencia").
+      league: i === 4 || i === 7 ? 'Copa Libertadores' : 'Liga 1',
       stats: compactMatchStats({ corners: { ft: [3 + ((i * 7 + seed) % 6), 2 + ((i + seed) % 5)], h1: [2, 1] }, yellows: { ft: [1 + (i % 3), 2] } }, i % 2 === 1),
     }));
   const datos = {
@@ -91,7 +92,7 @@ async function fixtures() {
     generated,
     home: { name: 'Alianza Lima', last: lastOf(1) },
     away: { name: 'Sporting Cristal', last: lastOf(2) },
-    h2h: Array.from({ length: 6 }, (_, i) => ({ start: at(-24 * (40 + 60 * i)), home: i % 2 === 0, gf: i % 3, ga: (i + 1) % 2, league: 'Liga 1', stats: compactMatchStats({ corners: { ft: [5 + i, 4] } }, i % 2 === 1) })),
+    h2h: Array.from({ length: 6 }, (_, i) => ({ start: at(-24 * (40 + 60 * i)), home: i % 2 === 0, gf: i % 3, ga: (i + 1) % 2, league: i === 2 ? 'Copa Libertadores' : 'Liga 1', stats: compactMatchStats({ corners: { ft: [5 + i, 4] } }, i % 2 === 1) })),
     // Remates de los jugadores (Flashscore): el que más remata del local y uno de la visita.
     players: [
       { side: 'home', name: 'Hernán Barcos', games: Array.from({ length: 6 }, (_, i) => ({ start: at(-24 * (3 + 4 * i)), opp: i === 2 ? 'Sporting Cristal' : 'Melgar', home: i % 2 === 0, min: 90, sh: 3 + (i % 3), sot: 1 + (i % 2), gl: i % 2, xg: 0.4 })) },
@@ -307,6 +308,17 @@ async function withoutExtension(browser, errors) {
   await page.click('.datos-filters .segmented button:has-text("Últimos 15")');
   await page.click('.datos-filters .segmented button:has-text("Local / Visita")');
   check('Datos: últimos 15 y solo de local o de visita', JSON.stringify(await barsOf()) === '[6,6]', JSON.stringify(await barsOf()));
+  // Esta competencia (la de hoy, Liga 1): se combina con Local / Visita; también los enfrentamientos.
+  await page.click('.datos-filters .segmented button:text-is("Esta competencia")');
+  const inLeague = await barsOf();
+  const leagueHead = await page.textContent('#tab-datos .chart-card:has(h3:text("Enfrentamientos")) h3');
+  const cardHead = await page.textContent('.chart-grid .chart-card h3');
+  await page.click('.datos-filters .segmented button:text-is("Esta competencia")');
+  check(
+    'Datos: "Esta competencia" deja solo los partidos de la competición de hoy',
+    JSON.stringify(inLeague) === '[5,5]' && /últimos 5 en Liga 1/.test(leagueHead) && /de local en Liga 1/.test(cardHead) && JSON.stringify(await barsOf()) === '[6,6]',
+    `${JSON.stringify(inLeague)} · ${leagueHead} · ${cardHead}`,
+  );
   await page.click('.chart-grid .chart-card .bars .col');
   const caption = await page.textContent('.chart-grid .chart-card .bars-caption');
   const h2h = await page.textContent('#tab-datos .chart-card:has(h3:text("Enfrentamientos"))');

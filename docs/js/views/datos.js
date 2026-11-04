@@ -284,6 +284,11 @@ export class DatosView {
     return [head, this.filters(ctx), this.teamCharts(ev, ctx), this.h2hSection(ev, data, ctx), this.summaryTable(ev, data), ...this.playersSection(ev, data, offers), ...this.pitchersSection(ev, data)];
   }
 
+  // "Esta competencia": la del partido de hoy (los partidos de otras no cuentan).
+  league(ev) {
+    return this.st.comp ? ev.tournament?.name || null : null;
+  }
+
   // Estadística, de quién, partidos elegidos de cada equipo y la línea (la misma para
   // los gráficos de los dos equipos y el de los enfrentamientos).
   context(ev, data, offers) {
@@ -294,8 +299,9 @@ export class DatosView {
     const who = st.who;
     const venueHome = st.venue === 'split' ? 'home' : 'all';
     const venueAway = st.venue === 'split' ? 'away' : 'all';
-    const home = D.pickMatches(data.home.last, { n: st.n, venue: venueHome });
-    const away = D.pickMatches(data.away.last, { n: st.n, venue: venueAway });
+    const league = this.league(ev);
+    const home = D.pickMatches(data.home.last, { n: st.n, venue: venueHome, league });
+    const away = D.pickMatches(data.away.last, { n: st.n, venue: venueAway, league });
     const sh = D.seriesOf(home, stat, who);
     const sa = D.seriesOf(away, stat, who);
     const key = `${stat.id}|${who}`;
@@ -321,6 +327,12 @@ export class DatosView {
         { class: 'filter-row' },
         segmented(NS.map((n) => [n, `Últimos ${n}`]), st.n, (n) => this.set({ n }), 'Cuántos partidos'),
         segmented(Object.entries(VENUES), st.venue, (venue) => this.set({ venue }), 'Partidos de local o de visita'),
+        // Se prende y se apaga; se combina con Local / Visita.
+        h(
+          'div',
+          { class: 'segmented', role: 'group', 'aria-label': 'Solo esta competición' },
+          h('button', { type: 'button', class: st.comp ? 'active' : '', 'aria-pressed': String(Boolean(st.comp)), title: 'Solo los partidos de la competición de hoy', onclick: () => this.set({ comp: !st.comp }) }, 'Esta competencia'),
+        ),
         segmented(Object.entries(D.WHO), who, (w) => this.set({ who: w }), 'De quién'),
       ),
       h('div', { class: 'stat-chips', role: 'group', 'aria-label': 'Estadística' }, stats.map((s) => h('button', { type: 'button', class: `chip-btn${s.id === stat.id ? ' active' : ''}`, 'aria-pressed': String(s.id === stat.id), onclick: () => this.set({ stat: s.id, ...(s.who ? { who: s.who } : {}) }) }, s.name))),
@@ -347,7 +359,8 @@ export class DatosView {
         }),
         this.matchTable(matches, stat, who),
       );
-    return h('div', { class: 'chart-grid' }, card(ev.home.name, home, sh, venueHome === 'home' ? ' de local' : ''), card(ev.away.name, away, sa, venueAway === 'away' ? ' de visita' : ''));
+    const inLeague = this.league(ev) ? ` en ${this.league(ev)}` : '';
+    return h('div', { class: 'chart-grid' }, card(ev.home.name, home, sh, `${venueHome === 'home' ? ' de local' : ''}${inLeague}`), card(ev.away.name, away, sa, `${venueAway === 'away' ? ' de visita' : ''}${inLeague}`));
   }
 
   // Tabla de los partidos (la misma información de las barras, sin tocarlas).
@@ -375,8 +388,10 @@ export class DatosView {
 
   h2hSection(ev, data, { stat, who, line }) {
     const { st } = this;
-    const list = data.h2h.slice(0, st.n);
-    if (!list.length) return h('div', { class: 'panel' }, h('h3', {}, 'Enfrentamientos'), h('p', { class: 'note' }, 'No hay enfrentamientos anteriores entre ambos en los datos.'));
+    const league = this.league(ev);
+    const all = league ? data.h2h.filter((m) => D.sameLeague(m.league, league)) : data.h2h;
+    const list = all.slice(0, st.n);
+    if (!list.length) return h('div', { class: 'panel' }, h('h3', {}, 'Enfrentamientos'), h('p', { class: 'note' }, league ? `No hay enfrentamientos anteriores entre ambos en ${league} en los datos.` : 'No hay enfrentamientos anteriores entre ambos en los datos.'));
     // En los enfrentamientos "a favor" es del local de hoy y "en contra", de la visita de hoy.
     const series = D.seriesOf(list, stat, who);
     const rec = D.h2hRecord(list);
@@ -387,7 +402,7 @@ export class DatosView {
     return h(
       'div',
       { class: 'panel chart-card' },
-      h('h3', {}, 'Enfrentamientos', h('span', { class: 'note' }, ` · últimos ${list.length}${data.h2h.length > list.length ? ` de ${data.h2h.length}` : ''}`)),
+      h('h3', {}, 'Enfrentamientos', h('span', { class: 'note' }, ` · últimos ${list.length}${all.length > list.length ? ` de ${all.length}` : ''}${league ? ` en ${league}` : ''}`)),
       h(
         'div',
         { class: 'stat-row' },
@@ -439,8 +454,9 @@ export class DatosView {
   // Resumen de cada equipo en los partidos elegidos (mismo filtro que las barras).
   summaryTable(ev, data) {
     const { st } = this;
-    const home = D.pickMatches(data.home.last, { n: st.n, venue: st.venue === 'split' ? 'home' : 'all' });
-    const away = D.pickMatches(data.away.last, { n: st.n, venue: st.venue === 'split' ? 'away' : 'all' });
+    const league = this.league(ev);
+    const home = D.pickMatches(data.home.last, { n: st.n, venue: st.venue === 'split' ? 'home' : 'all', league });
+    const away = D.pickMatches(data.away.last, { n: st.n, venue: st.venue === 'split' ? 'away' : 'all', league });
     const rh = D.record(home);
     const ra = D.record(away);
     const goals = ev.sport === 'football' ? 'Goles' : ev.sport === 'baseball' ? 'Carreras' : 'Puntos';
@@ -461,7 +477,7 @@ export class DatosView {
     return h(
       'div',
       { class: 'panel' },
-      h('h3', {}, 'Resumen', h('span', { class: 'note' }, ` · últimos ${st.n}${st.venue === 'split' ? ' (local de local, visita de visita)' : ''}`)),
+      h('h3', {}, 'Resumen', h('span', { class: 'note' }, ` · últimos ${st.n}${st.venue === 'split' ? ' (local de local, visita de visita)' : ''}${league ? ` en ${league}` : ''}`)),
       h(
         'div',
         { class: 'table-wrap' },
