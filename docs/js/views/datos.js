@@ -286,7 +286,7 @@ export class DatosView {
 
   // "Esta competencia": la del partido de hoy (los partidos de otras no cuentan).
   league(ev) {
-    return this.st.comp ? ev.tournament?.name || null : null;
+    return this.st.comp ? D.leagueBase(ev.tournament?.name) || null : null;
   }
 
   // Estadística, de quién, partidos elegidos de cada equipo y la línea (la misma para

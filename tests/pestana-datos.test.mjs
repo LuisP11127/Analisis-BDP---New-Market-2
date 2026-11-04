@@ -162,4 +162,8 @@ test('Esta competencia: solo los partidos de la competición de hoy', async () =
   assert.equal(sameLeague('Champions League', 'champions league'), true);
   assert.equal(sameLeague('AFC Champions League 2', 'AFC Champions League'), false);
   assert.equal(sameLeague(null, 'Liga 1'), false);
+  // El partido de hoy trae la fase; los anteriores, solo la competición.
+  assert.equal(sameLeague('Champions League - Fase de liga', 'Champions League'), true);
+  assert.equal(sameLeague('Liga 1 - Clausura', 'Liga 1'), true);
+  assert.equal(sameLeague('Champions League - Fase de liga', 'Europa League'), false);
 });

@@ -40,8 +40,12 @@ export const statById = (sport, id) => statsOf(sport).find((s) => s.id === id) |
 export const WHO = { total: 'Del partido', for: 'A favor', against: 'En contra', diff: 'Diferencia' };
 export const valueOf = (pair, who) => (!pair ? null : who === 'for' ? pair[0] : who === 'against' ? pair[1] : who === 'diff' ? pair[0] - pair[1] : both(pair));
 
-// La misma competición (el nombre de Flashscore, sin tildes ni mayúsculas).
-export const sameLeague = (a, b) => Boolean(a && b) && basicNorm(a) === basicNorm(b);
+// Nombre de la competición sin la fase ni el grupo: el partido de hoy viene como
+// "Champions League - Fase de liga" o "Liga 1 - Clausura" y los anteriores, como
+// "Champions League" o "Liga 1".
+export const leagueBase = (name) => String(name || '').split(' - ')[0].trim();
+// La misma competición (el nombre de Flashscore sin la fase, sin tildes ni mayúsculas).
+export const sameLeague = (a, b) => Boolean(leagueBase(a) && leagueBase(b)) && basicNorm(leagueBase(a)) === basicNorm(leagueBase(b));
 
 // Últimos `n` partidos (la lista viene del más reciente al más viejo); venue: 'all',
 // 'home' (solo de local) o 'away' (solo de visita); league: solo los de esa competición.
