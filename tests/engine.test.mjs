@@ -461,3 +461,13 @@ test('cuotas publicadas: solo los mercados que no llegaron en vivo (nunca una l�
   // Sin nada en vivo de Apuesta Total: todo lo publicado.
   assert.equal(withPublished([o('OU', 'over', 230.5, 1.8, 'betano')], published).length, 7);
 });
+
+test('día del análisis: el de la mayoría de los partidos (no el del más temprano)', async () => {
+  const { analysisDate } = await import('../docs/js/analysis/engine.js');
+  const at = (iso) => ({ start: Date.parse(iso) });
+  // 2 de la NCAA del 05/11 (22:30 de Lima) que seguían "por jugar" y 3 del 06/11.
+  assert.equal(analysisDate([at('2026-11-06T03:30:00Z'), at('2026-11-06T03:30:00Z'), at('2026-11-06T11:00:00Z'), at('2026-11-06T20:00:00Z'), at('2026-11-07T01:00:00Z')]), '2026-11-06');
+  // Empate: el más temprano; sin partidos, null.
+  assert.equal(analysisDate([at('2026-11-06T03:30:00Z'), at('2026-11-06T20:00:00Z')]), '2026-11-05');
+  assert.equal(analysisDate([]), null);
+});

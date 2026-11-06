@@ -778,7 +778,7 @@ export async function analyzeMany(events, { methods = ['estadistico'], settings 
   if (sources.noticias) sources.noticias.events = withNews;
 
   const created = new Date().toISOString();
-  const date = pending.length ? limaDateOf(Math.min(...pending.map((e) => e.start))) : null;
+  const date = analysisDate(pending);
   // Probabilidades de cada partido (una sola vez para todos los métodos).
   const base = [];
   const eventInfo = {};
@@ -845,6 +845,20 @@ export async function analyzeMany(events, { methods = ['estadistico'], settings 
   }
   onProgress('Listo', 1);
   return out;
+}
+
+// Día del análisis (el del historial): el de Lima en que caen más partidos; con empate,
+// el más temprano. Un par de partidos del día anterior que todavía figuran por jugar
+// (p. ej. de la NCAA, con los datos publicados de hace unas horas) no lo mueven todo.
+export function analysisDate(events) {
+  const count = new Map();
+  for (const e of events) {
+    const d = limaDateOf(e.start);
+    count.set(d, (count.get(d) || 0) + 1);
+  }
+  let best = null;
+  for (const [d, n] of count) if (!best || n > best[1] || (n === best[1] && d < best[0])) best = [d, n];
+  return best ? best[0] : null;
 }
 
 // Un solo método (atajo de analyzeMany).
