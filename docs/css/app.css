@@ -511,6 +511,7 @@ dialog { max-height: calc(100dvh - 32px); overflow-y: auto; }
 .core-table tr.total td { border-top: 2px solid var(--line); }
 .core-body .side-note .btn { margin-left: 4px; }
 .core-table tr.clickable { cursor: pointer; }
+.core-table td.few-cell { color: var(--muted); opacity: 0.7; }
 .pct-controls { gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
 /* Gráfico del % del modelo frente al % real: grilla tenue, diagonal punteada, puntos de acento. */
 .calib-wrap { max-width: 680px; }

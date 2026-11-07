@@ -295,3 +295,9 @@ export function bySide(bets) {
   const rank = (s) => (SIDE_ORDER.includes(s) ? SIDE_ORDER.indexOf(s) : SIDE_ORDER.length);
   return [...groups.values()].sort((a, b) => rank(a.sel) - rank(b.sel));
 }
+
+// Por pareja de lados (Más/Menos, Sí/No, Local/Visita), para ponerlos lado a lado:
+// [{ pair, name: 'Más / Menos', bets }]. Los que no son de ninguna pareja quedan fuera.
+export function byPair(bets) {
+  return SIDE_PAIRS.map((pair) => ({ pair, name: pair.map(sideName).join(' / '), bets: bets.filter((b) => pair.includes(b.sel)) })).filter((g) => g.bets.length);
+}
