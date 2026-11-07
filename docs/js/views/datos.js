@@ -8,7 +8,9 @@
 //  - básquet (NBA y WNBA): cada jugador ofrecido, sus últimos partidos o los que jugó
 //    contra el rival de hoy; béisbol (MLB): las últimas aperturas de cada abridor.
 // Los datos los publica GitHub Actions (data/fuente/datos/<id>.json), así que sirve
-// en el celular sin la extensión; cubre hoy y mañana.
+// en el celular sin la extensión; cubre ayer, hoy y mañana. Los partidos que ya
+// empezaron o terminaron (y los de ayer) se ven como estaban antes de jugarse, con las
+// cuotas que tenían, para comparar con lo que pasó.
 import * as provider from '../provider.js';
 import { activeSports } from '../sports.js';
 import { addDays, flag, fmtDay, fmtTime, groupBy, h, limaDateOf, limaToday } from '../util.js';
@@ -87,7 +89,7 @@ export class DatosView {
     if (this.day?.key === key && this.day.status !== 'error') return;
     this.day = { key, status: 'loading' };
     try {
-      const data = await provider.loadDay(date, sport);
+      const data = await provider.loadDay(date, sport, { past: true });
       if (this.day.key !== key) return;
       this.day = { key, status: data ? 'ok' : 'nodata', data };
       if (this.st.id && !data?.events?.some((e) => e.id === this.st.id)) this.st.id = null;
@@ -130,7 +132,8 @@ export class DatosView {
 
   sportChips() {
     const { app } = this;
-    const published = provider.cachedIndex()?.days?.[app.state.date];
+    const idx = provider.cachedIndex();
+    const published = idx?.days?.[app.state.date] || idx?.past?.[app.state.date];
     const sports = published ? activeSports().filter((s) => published[s.slug] || s.slug === app.state.sport) : activeSports();
     return h(
       'div',
@@ -157,13 +160,7 @@ export class DatosView {
     if (!day || day.status === 'loading') return h('div', { class: 'empty' }, 'Cargando partidos…');
     if (day.status === 'error') return h('div', { class: 'banner warn' }, h('b', {}, 'No se pudieron cargar los partidos. '), day.error);
     if (day.status === 'nodata') {
-      const today = limaToday();
-      return h(
-        'div',
-        { class: 'empty' },
-        'Los datos publicados cubren hoy y mañana.',
-        h('div', { class: 'toolbar', style: 'justify-content:center;margin-top:10px' }, [today, addDays(today, 1)].map((d) => h('button', { class: 'btn small', onclick: () => app.setDate(d) }, d === today ? 'Hoy' : 'Mañana'))),
-      );
+      return h('div', { class: 'empty' }, 'Los datos publicados cubren ayer, hoy y mañana.', this.dayButtons());
     }
     const search = h('input', {
       type: 'search',
@@ -181,7 +178,22 @@ export class DatosView {
       h('input', { type: 'checkbox', checked: this.st.onlyOdds, onchange: (e) => this.set({ onlyOdds: e.target.checked }) }),
       'Solo con cuotas',
     );
-    return [h('div', { class: 'toolbar' }, search, onlyOdds), this.groups(this.filtered())];
+    return [this.dayButtons(), h('div', { class: 'toolbar' }, search, onlyOdds), this.groups(this.filtered())];
+  }
+
+  // Ayer, hoy y mañana (los de ayer, como estaban antes de jugarse).
+  dayButtons() {
+    const today = limaToday();
+    const days = [
+      [addDays(today, -1), 'Ayer'],
+      [today, 'Hoy'],
+      [addDays(today, 1), 'Mañana'],
+    ];
+    return h(
+      'div',
+      { class: 'segmented datos-days', role: 'group', 'aria-label': 'Día' },
+      days.map(([d, name]) => h('button', { type: 'button', class: d === this.app.state.date ? 'active' : '', 'aria-pressed': String(d === this.app.state.date), onclick: () => d !== this.app.state.date && this.app.setDate(d) }, name)),
+    );
   }
 
   refreshGroups() {
@@ -274,10 +286,19 @@ export class DatosView {
     if (m.status === 'error') return [head, h('div', { class: 'banner warn' }, h('b', {}, 'No se pudieron leer los datos. '), m.error, ' ', h('button', { class: 'btn small', onclick: () => ((this.match = null), this.render()) }, 'Reintentar'))];
     if (m.status === 'nodata') return [head, h('div', { class: 'banner' }, 'Este partido todavía no tiene datos publicados. GitHub Actions los actualiza cada 3 horas.')];
     const data = m.data;
-    const offers = this.day?.data?.offers?.get(ev.id) || [];
+    // Ya empezó o terminó: las cuotas que tenía antes (vienen con sus datos).
+    const offers = this.day?.data?.offers?.get(ev.id) || data.offers || [];
     const form = (list) => D.record(list.slice(0, 5)).form.split('').map((r) => h('span', { class: `form-chip ${r}` }, r));
     head.append(
       h('div', { class: 'forms' }, h('span', {}, h('b', {}, ev.home.name), ' ', form(data.home.last)), h('span', {}, h('b', {}, ev.away.name), ' ', form(data.away.last))),
+      data.pregame && ev.state !== 'pendiente'
+        ? h(
+            'p',
+            { class: 'banner pregame' },
+            h('b', {}, ev.state === 'en_vivo' ? 'En vivo' : ev.state === 'finalizado' ? `Final${ev.score ? `: ${ev.home.name} ${ev.score.home} – ${ev.score.away} ${ev.away.name}` : ''}` : 'Ya empezó'),
+            `. Los datos y las cuotas son los de antes del partido (${fmtDay(limaDateOf(Date.parse(data.generated)))} ${fmtTime(Date.parse(data.generated))}), para comparar con lo que pasó.`,
+          )
+        : null,
       h('p', { class: 'note' }, `Datos de Flashscore${data.players?.length ? ' y ESPN' : ''}${data.pitchers ? ' y de la MLB' : ''}, actualizados ${this.app.ago(data.generated)}. G: ganó · E: empató · P: perdió (últimos 5, el más reciente primero).`),
     );
     const ctx = this.context(ev, data, offers);

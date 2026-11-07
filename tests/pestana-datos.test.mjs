@@ -167,3 +167,19 @@ test('Esta competencia: solo los partidos de la competición de hoy', async () =
   assert.equal(sameLeague('Liga 1 - Clausura', 'Liga 1'), true);
   assert.equal(sameLeague('Champions League - Fase de liga', 'Europa League'), false);
 });
+
+test('datos de antes del partido: se guardan con las cuotas y se marcan (hoy en vivo y ayer)', async () => {
+  const { compactMatchData, expandMatchData } = await import('../docs/js/data-format.js');
+  const offers = [
+    { source: 'apuestatotal', market: 'OU', sel: 'over', line: 220.5, price: 1.9, group: 'apuestatotal|total' },
+    { source: 'apuestatotal', market: 'OU.pl_pts#LeBron James', sel: 'under', line: 24.5, price: 1.85 },
+  ];
+  const base = { id: 'fs:1', sport: 'basketball', generated: '2026-11-06T20:00:00Z', home: { name: 'A', last: [] }, away: { name: 'B', last: [] }, h2h: [], players: [], abbr: null, pitchers: null };
+  const pre = expandMatchData(JSON.parse(JSON.stringify(compactMatchData({ ...base, offers, pregame: true }))));
+  assert.equal(pre.pregame, true);
+  assert.deepEqual(pre.offers, offers);
+  // Los de siempre (partido por jugar): sin marca ni cuotas propias (van en el archivo del día).
+  const normal = expandMatchData(compactMatchData(base));
+  assert.equal(normal.pregame, false);
+  assert.equal(normal.offers, null);
+});

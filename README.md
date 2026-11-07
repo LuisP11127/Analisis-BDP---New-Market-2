@@ -19,8 +19,13 @@ autorizadas).
     de Sofascore. Al analizar, la extensión suma las estadísticas de equipo de
     Sofascore **y** de Flashscore, todos los mercados de Betano (abre la página
     de cada partido) y los de Apuesta Total en vivo.
-- **Datos** (entre Partidos y Análisis): todos los partidos de hoy y mañana con
-  datos publicados, por liga (o solo los que tienen cuotas). Al tocar uno se ven
+- **Datos** (entre Partidos y Análisis): todos los partidos de ayer, hoy y mañana
+  con datos publicados, por liga (o solo los que tienen cuotas), con los botones
+  *Ayer*, *Hoy* y *Mañana*. Los que ya empezaron o terminaron (y todos los de ayer)
+  se ven como estaban antes de jugarse, con sus jugadores y las cuotas que tenían,
+  para comparar con lo que pasó (la recolección guarda la última versión de cada
+  partido por jugar en la caché `datos-previos`; ayer sale en `indice.json` → `past`
+  y la pestaña Partidos sigue con hoy y mañana). Al tocar uno se ven
   sus números en **barras, como en bettingpros**: una barra por partido con su
   valor, la línea punteada (la de Apuesta Total o una elegida con − y +) y el
   promedio como línea continua; azul si pasó la línea, rojo si quedó por debajo y
@@ -336,11 +341,13 @@ autorizadas).
   también *Todos* o *Solo Baja*) y por **resultado** (*Pendientes*, *Ganadas* o
   *Perdidas*).
 - **Core**: suma todo lo guardado desde el 18/10, de un día o de todos los días
-  juntos, con filtro por deporte. Tres secciones: *Aciertos por tipo de mercado*
+  juntos, con filtro por deporte. Cuatro secciones: *Aciertos por tipo de mercado*
   (todas las apuestas: picks de los dos métodos de todos los niveles, con valor y
   errores de cuota; sin combinadas ni Random Bets; si una apuesta salió en dos
   orígenes cuenta en cada uno), *Errores de cuota* (lugar Todos, cualquier
-  combinación) y *Con valor*. Las tres tienen *Por mercado y liga*, *Por lado* (los
+  combinación), *Con valor* y *Por liga* (todas las apuestas de la global, una fila
+  por liga con apuestas, acertadas, falladas, %, cuota media, ganancia, ROI y
+  pendientes; al tocar una liga se abren sus tipos de mercado). Las tres primeras tienen *Por mercado y liga*, *Por lado* (los
   dos lados de cada mercado en columnas: Más/Menos, Sí/No, Local/Visita; cada liga
   con sus líneas debajo, en rangos si tiene más de 8, con un botón para separarlas)
   y *Por línea*; la global, además, *Por tipo de mercado*. Los errores de cuota

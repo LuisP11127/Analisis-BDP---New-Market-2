@@ -1,7 +1,7 @@
 // Pestaña "Core": aciertos de todo lo guardado en el historial desde el 18/10, de un día o
-// de todos juntos. Tres secciones: todas las apuestas por tipo de mercado (global), los
-// errores de cuota (por mercado y liga, por línea y por número de repeticiones) y las
-// apuestas con valor (por mercado y liga, y por línea).
+// de todos juntos. Cuatro secciones: todas las apuestas por tipo de mercado (global), los
+// errores de cuota (por mercado y liga, por lado, por línea y por número de repeticiones),
+// las apuestas con valor (por mercado y liga, por lado y por línea) y todas por liga.
 import { byLeague, byLine, byRepeat, byType, coreBets, coreStats, FEW, hitOf, MAX_LINES, meanOddsOf, REPEAT_FROM, resolvedOf, roiOf, sideName, sideRows } from '../core.js';
 import { CORE_FROM } from '../history.js';
 import { ACTIVE_SPORTS, sportOf } from '../sports.js';
@@ -11,6 +11,7 @@ const SECTIONS = [
   ['global', 'Aciertos por tipo de mercado'],
   ['errores', 'Errores de cuota'],
   ['valor', 'Con valor'],
+  ['liga', 'Por liga'],
 ];
 const DIVISIONS = {
   global: [
@@ -32,7 +33,7 @@ const DIVISIONS = {
     ['linea', 'Por línea'],
   ],
 };
-const ORIGIN = { global: null, errores: 'errores', valor: 'valor' };
+const ORIGIN = { global: null, errores: 'errores', valor: 'valor', liga: null };
 
 const money = (x) => h('span', { class: x > 0 ? 'pos' : x < 0 ? 'neg' : '' }, `${x > 0 ? '+' : ''}${x.toFixed(2)} u`);
 const roiText = (r) => (r == null ? '–' : `${r > 0 ? '+' : ''}${Math.round(r * 100)}%`);
@@ -135,7 +136,8 @@ function fold(app, id, title, bets, body) {
 }
 
 const typeName = (t) => `${sportOf(t.sport).icon} ${t.name}`;
-const leagueLabel = (g) => [g.league || 'Sin liga', g.country ? h('span', { class: 'note hide-sm' }, ` · ${g.country}`) : null];
+// En el celular el país va debajo, en chico (hay ligas con el mismo nombre: Serie A de Brasil y de Italia).
+const leagueLabel = (g) => [g.league || 'Sin liga', g.country ? h('span', { class: 'note league-country' }, g.country) : null];
 
 const foldAllBar = () => {
   const all = (open) => (e) => {
@@ -212,13 +214,68 @@ const NOTES = {
     'Todas las apuestas guardadas: picks del estadístico y de la red neuronal (de todos los niveles), apuestas con valor y errores de cuota (lugar Todos, cualquier combinación). Sin combinadas ni Random Bets. Si una apuesta salió en dos orígenes (por ejemplo, pick y error de cuota), cuenta en cada uno; dentro de un mismo origen, una sola vez.',
   errores: 'Errores de cuota con el lugar Todos, de cualquiera de los últimos 5, 10 y 15 y cualquier exigencia; cada apuesta una vez.',
   valor: 'La opción con más valor de cada mercado (del estadístico y de la red neuronal, una vez cada una). Sin las combinadas con valor.',
+  liga: 'Todas las apuestas guardadas (picks del estadístico y de la red neuronal de todos los niveles, con valor y errores de cuota), sin combinadas ni Random Bets, por liga. Apuestas: todas, también las pendientes y las nulas. Toca una liga para ver sus tipos de mercado.',
 };
+
+// "Por liga": una fila por liga (de más a menos apuestas) con apuestas, acertadas,
+// falladas, %, cuota media, ganancia, ROI y pendientes; al tocar una liga se abren
+// debajo sus tipos de mercado.
+const LEAGUE_HEAD = [
+  ['Apuestas', 'vsep'],
+  ['Acertadas', 'vsep'],
+  ['Falladas', ''],
+  ['%', ''],
+  ['Cuota media', 'vsep hide-sm'],
+  ['Ganancia', 'vsep'],
+  ['ROI', ''],
+  ['Pendientes', 'vsep hide-sm'],
+];
+function leagueRow(name, bets, cls = '', onclick = null) {
+  const s = coreStats(bets);
+  const odds = meanOddsOf(s);
+  return h(
+    'tr',
+    { class: `${cls}${lowClass(s, cls)}${onclick ? ' clickable' : ''}`.trim(), onclick },
+    h('td', {}, name),
+    h('td', { class: 'num vsep' }, `${s.n}`),
+    h('td', { class: 'num vsep' }, `${s.won}`),
+    h('td', { class: 'num' }, `${s.lost}`),
+    pctCell(hitOf(s)),
+    h('td', { class: 'num vsep hide-sm' }, odds == null ? '–' : odds.toFixed(2)),
+    h('td', { class: 'num vsep' }, s.staked ? money(s.profit) : '–'),
+    roiCell(roiOf(s)),
+    h('td', { class: 'num vsep hide-sm' }, `${s.pending}`),
+  );
+}
+
+function leagueSection(app, bets) {
+  const open = (k) => app.state.folds.get(`core|liga|${k}`) === true;
+  const toggle = (k) => () => {
+    app.state.folds.set(`core|liga|${k}`, !open(k));
+    app.setCore({});
+  };
+  const leagues = byLeague(bets).sort((a, b) => b.bets.length - a.bets.length || a.league.localeCompare(b.league, 'es'));
+  const rows = leagues.flatMap((g) => [
+    leagueRow([h('span', { class: 'caret' }, open(g.key) ? '▾ ' : '▸ '), ...leagueLabel(g)], g.bets, 'liga', toggle(g.key)),
+    ...(open(g.key) ? byType(g.bets).map((t) => leagueRow(typeName(t), t.bets, 'linea')) : []),
+  ]);
+  const anyOpen = leagues.some((g) => open(g.key));
+  const all = (value) => () => {
+    for (const g of leagues) app.state.folds.set(`core|liga|${g.key}`, value);
+    app.setCore({});
+  };
+  return [
+    h('div', { class: 'toolbar fold-all' }, h('button', { class: 'btn small', onclick: all(true) }, '▾ Abrir todas'), anyOpen ? h('button', { class: 'btn small ghost', onclick: all(false) }, '▸ Cerrar todas') : null),
+    table('Liga', [...rows, leagueRow('Total', bets, 'total')], LEAGUE_HEAD),
+  ];
+}
 
 function sectionBody(app, bets) {
   const { section, div } = app.state.core;
   const d = div[section];
   const key = `${section}|${d}`;
   if (!bets.length) return [h('p', { class: 'note' }, 'No hay apuestas con lo elegido.')];
+  if (section === 'liga') return leagueSection(app, bets);
   const total = table('', [row('Total', bets, 'total')]);
   if (section === 'global' && d === 'mercado') return [table('Tipo de mercado', [...byType(bets).map((t) => row(typeName(t), t.bets)), row('Total', bets, 'total')])];
   if (d === 'linea') return [total, foldAllBar(), ...typeFolds(app, key, bets, lineRows, 'Línea')];
@@ -282,7 +339,7 @@ export function renderCore(root, app) {
     h(
       'div',
       { class: 'panel core-body' },
-      segmented('División', DIVISIONS[c.section], c.div[c.section], (id) => app.setCore({ div: { ...c.div, [c.section]: id } }), 'core-divisions'),
+      DIVISIONS[c.section] ? segmented('División', DIVISIONS[c.section], c.div[c.section], (id) => app.setCore({ div: { ...c.div, [c.section]: id } }), 'core-divisions') : null,
       h('p', { class: 'note' }, NOTES[c.section], ` Acierto: acertadas de las resueltas (las medio ganadas cuentan como acertadas); a 1 u por apuesta. En gris, las filas con menos de ${FEW} resueltas.`),
       ...sectionBody(app, bets),
     ),
