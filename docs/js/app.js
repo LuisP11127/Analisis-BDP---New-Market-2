@@ -81,7 +81,7 @@ const app = {
     datos: { id: null, n: 10, venue: 'all', comp: false, stat: null, who: 'total', line: {}, search: '', onlyOdds: false, open: {}, player: null, playerStat: null, playerN: 10, playerVs: false, playerVenue: false, playerQ1: false, pitcherStat: 'k', pitcherN: 10 },
     errores: { n: 10, venue: 'all', level: 'media' },
     // Pestaña Core: sección, división de cada sección, día y deporte; days: listas de Core por fecha.
-    core: { section: 'global', div: { global: 'mercado', errores: 'liga', valor: 'liga' }, date: 'todos', sport: 'todos', split: [], splitAll: false, days: null, loading: false, progress: '' },
+    core: { section: 'global', div: { global: 'mercado', errores: 'liga', valor: 'liga', pct: 'general' }, method: 'ambos', bins: 'grupo', date: 'todos', sport: 'todos', split: [], splitAll: false, days: null, loading: false, progress: '' },
     randomN: LS.get('bdp:random-n', 5), // cuántas apuestas sortea Random Bets (Historial)
     settings: savedSettings(),
   },

@@ -341,13 +341,18 @@ autorizadas).
   también *Todos* o *Solo Baja*) y por **resultado** (*Pendientes*, *Ganadas* o
   *Perdidas*).
 - **Core**: suma todo lo guardado desde el 18/10, de un día o de todos los días
-  juntos, con filtro por deporte. Cuatro secciones: *Aciertos por tipo de mercado*
+  juntos, con filtro por deporte. Cinco secciones: *Aciertos por tipo de mercado*
   (todas las apuestas: picks de los dos métodos de todos los niveles, con valor y
   errores de cuota; sin combinadas ni Random Bets; si una apuesta salió en dos
   orígenes cuenta en cada uno), *Errores de cuota* (lugar Todos, cualquier
   combinación), *Con valor* y *Por liga* (todas las apuestas de la global, una fila
   por liga con apuestas, acertadas, falladas, %, cuota media, ganancia, ROI y
-  pendientes; al tocar una liga se abren sus tipos de mercado). Las tres primeras tienen *Por mercado y liga*, *Por lado* (los
+  pendientes; al tocar una liga se abren sus tipos de mercado) y *% de la apuesta*
+  (calibración: el % que le dio el modelo a cada pick frente a lo que pasó, del
+  estadístico, de la red neuronal o de los dos; en grupos de 5 puntos o de a uno;
+  *General*, *Por tipo de mercado*, *Por lado*, *Por tipo de mercado y lado*, *Cuota y
+  ROI* con el % de la casa, *Gráfico* con la diagonal y *Modelo vs casa*, por cuántos
+  puntos el modelo le da más o menos que la casa). Las tres primeras tienen *Por mercado y liga*, *Por lado* (los
   dos lados de cada mercado en columnas: Más/Menos, Sí/No, Local/Visita; cada liga
   con sus líneas debajo, en rangos si tiene más de 8, con un botón para separarlas)
   y *Por línea*; la global, además, *Por tipo de mercado*. Los errores de cuota

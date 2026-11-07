@@ -19,7 +19,7 @@ export function coreBets(days = {}, { date = 'todos', sport = 'todos', origin = 
   const out = new Map();
   for (const d of dates) {
     const { leagues = [], rows = [] } = days[d] || {};
-    for (const [o, s, eventId, market, sel, line, st, odds, g, rn, rl] of rows) {
+    for (const [o, s, eventId, market, sel, line, st, odds, g, rn, rl, pE, pR] of rows) {
       const from = CORE_ORIGINS[o];
       const sp = CORE_SPORTS[s];
       if (origin && from !== origin) continue;
@@ -29,7 +29,7 @@ export function coreBets(days = {}, { date = 'todos', sport = 'todos', origin = 
       const status = CORE_STATUS_OF[st] || 'pending';
       if (old && (old.status !== 'pending' || status === 'pending')) continue;
       const [country, league] = leagues[g] || ['', ''];
-      out.set(key, { date: d, origin: from, sport: sp, eventId, market, sel, line, status, odds, country, league, rn: rn ?? null, rl: rl ?? null });
+      out.set(key, { date: d, origin: from, sport: sp, eventId, market, sel, line, status, odds, country, league, rn: rn ?? null, rl: rl ?? null, pE: pE ?? null, pR: pR ?? null });
     }
   }
   return [...out.values()];
@@ -197,4 +197,101 @@ export function sideRows(bets, { split = false } = {}) {
     return { ...g, lines: ranges, groupable };
   });
   return { pair, leagues };
+}
+
+// ---- % de la apuesta (calibración): lo que dijo el modelo frente a lo que pasó ----
+
+// % de un pick según el método: el del estadístico, el de la red neuronal o, en "Ambos",
+// el promedio de los que la mandaron (casi siempre dicen lo mismo). null si no tiene.
+export function probOf(b, method = 'ambos') {
+  if (method === 'estadistico') return b.pE;
+  if (method === 'red_neuronal') return b.pR;
+  const ps = [b.pE, b.pR].filter((p) => p != null);
+  return ps.length ? ps.reduce((a, x) => a + x, 0) / ps.length : null;
+}
+
+// Picks con su %, del método elegido (sin "Con valor" ni errores de cuota).
+export const probBets = (bets, method = 'ambos') =>
+  bets
+    .filter((b) => b.origin === 'picks')
+    .map((b) => ({ ...b, prob: probOf(b, method) }))
+    .filter((b) => b.prob != null);
+
+const RESOLVED = new Set(['won', 'lost', 'half_won', 'half_lost']);
+const isWon = (b) => b.status === 'won' || b.status === 'half_won';
+
+// Resumen de un grupo: resueltas, acertadas, falladas, % del modelo (promedio), % real,
+// diferencia (real − modelo, en puntos), cuota media, % de la casa (1 / cuota, con su
+// margen), ganancia y ROI a 1 u, y pendientes.
+export function probStats(bets = []) {
+  const done = bets.filter((b) => RESOLVED.has(b.status));
+  const n = done.length;
+  const won = done.filter(isWon).length;
+  const mean = (f) => (n ? done.reduce((a, b) => a + f(b), 0) / n : null);
+  const model = mean((b) => b.prob);
+  const real = n ? won / n : null;
+  const profit = done.reduce((a, b) => a + profitOf(b.status, b.odds), 0);
+  return {
+    n,
+    won,
+    lost: n - won,
+    model,
+    real,
+    diff: n ? real - model : null,
+    odds: mean((b) => b.odds || 0),
+    house: mean((b) => (b.odds ? 1 / b.odds : 0)),
+    profit,
+    roi: n ? profit / n : null,
+    pending: bets.filter((b) => b.status === 'pending').length,
+  };
+}
+
+// Grupos por %: de 5 puntos (50–55, 55–60…) o de a un punto (50, 51…). Debajo de 50
+// (raro en los picks) va todo en un grupo.
+export function byProb(bets, mode = 'grupo') {
+  const w = mode === 'punto' ? 1 : 5;
+  const groups = new Map();
+  for (const b of bets) {
+    const pts = Math.min(99, Math.floor(b.prob * 100 + 1e-9));
+    const from = pts < 50 ? 0 : Math.floor(pts / w) * w;
+    if (!groups.has(from)) groups.set(from, { from, to: from === 0 ? 50 : from + w, bets: [] });
+    groups.get(from).bets.push(b);
+  }
+  return [...groups.values()]
+    .sort((a, b) => a.from - b.from)
+    .map((g) => ({ ...g, name: g.from === 0 ? 'Menos de 50%' : w === 1 ? `${g.from}%` : `${g.from}–${g.to}%` }));
+}
+
+// Modelo frente a la casa: cuántos puntos le da el modelo por encima (o por debajo) del %
+// de la casa (1 / cuota). Donde más le gana a la casa es donde podría haber ganancia.
+export const EDGE_GROUPS = [
+  [-Infinity, -5, 'La casa da 5 puntos o más que el modelo'],
+  [-5, 0, 'La casa da hasta 5 puntos más'],
+  [0, 2, 'El modelo da 0 a 2 puntos más'],
+  [2, 5, 'El modelo da 2 a 5 puntos más'],
+  [5, 10, 'El modelo da 5 a 10 puntos más'],
+  [10, Infinity, 'El modelo da 10 puntos o más'],
+];
+export function byEdge(bets) {
+  return EDGE_GROUPS.map(([lo, hi, name]) => ({
+    name,
+    lo,
+    hi,
+    bets: bets.filter((b) => {
+      if (!b.odds) return false;
+      const edge = (b.prob - 1 / b.odds) * 100;
+      return edge >= lo && edge < hi;
+    }),
+  })).filter((g) => g.bets.length);
+}
+
+// Por lado: Más, Menos, Sí, No, Local, Visita (los demás, con su nombre).
+export function bySide(bets) {
+  const groups = new Map();
+  for (const b of bets) {
+    if (!groups.has(b.sel)) groups.set(b.sel, { sel: b.sel, name: sideName(b.sel), bets: [] });
+    groups.get(b.sel).bets.push(b);
+  }
+  const rank = (s) => (SIDE_ORDER.includes(s) ? SIDE_ORDER.indexOf(s) : SIDE_ORDER.length);
+  return [...groups.values()].sort((a, b) => rank(a.sel) - rank(b.sel));
 }
