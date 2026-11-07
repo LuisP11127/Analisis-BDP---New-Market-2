@@ -672,7 +672,7 @@ async function refreshIndex(days) {
 // data/historial/core/<mes>.json: una fila por apuesta y origen (picks de los dos
 // métodos, "Con valor" y errores de cuota con el lugar Todos), sin combinadas ni Random Bets.
 export const CORE_FROM = '2026-10-18';
-export const CORE_VERSION = 1;
+export const CORE_VERSION = 2; // 2: % de cada método en los picks
 export const corePath = (month) => `data/historial/core/${month}.json`;
 export const CORE_SPORTS = ['football', 'basketball', 'baseball'];
 export const CORE_ORIGINS = ['picks', 'valor', 'errores'];
@@ -686,8 +686,9 @@ export const coreSig = (s = {}) => [s.pendingAll ?? 0, s.n ?? 0, s.byLevel?.baja
 
 // Lista de Core de un día: { v, sig, leagues: [[país, liga]], rows: [[origen, deporte, partido,
 // mercado, lado, línea, resultado, cuota, liga, veces en últimos 5/10/15, exigencias]] }.
-// Los dos últimos, solo en los errores de cuota de los días con todas las combinaciones
+// Esos dos, solo en los errores de cuota de los días con todas las combinaciones
 // (desde el 23/10): en cuántos de los últimos 5, 10 y 15 salió y en cuántas exigencias.
+// En los picks, después de esos dos (en null), el % del estadístico y el de la red neuronal.
 export function coreEntry(day, summary = daySummary(day)) {
   const events = Object.assign({}, ...(day.analyses || []).map((a) => a.events || {}));
   const leagues = [];
@@ -714,8 +715,19 @@ export function coreEntry(day, summary = daySummary(day)) {
       rows.push([CORE_ORIGINS.indexOf(origin), sport, b.eventId, b.market, b.sel, b.line ?? null, CORE_STATUS[b.status] || 'p', Number.isFinite(b.odds) ? b.odds : null, leagueOf(b.eventId), ...extra(b)]);
     }
   };
-  const methods = [...latestByMethod(day).values()];
-  add('picks', methods.flatMap((m) => [...m.picks.values()]));
+  const byMethod = latestByMethod(day);
+  const methods = [...byMethod.values()];
+  // % que le dio cada método a cada pick (estadístico, red neuronal; null si no la mandó).
+  const probs = new Map();
+  const r3 = (x) => (Number.isFinite(x) ? Math.round(x * 1000) / 1000 : null);
+  for (const [m, lists] of byMethod) {
+    for (const p of lists.picks.values()) {
+      const k = `${p.eventId}|${p.market}|${p.sel}|${p.line}`;
+      if (!probs.has(k)) probs.set(k, [null, null]);
+      probs.get(k)[m === 'red_neuronal' ? 1 : 0] = r3(p.p);
+    }
+  }
+  add('picks', methods.flatMap((m) => [...m.picks.values()]), (b) => [null, null, ...(probs.get(`${b.eventId}|${b.market}|${b.sel}|${b.line}`) || [null, null])]);
   add('valor', methods.flatMap((m) => [...m.valuePicks.values()]));
   // Errores de cuota: los de todas las combinaciones con el lugar Todos; los días sin
   // ellas (antes del 23/10), los guardados con la combinación elegida (lugar Todos).

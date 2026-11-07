@@ -240,6 +240,9 @@ export function compactMatchData(d) {
   if (d.players?.length) out.pl = d.players.map((p) => [p.side === 'away' ? 'a' : 'h', p.name, p.games.map((g) => [ts(g.start), g.opp || '', g.home == null ? null : g.home ? 1 : 0, ...fields.map((f) => g[f] ?? null), ...(g.q1 ? [QUARTER_FIELDS.map((f) => g.q1[f] ?? null)] : [])])]);
   const pitcher = (p) => (p ? [p.name || '', (p.starts || []).map((g) => [ts(g.start), g.opp || '', ...START_ROW.map((f) => (f === 'ip' ? Math.round(g.ip * 1000) / 1000 : g[f] ?? null))])] : null);
   if (d.pitchers?.home || d.pitchers?.away) out.mp = { h: pitcher(d.pitchers.home), a: pitcher(d.pitchers.away) };
+  // Datos de antes del partido (se publican cuando ya empezó o terminó), con las cuotas que tenía.
+  if (d.pregame) out.pre = 1;
+  if (d.offers?.length) out.od = compactOffers(d.offers);
   out.L = leagues;
   return out;
 }
@@ -269,5 +272,7 @@ export function expandMatchData(c) {
     })),
     abbr: c.ab || null,
     pitchers: c.mp ? { home: pitcher(c.mp.h), away: pitcher(c.mp.a) } : null,
+    pregame: Boolean(c.pre),
+    offers: c.od ? expandOffers(c.od) : null,
   };
 }

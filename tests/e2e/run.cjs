@@ -32,6 +32,9 @@ async function fixtures() {
   const next = new Date(`${DAY}T12:00:00Z`);
   next.setUTCDate(next.getUTCDate() + 1);
   const TOMORROW = next.toISOString().slice(0, 10);
+  const prev = new Date(`${DAY}T12:00:00Z`);
+  prev.setUTCDate(prev.getUTCDate() - 1);
+  const YESTERDAY = prev.toISOString().slice(0, 10);
   const at = (h) => Date.parse(`${DAY}T05:00:00Z`) + h * 3600000;
   const ev = (id, league, country, alpha2, priority, home, away, hour) => ({
     id: `fs:${id}`,
@@ -107,7 +110,28 @@ async function fixtures() {
   const pra = [o('OU.pl_pra#Mitchell Robinson', 'over', 11.5, 1.87), o('OU.pl_pra#Mitchell Robinson', 'under', 11.5, 1.93), o('OU', 'over', 220.5, 1.9), o('OU', 'under', 220.5, 1.9)];
   const nbaLast = (k) => Array.from({ length: 10 }, (_, i) => ({ start: at(-24 * (2 + i)), home: i % 2 === 0, gf: 105 + ((i * k) % 15), ga: 100 + ((i + k) % 12), r: 'W' }));
   const files = {
-    'indice.json': { generated, today: DAY, days: { [DAY]: { football: { events: 4, withOdds: 3, datos: 2 }, basketball: { events: 2, withOdds: 1 } }, [TOMORROW]: {} } },
+    'indice.json': { generated, today: DAY, days: { [DAY]: { football: { events: 4, withOdds: 3, datos: 2 }, basketball: { events: 2, withOdds: 1 } }, [TOMORROW]: {} }, past: { [YESTERDAY]: { basketball: { events: 1, withOdds: 1, datos: 1 } } } },
+    // Ayer (solo la pestaña Datos): un partido terminado con sus datos y cuotas de antes de jugarse.
+    [`${YESTERDAY}/basketball.json`]: compactDay({
+      date: YESTERDAY,
+      sport: 'basketball',
+      generated,
+      events: [{ ...ev('b0', 'NBA', 'EE. UU.', 'US', 1000, 'Denver Nuggets', 'Phoenix Suns', -4), sport: 'basketball', state: 'finalizado', score: { home: 118, away: 109 } }],
+      offers: { 'fs:b0': [o('OU.pl_pts#Nikola Jokic', 'over', 27.5, 1.85), o('OU.pl_pts#Nikola Jokic', 'under', 27.5, 1.95)] },
+      datos: ['fs:b0'],
+    }),
+    'datos/b0.json': compactMatchData({
+      id: 'fs:b0',
+      sport: 'basketball',
+      generated: new Date(at(-6)).toISOString(),
+      pregame: true,
+      offers: [o('OU.pl_pts#Nikola Jokic', 'over', 27.5, 1.85), o('OU.pl_pts#Nikola Jokic', 'under', 27.5, 1.95)],
+      home: { name: 'Denver Nuggets', last: nbaLast(2).map((m) => ({ ...m, opp: 'Utah Jazz', league: 'NBA' })) },
+      away: { name: 'Phoenix Suns', last: nbaLast(4).map((m) => ({ ...m, opp: 'Utah Jazz', league: 'NBA' })) },
+      h2h: [],
+      abbr: ['DEN', 'PHX'],
+      players: [{ side: 'home', name: 'Nikola Jokic', games: robinson.map((g) => ({ ...g, opp: 'UTA', pts: g.pts + 18 })) }],
+    }),
     [`${DAY}/football.json`]: football,
     [`${DAY}/basketball.json`]: compactDay({
       date: DAY,
@@ -398,6 +422,29 @@ async function withoutExtension(browser, errors) {
   await page.click('.players .chip-btn:has-text("Donovan Mitchell")');
   const noLine = await page.textContent('.players .line-ctl');
   check('Datos: un jugador sin línea de la casa usa una cerca del promedio', /cerca del promedio/.test(noLine) && (await page.textContent('.players .stat-group .chip-btn.active')) === 'P+R+A', noLine);
+  // Ayer: los partidos ya jugados, como estaban antes (con sus jugadores y las cuotas que tenían).
+  await page.click('#tab-datos .back');
+  await page.click('#tab-datos .datos-days button:text-is("Ayer")');
+  await page.waitForSelector('.datos-match:has-text("Denver Nuggets")');
+  const yRow = await page.textContent('.datos-match:has-text("Denver Nuggets")');
+  await page.click('.datos-match:has-text("Denver Nuggets")');
+  await page.waitForSelector('.players .chip-btn');
+  const yBanner = await page.textContent('#tab-datos .banner.pregame');
+  const yPlayer = await page.textContent('.players .chip-btn.active');
+  const yLine = await page.textContent('.players .line-ctl');
+  check(
+    'Datos: partidos de ayer como estaban antes de jugarse (jugadores y cuotas de la casa)',
+    /Final/.test(yRow) && /Final: Denver Nuggets 118 – 109 Phoenix Suns/.test(yBanner) && /antes del partido/.test(yBanner) && /Nikola Jokic/.test(yPlayer) && /27\.5/.test(yLine),
+    `${yRow} · ${yBanner} · ${yPlayer} · ${yLine}`,
+  );
+  // Ayer no se ve en Partidos (sigue con hoy y mañana).
+  await page.click('.tabs button[data-tab="partidos"]');
+  const yPartidos = await page.textContent('#tab-partidos');
+  check('Partidos: ayer no aparece (solo la pestaña Datos lo tiene)', !/Denver Nuggets/.test(yPartidos), yPartidos.replace(/\s+/g, ' ').slice(0, 120));
+  await page.click('.tabs button[data-tab="datos"]');
+  await page.click('#tab-datos .back');
+  await page.click('#tab-datos .datos-days button:text-is("Hoy")');
+  await page.waitForSelector('#tab-datos .datos-days button.active:text-is("Hoy")');
   await page.click('#tab-datos .sport:has-text("Fútbol")');
 
   // Errores de cuota: las líneas del análisis frente a los datos del partido.
@@ -538,10 +585,21 @@ async function withoutExtension(browser, errors) {
   const sideHeadText = await page.$$eval('#tab-core details.core-fold[open] .core-table th', (els) => els.map((e) => e.textContent).join('|'));
   await page.click('#tab-core .core-sections button:has-text("Errores de cuota")');
   const coreDivs = await page.$$eval('#tab-core .core-divisions button', (els) => els.map((e) => e.textContent));
+  // Por liga: una fila por liga; al tocarla, sus tipos de mercado debajo.
+  await page.click('#tab-core .core-sections button:has-text("Por liga")');
+  const coreLeagueHead = await page.$$eval('#tab-core .core-table th', (els) => els.map((e) => e.textContent).join('|'));
+  const coreLeagueRow = await page.textContent('#tab-core .core-table tr.liga');
+  await page.click('#tab-core .core-table tr.liga');
+  const coreLeagueMarkets = await page.$$eval('#tab-core .core-table tr.linea', (els) => els.length);
+  // % de la apuesta: el % del modelo frente al real, en tabla y en gráfico.
+  await page.click('#tab-core .core-sections button:has-text("% de la apuesta")');
+  const pctHead = await page.$$eval('#tab-core .core-table th', (els) => els.map((e) => e.textContent).join('|'));
+  await page.click('#tab-core .core-divisions button:has-text("Gráfico")');
+  const pctDots = await page.$$eval('#tab-core .calib-chart .dot', (els) => els.length);
   check(
     'Core: guarda la lista del día y suma picks, con valor y errores de cuota',
-    coreRows.length > 0 && coreRows.every((r) => r[6] !== 'p') && /^Total ?\d+/.test(coreTotal.trim()) && coreSections.join() === 'Aciertos por tipo de mercado,Errores de cuota,Con valor' && coreDivs.join() === 'Por mercado y liga,Por lado (Más/Menos, Sí/No…),Por línea,Repetidos en últimos 5, 10 y 15,Repetidos en Alta, Media y Baja' && globalDivs.join() === 'Por tipo de mercado,Por mercado y liga,Por lado (Más/Menos, Sí/No…),Por línea' && /^Liga \/ línea\|(Más\|%\|Menos|Sí\|%\|No|Local\|%\|Visita)\|%\|Total/.test(sideHeadText),
-    `${coreRows.length} filas · ${coreTotal} · ${coreSections.join()} · ${globalDivs.join()} · ${sideHeadText} · ${coreDivs.join()}`,
+    coreRows.length > 0 && coreRows.every((r) => r[6] !== 'p') && /^Total ?\d+/.test(coreTotal.trim()) && coreSections.join() === 'Aciertos por tipo de mercado,Errores de cuota,Con valor,Por liga,% de la apuesta' && /^% del modelo\|Resueltas\|Acertadas\|Falladas\|% del modelo\|% real\|Diferencia\|Pendientes$/.test(pctHead) && pctDots > 0 && /^Liga\|Apuestas\|Acertadas\|Falladas\|%\|Cuota media\|Ganancia\|ROI\|Pendientes$/.test(coreLeagueHead) && /Liga 1/.test(coreLeagueRow) && coreLeagueMarkets > 0 && coreDivs.join() === 'Por mercado y liga,Por lado (Más/Menos, Sí/No…),Por línea,Repetidos en últimos 5, 10 y 15,Repetidos en Alta, Media y Baja' && globalDivs.join() === 'Por tipo de mercado,Por mercado y liga,Por lado (Más/Menos, Sí/No…),Por línea' && /^Liga \/ línea\|(Más\|%\|Menos|Sí\|%\|No|Local\|%\|Visita)\|%\|Total/.test(sideHeadText),
+    `${coreRows.length} filas · ${coreTotal} · ${coreSections.join()} · ${coreLeagueHead} · ${coreLeagueRow} · ${coreLeagueMarkets} mercados · ${pctHead} · ${pctDots} puntos · ${globalDivs.join()} · ${sideHeadText} · ${coreDivs.join()}`,
   );
   await page.click('.tabs button[data-tab="historial"]');
   const errorLegs = await page.textContent('.day-body .errores-block');

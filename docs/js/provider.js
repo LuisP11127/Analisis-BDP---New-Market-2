@@ -37,14 +37,17 @@ export async function loadIndex({ force = false } = {}) {
 export const cachedIndex = () => index?.data || null;
 
 // Partidos de un día y deporte, con cuotas, últimos partidos y xG. null si
-// ese día no se recolectó (solo hay hoy y mañana).
-export async function loadDay(date, sport, { force = false } = {}) {
+// ese día no se recolectó (solo hay hoy y mañana; con past, también ayer, que solo
+// tiene los partidos con sus datos de antes de jugarse, para la pestaña Datos).
+export async function loadDay(date, sport, { force = false, past = false } = {}) {
   const key = `${date}|${sport}`;
-  if (fresh(days.get(key), force)) return days.get(key).data;
+  // Ayer solo se ve en la pestaña Datos (la de Partidos sigue con hoy y mañana).
+  if (fresh(days.get(key), force)) return !past && days.get(key).data?.past ? null : days.get(key).data;
   const idx = await loadIndex({ force });
-  if (!idx?.days?.[date]?.[sport]) return null;
+  const isPast = !idx?.days?.[date]?.[sport];
+  if (isPast && !(past && idx?.past?.[date]?.[sport])) return null;
   const raw = await getJson(`${date}/${sport}.json`);
-  const data = raw ? expandDay(raw) : null;
+  const data = raw ? { ...expandDay(raw), past: isPast } : null;
   days.set(key, { at: Date.now(), data });
   return data;
 }
@@ -52,7 +55,7 @@ export async function loadDay(date, sport, { force = false } = {}) {
 // Datos ya cargados de un partido (para el análisis).
 export function lookup(ev) {
   for (const { data } of days.values()) {
-    if (!data || data.sport !== ev.sport || !data.events.some((e) => e.id === ev.id)) continue;
+    if (!data || data.past || data.sport !== ev.sport || !data.events.some((e) => e.id === ev.id)) continue;
     return { offers: data.offers.get(ev.id) || [], details: data.details.get(ev.id) || null, xg: data.xg.get(ev.id) || null, generated: data.generated };
   }
   return null;

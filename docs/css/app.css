@@ -384,6 +384,9 @@ dialog { max-height: calc(100dvh - 32px); overflow-y: auto; }
   :root { --over: #3987e5; --under: #e66767; --push: #898781; --thr: #e7eaee; }
 }
 .datos-layout { display: grid; grid-template-columns: minmax(250px, 320px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.datos-days { display: flex; margin-bottom: 8px; }
+.datos-days button { flex: 1; }
+.banner.pregame { margin: 8px 0 0; }
 .datos-list { position: sticky; top: 72px; max-height: calc(100dvh - 88px); overflow-y: auto; }
 .datos-detail { display: grid; gap: 12px; min-width: 0; }
 .datos-detail .back { display: none; }
@@ -507,10 +510,29 @@ dialog { max-height: calc(100dvh - 32px); overflow-y: auto; }
 .core-table tr.linea td:first-child { padding-left: 18px; color: var(--muted); }
 .core-table tr.total td { border-top: 2px solid var(--line); }
 .core-body .side-note .btn { margin-left: 4px; }
+.core-table tr.clickable { cursor: pointer; }
+.pct-controls { gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+/* Gráfico del % del modelo frente al % real: grilla tenue, diagonal punteada, puntos de acento. */
+.calib-wrap { max-width: 680px; }
+.calib-chart { width: 100%; height: auto; display: block; }
+.calib-chart .grid { stroke: var(--line); stroke-width: 1; }
+.calib-chart .diag { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.calib-chart .tick { fill: var(--muted); font-size: 12px; }
+.calib-chart .axis { fill: var(--muted); font-size: 13px; }
+.calib-chart .zone { fill: var(--muted); font-size: 12px; font-style: italic; }
+.calib-chart .hit { fill: transparent; }
+.calib-chart .mark { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+.calib-chart .dot.few .mark { fill: var(--surface); stroke: var(--accent); stroke-width: 2; }
+.calib-chart .dot:hover .mark, .calib-chart .dot:focus .mark { stroke: var(--text, currentColor); }
+.core-table tr.clickable:hover td { background: var(--surface-2, rgba(127, 127, 127, 0.08)); }
+.core-table .caret { color: var(--muted); font-size: 12px; }
 /* La primera columna (liga, línea o mercado) queda fija al deslizar la tabla en el celular. */
 .core-table th:first-child, .core-table td:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); }
+.core-table .league-country::before { content: ' · '; }
 @media (max-width: 640px) {
   .core-table { font-size: 13px; }
+  .core-table .league-country { display: block; font-size: 11px; }
+  .core-table .league-country::before { content: none; }
   .core-table td:first-child { min-width: 7.5rem; max-width: 10rem; }
 }
 .core-fold > summary { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }

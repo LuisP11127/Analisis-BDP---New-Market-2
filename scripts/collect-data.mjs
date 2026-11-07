@@ -15,7 +15,10 @@
 //                                   mañana), sus últimos 15 de cada equipo y sus
 //                                   enfrentamientos con las estadísticas de cada uno;
 //                                   jugadores (NBA y WNBA) y abridores (MLB) con sus
-//                                   últimos partidos
+//                                   últimos partidos. Los que ya empezaron o terminaron
+//                                   (hoy y ayer), como estaban antes de jugarse, con
+//                                   las cuotas de la casa (caché datos-previos)
+//   AAAA-MM-DD/<deporte>.json de ayer  solo para la pestaña Datos (indice.json: past)
 // Uso: node scripts/collect-data.mjs [salida] (por defecto "site")
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -33,7 +36,7 @@ import { getGameContext, lastStarts } from '../extension/sources/mlb.js';
 import { addDays, limaToday } from '../docs/js/util.js';
 import { ACTIVE_SPORTS } from '../docs/js/sports.js';
 import { marketsOf } from '../docs/js/analysis/picks.js';
-import { compactDay, compactMatchData, compactMatchStats, compactResult, expandDay } from '../docs/js/data-format.js';
+import { compactDay, compactMatchData, compactMatchStats, compactResult, expandDay, expandOffers } from '../docs/js/data-format.js';
 import { firstHalfPoints, footballPlayersFromPMS, parseFsGames, parseFsIncidents, parseFsPlayers, parseFsStats, periodsFromRow, recordFromFlashscore } from '../docs/js/analysis/records.js';
 import { teamStatsFrom } from '../docs/js/analysis/teamstats.js';
 import { modelK, ODDS_DIR, saveModel, saveOdds } from './historico/archivo.mjs';
@@ -62,6 +65,10 @@ const DATA_TOP_PLAYERS = 8; // de cada equipo, los de más minutos (más los que
 const PLAYER_HISTORY_CACHE = path.resolve('.cache/jugadores-datos-v2'); // jugadores de la pestaña Datos (por partido; v2: con el id de ESPN de cada partido)
 const QUARTER_CACHE = path.resolve('.cache/espn-cuarto1-v1'); // 1.er cuarto de cada jugador en partidos terminados de ESPN (no cambian)
 const FOOTBALL_PLAYERS_CACHE = path.resolve('.cache/jugadores-futbol-v1'); // remates de cada jugador en partidos de fútbol terminados
+// Pestaña Datos: la última versión de cada partido mientras estaba por jugarse (con las
+// cuotas de la casa). En vivo y terminado ya no se piden los jugadores ni las cuotas, así
+// que se publica esta (hoy y, al día siguiente, como "Ayer").
+const PREGAME_CACHE = path.resolve('.cache/datos-previos-v1');
 const DATA_STARTS = 20;
 const DATA_BUDGET_MS = 5 * 60000;
 const DATA_H2H_MS = 4 * 60000; // H2H de los partidos sin cuotas (los que no alcanzan, en la próxima corrida)
@@ -95,6 +102,16 @@ async function pool(items, worker, concurrency = 6) {
 async function writeJson(file, data) {
   await fs.mkdir(path.dirname(file), { recursive: true });
   await fs.writeFile(file, JSON.stringify(data));
+}
+
+// Datos de un partido de antes de que empiece (ya compactos, con sus cuotas), o null.
+const pregamePath = (id) => path.join(PREGAME_CACHE, `${String(id).replace(/^fs:/, '')}.json`);
+async function readPregame(id) {
+  try {
+    return JSON.parse(await fs.readFile(pregamePath(id), 'utf8'));
+  } catch {
+    return null;
+  }
 }
 
 // H2H con caché (no cambia mucho en el día). fetch = false: solo el de la caché (o null).
@@ -446,9 +463,11 @@ async function main() {
   await pruneCache(PLAYER_LOGS_CACHE, 3);
   await pruneCache(PLAYER_HISTORY_CACHE, 3);
   await pruneCache(FOOTBALL_PLAYERS_CACHE, 150); // 15 partidos de un equipo pueden ser 4 meses
+  await pruneCache(PREGAME_CACHE, 3); // hoy y ayer
   const started = Date.now();
   const sports = Object.keys(SPORT_IDS).filter((s) => ACTIVE_SPORTS.includes(s)); // solo fútbol, básquet y béisbol
   const upcoming = {}; // fecha -> deporte -> partidos
+  const past = {}; // ayer: fecha -> deporte -> partidos (solo para la pestaña Datos)
   const results = {}; // fecha -> id -> resultado
   const finished = {}; // fecha -> partidos terminados (para los registros)
   const failed = []; // deportes de hoy o mañana que Flashscore no devolvió
@@ -467,6 +486,7 @@ async function main() {
         });
         for (const e of items) e.category.alpha2 = countryCode(e.category.name);
         if (day >= 0) (upcoming[date] ||= {})[sport] = items;
+        if (day === -1) (past[date] ||= {})[sport] = items;
         const done = items.filter((e) => ['finalizado', 'aplazado', 'cancelado'].includes(e.state));
         for (const e of done) {
           (results[date] ||= {})[e.id] = compactResult(e, { per: e.fsRow ? periodsFromRow(e.fsRow, sport) : null });
@@ -636,6 +656,7 @@ async function main() {
   //     primero y de las ligas más importantes), con un tiempo máximo para pedir sus
   //     H2H (los que no alcanzan quedan para la próxima corrida; caché de 12 horas).
   const matchData = {};
+  const pregameData = {}; // id -> datos de antes del partido (compactos), de los que ya empezaron
   let dataPlayers = 0;
   let dataPitchers = 0;
   const rank = (ev) => priority[`${ev.sport}|${ev.tournament.id}`] || 0;
@@ -660,6 +681,14 @@ async function main() {
   await pool(
     [...withOdds.filter((ev) => details[ev.id]).sort((a, b) => a.start - b.start), ...rest],
     async (ev) => {
+      // Ya empezó o terminó: los datos de antes del partido (con los jugadores y las cuotas).
+      if (ev.state !== 'pendiente') {
+        const pre = await readPregame(ev.id);
+        if (pre) {
+          pregameData[ev.id] = pre;
+          return;
+        }
+      }
       const d = await detailsOf(ev);
       if (!d) return;
       const withStats = ev.sport === 'football' || ev.sport === 'basketball';
@@ -775,6 +804,7 @@ async function main() {
         if (pitchers.home || pitchers.away) dataPitchers++;
       }
       matchData[ev.id] = { id: ev.id, sport: ev.sport, home: { name: ev.home.name, last: await team(d.lastHome) }, away: { name: ev.away.name, last: await team(d.lastAway) }, h2h, players, abbr, pitchers };
+      if (ev.state === 'pendiente') await writeJson(pregamePath(ev.id), compactMatchData({ ...matchData[ev.id], offers: offers[ev.id] || null, pregame: true, generated: new Date().toISOString() }));
     },
     8,
   );
@@ -909,15 +939,16 @@ async function main() {
   // 6) Archivos.
   let modelErrors = 0;
   const index = { generated: new Date().toISOString(), today, days: {}, ...(warnings.length ? { warnings } : {}) };
+  const hasDatos = (id) => Boolean(matchData[id] || pregameData[id]);
   for (const [date, bySport] of Object.entries(upcoming)) {
     index.days[date] = {};
     for (const [sport, events] of Object.entries(bySport)) {
       for (const e of events) e.tournament.priority = priority[`${sport}|${e.tournament.id}`] || 0;
       const ids = new Set(events.map((e) => e.id));
       const pick = (map) => Object.fromEntries(Object.entries(map).filter(([id]) => ids.has(id)));
-      const day = compactDay({ date, sport, generated: index.generated, events, offers: pick(offers), details: pick(details), xg: pick(xg), datos: events.filter((e) => matchData[e.id]).map((e) => e.id) });
+      const day = compactDay({ date, sport, generated: index.generated, events, offers: pick(offers), details: pick(details), xg: pick(xg), datos: events.filter((e) => hasDatos(e.id)).map((e) => e.id) });
       await writeJson(path.join(OUT, date, `${sport}.json`), day);
-      index.days[date][sport] = { events: events.length, withOdds: events.filter((e) => offers[e.id]).length, datos: events.filter((e) => matchData[e.id]).length };
+      index.days[date][sport] = { events: events.length, withOdds: events.filter((e) => offers[e.id]).length, datos: events.filter((e) => hasDatos(e.id)).length };
       // 6b) Archivo diario: junto a la cuota guardada, la probabilidad del análisis
       //     estadístico en esas líneas, calculada como en la página con este archivo.
       if (!events.some((e) => withSnapshot.has(e.id))) continue;
@@ -943,8 +974,31 @@ async function main() {
       }
     }
   }
+  // 6c) Ayer (solo la pestaña Datos): los partidos que tienen sus datos de antes de
+  //     jugarse, con su resultado y las cuotas que tenían. No va en index.days (la
+  //     pestaña Partidos sigue con hoy y mañana) sino en index.past.
+  for (const [date, bySport] of Object.entries(past)) {
+    for (const [sport, list] of Object.entries(bySport)) {
+      const events = [];
+      const pastOffers = {};
+      for (const e of list) {
+        const pre = pregameData[e.id] || (await readPregame(e.id));
+        if (!pre) continue;
+        pregameData[e.id] = pre;
+        events.push(e);
+        if (pre.od) pastOffers[e.id] = expandOffers(pre.od);
+      }
+      if (!events.length) continue;
+      for (const e of events) e.tournament.priority = priority[`${sport}|${e.tournament.id}`] || 0;
+      const ids = events.map((e) => e.id);
+      await writeJson(path.join(OUT, date, `${sport}.json`), compactDay({ date, sport, generated: index.generated, events, offers: pastOffers, datos: ids }));
+      ((index.past ||= {})[date] ||= {})[sport] = { events: events.length, withOdds: Object.keys(pastOffers).length, datos: ids.length };
+    }
+  }
   for (const [date, map] of Object.entries(results)) await writeJson(path.join(OUT, 'resultados', `${date}.json`), map);
   for (const d of Object.values(matchData)) await writeJson(path.join(OUT, 'datos', `${String(d.id).replace(/^fs:/, '')}.json`), compactMatchData({ ...d, generated: index.generated }));
+  for (const [id, c] of Object.entries(pregameData)) await writeJson(path.join(OUT, 'datos', `${String(id).replace(/^fs:/, '')}.json`), c);
+  if (Object.keys(pregameData).length) log(`Datos de antes del partido (ya empezados o de ayer): ${Object.keys(pregameData).length}`);
   await writeJson(path.join(OUT, 'noticias.json'), { generated: index.generated, items: news });
   await writeJson(path.join(OUT, 'indice.json'), index);
   // Lo de esta corrida, para comparar la próxima (si faltaron cuotas, se recuerda lo de antes).
