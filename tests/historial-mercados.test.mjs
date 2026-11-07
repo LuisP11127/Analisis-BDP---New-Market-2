@@ -11,13 +11,13 @@ const day = {
   date: '2026-10-17',
   analyses: [
     analysis('est-1', 'estadistico', '2026-10-17T10:00:00Z', [
-      bet('e1', 'football', 'OU', 'over', 2.5, 'won', 1.9, { level: 'baja' }),
+      bet('e1', 'football', 'OU', 'over', 2.5, 'won', 1.9, { level: 'baja', p: 0.58 }),
       bet('e1', 'football', 'OU.corners', 'under', 9.5, 'lost', 1.8, { level: 'moderada' }),
       bet('e2', 'basketball', 'OU.pl_pts#LeBron James', 'over', 24.5, 'won', 1.85, { level: 'baja' }),
       bet('e2', 'basketball', 'OU.pl_reb#LeBron James', 'under', 7.5, 'pending', 1.9, { level: 'baja' }),
     ]),
     analysis('rn-1', 'red_neuronal', '2026-10-17T10:00:00Z', [
-      bet('e1', 'football', 'OU', 'over', 2.5, 'won', 1.9, { level: 'moderada' }),
+      bet('e1', 'football', 'OU', 'over', 2.5, 'won', 1.9, { level: 'moderada', p: 0.61 }),
       bet('e3', 'football', 'HCP3', 'away', -1, 'lost', 4.88, { level: 'alta' }),
     ]),
   ],
@@ -40,6 +40,9 @@ test('Por tipo de mercado: las apuestas del día una vez cada una, agrupadas en 
   // Más de 2.5 de e1: del estadístico, de la red y no de Random Bets (es copia); con el nivel del primero.
   const over = bets.filter((b) => b.eventId === 'e1' && b.market === 'OU');
   assert.deepEqual([over.length, over[0].from, over[0].level], [1, ['estadistico', 'red_neuronal'], 'baja']);
+  // Con el % de cada método (para verlo junto al nivel); los errores de cuota no tienen.
+  assert.deepEqual(over[0].ps, { estadistico: 0.58, red_neuronal: 0.61 });
+  assert.deepEqual(bets.find((b) => b.eventId === 'e4').ps, {});
   // El error de cuota de córners es otra apuesta (otro lado y otra línea) del mismo tipo.
   assert.equal(bets.length, 7);
   const groups = byMarketType(bets);

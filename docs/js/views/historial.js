@@ -411,8 +411,15 @@ function marketChips(byMarket, sport = 'todos') {
 }
 
 // Apuesta dentro de su tipo de mercado: partido, selección, cuota, nivel y de dónde salió.
+// El % del pick (como en "Ambos"): uno si los dos métodos dicen lo mismo, si no, el de cada uno.
+function marketPct(b) {
+  const ps = Object.entries(b.ps || {});
+  if (!ps.length) return null;
+  if (ps.every(([, p]) => Math.abs(p - ps[0][1]) < 0.005)) return h('span', { class: 'note' }, ` ${pct(ps[0][1])}`);
+  return h('span', { class: 'note' }, ` ${ps.map(([m, p]) => `${TAG[m] || m} ${pct(p)}`).join(' · ')}`);
+}
 const marketLine = (b) =>
-  legLine(b, [], [oddsNote(b), b.level ? h('span', { class: 'lvl', style: `color:var(--${LEVEL_COLOR[b.level] || 'mod'})` }, LEVEL_NAME[b.level]) : null, ...originTags(b.from)]);
+  legLine(b, [], [oddsNote(b), b.level ? h('span', { class: 'lvl', style: `color:var(--${LEVEL_COLOR[b.level] || 'mod'})` }, LEVEL_NAME[b.level]) : null, marketPct(b), ...originTags(b.from)]);
 
 // Apuestas del día ordenadas por tipo de mercado (en el orden de la lista), cada tipo
 // en un bloque plegable con sus resultados.
