@@ -13,6 +13,7 @@ import { DatosView } from './views/datos.js';
 import { ErroresView } from './views/errores.js';
 import { analysisText, renderAnalisis, viewSport } from './views/analisis.js';
 import { renderHistorial } from './views/historial.js';
+import { renderCore } from './views/core.js';
 
 const $ = (sel) => document.querySelector(sel);
 const LS = {
@@ -79,6 +80,8 @@ const app = {
     // quién y líneas elegidas con − y +; jugadores (básquet) y abridores (béisbol).
     datos: { id: null, n: 10, venue: 'all', comp: false, stat: null, who: 'total', line: {}, search: '', onlyOdds: false, open: {}, player: null, playerStat: null, playerN: 10, playerVs: false, playerVenue: false, playerQ1: false, pitcherStat: 'k', pitcherN: 10 },
     errores: { n: 10, venue: 'all', level: 'media' },
+    // Pestaña Core: sección, división de cada sección, día y deporte; days: listas de Core por fecha.
+    core: { section: 'global', div: { global: 'mercado', errores: 'liga', valor: 'liga' }, date: 'todos', sport: 'todos', days: null, loading: false, progress: '' },
     randomN: LS.get('bdp:random-n', 5), // cuántas apuestas sortea Random Bets (Historial)
     settings: savedSettings(),
   },
@@ -164,13 +167,14 @@ function render() {
   if (app.state.tab === 'errores') views.errores.render();
   if (app.state.tab === 'analisis') renderAnalisis($('#tab-analisis'), app);
   if (app.state.tab === 'historial') renderHistorial($('#tab-historial'), app);
+  if (app.state.tab === 'core' && $('#tab-core')) renderCore($('#tab-core'), app);
 }
 
 function showTab(tab) {
   app.state.tab = tab;
   for (const b of document.querySelectorAll('.tabs button')) b.classList.toggle('active', b.dataset.tab === tab);
   // Sin la sección (un index.html anterior todavía en la caché del navegador), se salta.
-  for (const t of ['partidos', 'datos', 'errores', 'analisis', 'historial']) if ($(`#tab-${t}`)) $(`#tab-${t}`).hidden = t !== tab;
+  for (const t of ['partidos', 'datos', 'errores', 'analisis', 'historial', 'core']) if ($(`#tab-${t}`)) $(`#tab-${t}`).hidden = t !== tab;
   render();
 }
 app.showTab = showTab;
@@ -372,6 +376,52 @@ app.setHistOnlyErrors = (on) => {
   render();
 };
 
+// ---- Core ----
+
+app.setCore = (patch) => {
+  Object.assign(app.state.core, patch);
+  render();
+};
+
+// Lee las listas de Core de cada día desde el 18/10 (un archivo por mes). Las que faltan
+// o quedaron viejas (otro resumen del día) se rehacen desde el archivo del día y, si se
+// puede escribir, se guardan.
+app.loadCore = async () => {
+  const c = app.state.core;
+  if (c.loading || c.days || !app.state.index) return;
+  c.loading = true;
+  const summaries = app.state.index.days || {};
+  const dates = Object.keys(summaries)
+    .filter((d) => d >= history.CORE_FROM)
+    .sort();
+  const days = {};
+  try {
+    const months = [...new Set(dates.map((d) => d.slice(0, 7)))];
+    const files = Object.fromEntries(await Promise.all(months.map(async (m) => [m, await store.read(history.corePath(m)).catch(() => null)])));
+    const stale = [];
+    for (const d of dates) {
+      const entry = files[d.slice(0, 7)]?.days?.[d];
+      if (entry?.v === history.CORE_VERSION && entry.sig === history.coreSig(summaries[d])) days[d] = entry;
+      else stale.push(d);
+    }
+    const fresh = {};
+    for (const [i, d] of stale.entries()) {
+      c.progress = `Preparando las apuestas guardadas: día ${i + 1} de ${stale.length}…`;
+      if (app.state.tab === 'core') render();
+      const day = await store.read(history.dayPath(d));
+      if (day) days[d] = fresh[d] = history.coreEntry(day);
+    }
+    if (Object.keys(fresh).length && store.canWrite()) await history.saveCore(fresh).catch(() => {});
+    c.days = days;
+  } catch (e) {
+    toast(`No se pudo leer Core: ${e.message}`, 6000);
+    c.days = days;
+  }
+  c.loading = false;
+  c.progress = '';
+  if (app.state.tab === 'core') render();
+};
+
 app.setLevelFilter = (level) => {
   app.state.levelFilter = level;
   render();
@@ -406,6 +456,7 @@ app.reloadHistory = async () => {
     app.state.network = await history.loadNetwork();
     app.state.calibration = await history.loadCalibration();
     app.state.dayCache.clear();
+    app.state.core.days = null; // Core se vuelve a leer al abrirla
     if (store.isGithub()) {
       const paths = await store.localPaths();
       app.state.localFiles = paths.filter((p) => p.startsWith('data/historial/2') || p.startsWith('data/entrenamiento/')).length;

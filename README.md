@@ -335,6 +335,20 @@ autorizadas).
   Red" si la mandó uno). Arriba se filtra por **nivel** (de entrada *Sin Baja*;
   también *Todos* o *Solo Baja*) y por **resultado** (*Pendientes*, *Ganadas* o
   *Perdidas*).
+- **Core**: suma todo lo guardado desde el 18/10, de un día o de todos los días
+  juntos, con filtro por deporte. Tres secciones: *Aciertos por tipo de mercado*
+  (todas las apuestas: picks de los dos métodos de todos los niveles, con valor y
+  errores de cuota; sin combinadas ni Random Bets; si una apuesta salió en dos
+  orígenes cuenta en cada uno), *Errores de cuota* (lugar Todos, cualquier
+  combinación) y *Con valor*. Cada sección tiene la división *Por línea* (lado y
+  línea de cada tipo de mercado); los errores de cuota y los con valor también
+  *Por mercado y liga*, y los errores de cuota, *Repetidos en últimos 5, 10 y 15*
+  y *Repetidos en Alta, Media y Baja* (desde el 23/10, cuando empezaron a
+  guardarse todas las combinaciones). Columnas: resueltas, acierto, cuota media,
+  ganancia, ROI y pendientes; en gris, las filas con menos de 10 resueltas. Para no
+  leer cada día entero, al guardar o liquidar se escribe una lista corta del día en
+  `data/historial/core/<mes>.json` (la página la rehace si falta;
+  `node scripts/historico/core.mjs` las rehace todas).
 - **Random Bets** (en Historial): eliges cuántas y el botón *Random Bets* las
   sortea entre todas las apuestas que mandó el análisis del día elegido arriba:
   los picks del estadístico y de la red neuronal (de todos los niveles; lo
@@ -674,7 +688,7 @@ Configuración (una vez):
 docs/                 página web (Cloudflare Workers)
   index.html, css/    interfaz
   js/app.js           une todo
-  js/views/           pestañas Partidos, Datos, Errores de cuota, Análisis e Historial (barras.js: gráfico de barras)
+  js/views/           pestañas Partidos, Datos, Errores de cuota, Análisis, Historial y Core (barras.js: gráfico de barras)
   js/analysis/        modelos, cuotas y línea más pareja, emparejamiento, picks, combinadas, red neuronal
     catalog.js        traduce los mercados de Betano y Apuesta Total a un formato común
     outcomes.js       liquida cualquier mercado con el registro del partido
