@@ -2,7 +2,7 @@
 // de todos juntos. Cuatro secciones: todas las apuestas por tipo de mercado (global), los
 // errores de cuota (por mercado y liga, por lado, por línea y por número de repeticiones),
 // las apuestas con valor (por mercado y liga, por lado y por línea) y todas por liga.
-import { byEdge, byLeague, byLine, byProb, byRepeat, bySide, byType, coreBets, coreStats, FEW, hitOf, MAX_LINES, meanOddsOf, probBets, probStats, REPEAT_FROM, resolvedOf, roiOf, sideName, sideRows } from '../core.js';
+import { byEdge, byLeague, byLine, byPair, byProb, byRepeat, byType, coreBets, coreStats, FEW, hitOf, MAX_LINES, meanOddsOf, probBets, probStats, REPEAT_FROM, resolvedOf, roiOf, sideName, sideRows } from '../core.js';
 import { CORE_FROM } from '../history.js';
 import { ACTIVE_SPORTS, sportOf } from '../sports.js';
 import { fmtDay, h, pct } from '../util.js';
@@ -140,9 +140,9 @@ function headStats(bets) {
   );
 }
 
-function fold(app, id, title, bets, body) {
+function fold(app, id, title, bets, body, open = false) {
   const saved = app.state.folds.get(id);
-  const el = h('details', { class: 'fold core-fold', open: saved ?? false }, h('summary', {}, h('span', { class: 'fold-name' }, title), headStats(bets)), body);
+  const el = h('details', { class: 'fold core-fold', open: saved ?? open }, h('summary', {}, h('span', { class: 'fold-name' }, title), headStats(bets)), body);
   el.addEventListener('toggle', () => app.state.folds.set(id, el.open));
   return el;
 }
@@ -316,6 +316,36 @@ function pctRow(name, bets, cls = '') {
   );
 }
 
+// "Por lado" del % de la apuesta: cada grupo de % en una fila y los dos lados en columnas
+// (acertadas/resueltas y % real de cada uno), con el total, el % que dio el modelo y la
+// diferencia: así se ve qué lado rinde mejor en cada grupo.
+const pts1 = (x) => (x == null ? '–' : `${(x * 100).toFixed(1)}%`);
+const pairHead = (pair) => [
+  ...pair.flatMap((sel) => [[sideName(sel), 'vsep'], ['%', '']]),
+  ['Total', 'vsep'],
+  ['%', ''],
+  ['% del modelo', 'vsep'],
+  ['Diferencia', ''],
+];
+function pairRow(name, bets, pair, cls = '') {
+  const s = probStats(bets);
+  const side = (sel) => {
+    const x = probStats(bets.filter((b) => b.sel === sel));
+    return [h('td', { class: 'num vsep' }, x.n ? `${x.won}/${x.n}` : '0/0'), h('td', { class: `num pct bar${x.n && x.n < PCT_FEW ? ' few-cell' : ''}`, style: `--w:${x.real == null ? 0 : (x.real * 100).toFixed(1)}%` }, pts1(x.real))];
+  };
+  return h(
+    'tr',
+    { class: `${cls}${pctFew(s, cls)}`.trim() },
+    h('td', {}, name),
+    pair.map(side),
+    h('td', { class: 'num vsep' }, `${s.won}/${s.n}`),
+    h('td', { class: 'num pct bar', style: `--w:${s.real == null ? 0 : (s.real * 100).toFixed(1)}%` }, pts1(s.real)),
+    h('td', { class: 'num vsep' }, pts1(s.model)),
+    diffCell(s.diff),
+  );
+}
+const pairTable = (bets, pair, mode) => table('% del modelo', [...byProb(bets, mode).map((g) => pairRow(g.name, g.bets, pair)), pairRow('Total', bets, pair, 'total')], pairHead(pair));
+
 // "Cuota y ROI" y "Modelo vs casa": % del modelo, % real, cuota media, % de la casa
 // (1 / cuota, con su margen), ganancia y ROI.
 const MONEY_HEAD = [
@@ -410,14 +440,20 @@ function pctSection(app, bets) {
   if (d === 'general') return [ptable('% del modelo', [...probRows(list, mode), pctRow('Total', list, 'total')])];
   if (d === 'mercado')
     return [total(), foldAllBar(), ...byType(list).map((t) => fold(app, `core|${key}|${t.key}`, typeName(t), t.bets, ptable('% del modelo', [...probRows(t.bets, mode), pctRow('Total', t.bets, 'total')])))];
-  if (d === 'lado') return [total(), foldAllBar(), ...bySide(list).map((g) => fold(app, `core|${key}|${g.sel}`, g.name, g.bets, ptable('% del modelo', [...probRows(g.bets, mode), pctRow('Total', g.bets, 'total')])))];
+  // Por lado: Más/Menos, Sí/No y Local/Visita, cada pareja en columnas (abiertas de entrada).
+  if (d === 'lado')
+    return [
+      h('p', { class: 'note' }, 'Cada celda: acertadas/resueltas y el % real de ese lado. En gris, los lados con menos de ', String(PCT_FEW), ' resueltas en ese grupo.'),
+      ...byPair(list).map((g) => fold(app, `core|${key}|${g.pair.join('-')}`, g.name, g.bets, pairTable(g.bets, g.pair, mode), true)),
+    ];
   if (d === 'mercado-lado')
     return [
       total(),
       foldAllBar(),
-      ...byType(list).map((t) =>
-        fold(app, `core|${key}|${t.key}`, typeName(t), t.bets, ptable('Lado / % del modelo', [...bySide(t.bets).flatMap((g) => [pctRow(g.name, g.bets, 'liga'), ...byProb(g.bets, mode).map((p) => pctRow(p.name, p.bets, 'linea'))]), pctRow('Total', t.bets, 'total')])),
-      ),
+      ...byType(list).map((t) => {
+        const pairs = byPair(t.bets);
+        return fold(app, `core|${key}|${t.key}`, typeName(t), t.bets, pairs.length ? pairs.map((g) => pairTable(g.bets, g.pair, mode)) : ptable('% del modelo', [...probRows(t.bets, mode), pctRow('Total', t.bets, 'total')]));
+      }),
     ];
   if (d === 'cuota') return [table('% del modelo', [...probRows(list, mode, moneyRow), moneyRow('Total', list, 'total')], MONEY_HEAD)];
   if (d === 'grafico') return [pctChart(list, mode)];

@@ -350,7 +350,8 @@ autorizadas).
   pendientes; al tocar una liga se abren sus tipos de mercado) y *% de la apuesta*
   (calibración: el % que le dio el modelo a cada pick frente a lo que pasó, del
   estadístico, de la red neuronal o de los dos; en grupos de 5 puntos o de a uno;
-  *General*, *Por tipo de mercado*, *Por lado*, *Por tipo de mercado y lado*, *Cuota y
+  *General*, *Por tipo de mercado*, *Por lado* y *Por tipo de mercado y lado* (los dos
+  lados de cada pareja en columnas, uno al lado del otro), *Cuota y
   ROI* con el % de la casa, *Gráfico* con la diagonal y *Modelo vs casa*, por cuántos
   puntos el modelo le da más o menos que la casa). Las tres primeras tienen *Por mercado y liga*, *Por lado* (los
   dos lados de cada mercado en columnas: Más/Menos, Sí/No, Local/Visita; cada liga

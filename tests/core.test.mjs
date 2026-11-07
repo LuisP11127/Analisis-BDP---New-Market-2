@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { byEdge, byLeague, byLine, byProb, byRepeat, bySide, byType, coreBets, coreStats, hitOf, lineLabel, lineName, MAX_LINES, probBets, probOf, probStats, roiOf, sideRows } from '../docs/js/core.js';
+import { byEdge, byLeague, byLine, byPair, byProb, byRepeat, bySide, byType, coreBets, coreStats, hitOf, lineLabel, lineName, MAX_LINES, probBets, probOf, probStats, roiOf, sideRows } from '../docs/js/core.js';
 import { coreEntry, coreSig, daySummary } from '../docs/js/history.js';
 
 const ev = (id, sport, league, country) => ({ id, sport, league, country, home: 'A', away: 'B', start: 1 });
@@ -119,4 +119,10 @@ test('% de la apuesta: el % de cada método, grupos de 5 puntos o de a uno, mode
     ['El modelo da 10 puntos o más', 1],
   ]);
   assert.deepEqual(bySide([b(0.5, 'won', 1.9, 'under'), b(0.5, 'won')]).map((g) => g.name), ['Más', 'Menos']);
+});
+
+test('byPair: Más/Menos, Sí/No y Local/Visita juntos para ponerlos lado a lado', () => {
+  const b = (sel) => ({ sel, prob: 0.55, status: 'won', odds: 1.9 });
+  const pairs = byPair([b('under'), b('over'), b('home'), b('draw'), b('yes')]);
+  assert.deepEqual(pairs.map((g) => [g.name, g.bets.length]), [['Más / Menos', 2], ['Sí / No', 1], ['Local / Visita', 1]]);
 });
