@@ -21,12 +21,14 @@ const DIVISIONS = {
   ],
   errores: [
     ['liga', 'Por mercado y liga'],
+    ['lado', 'Por lado (Más/Menos, Sí/No…)'],
     ['linea', 'Por línea'],
     ['rn', 'Repetidos en últimos 5, 10 y 15'],
     ['rl', 'Repetidos en Alta, Media y Baja'],
   ],
   valor: [
     ['liga', 'Por mercado y liga'],
+    ['lado', 'Por lado (Más/Menos, Sí/No…)'],
     ['linea', 'Por línea'],
   ],
 };
