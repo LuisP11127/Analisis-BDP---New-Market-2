@@ -532,12 +532,16 @@ async function withoutExtension(browser, errors) {
   await page.waitForSelector('#tab-core .core-body', { timeout: 30000 });
   const coreTotal = (await page.textContent('#tab-core .core-table tr.total')).replace(/\s+/g, ' ');
   const coreSections = await page.$$eval('#tab-core .core-sections button', (els) => els.map((e) => e.textContent));
+  const globalDivs = await page.$$eval('#tab-core .core-divisions button', (els) => els.map((e) => e.textContent));
+  await page.click('#tab-core .core-divisions button:has-text("Por lado")');
+  await page.click('#tab-core details.core-fold summary');
+  const sideHeadText = await page.$$eval('#tab-core details.core-fold[open] .core-table th', (els) => els.map((e) => e.textContent).join('|'));
   await page.click('#tab-core .core-sections button:has-text("Errores de cuota")');
   const coreDivs = await page.$$eval('#tab-core .core-divisions button', (els) => els.map((e) => e.textContent));
   check(
     'Core: guarda la lista del día y suma picks, con valor y errores de cuota',
-    coreRows.length > 0 && coreRows.every((r) => r[6] !== 'p') && /^Total ?\d+/.test(coreTotal.trim()) && coreSections.join() === 'Aciertos por tipo de mercado,Errores de cuota,Con valor' && coreDivs.length === 4,
-    `${coreRows.length} filas · ${coreTotal} · ${coreSections.join()} · ${coreDivs.join()}`,
+    coreRows.length > 0 && coreRows.every((r) => r[6] !== 'p') && /^Total ?\d+/.test(coreTotal.trim()) && coreSections.join() === 'Aciertos por tipo de mercado,Errores de cuota,Con valor' && coreDivs.length === 4 && globalDivs.join() === 'Por tipo de mercado,Por mercado y liga,Por lado (Más/Menos, Sí/No…),Por línea' && /^Liga \/ línea\|(Más\|%\|Menos|Sí\|%\|No|Local\|%\|Visita)\|%\|Total/.test(sideHeadText),
+    `${coreRows.length} filas · ${coreTotal} · ${coreSections.join()} · ${globalDivs.join()} · ${sideHeadText} · ${coreDivs.join()}`,
   );
   await page.click('.tabs button[data-tab="historial"]');
   const errorLegs = await page.textContent('.day-body .errores-block');

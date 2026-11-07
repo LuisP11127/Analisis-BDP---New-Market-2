@@ -143,3 +143,58 @@ export function byRepeat(bets, field = 'rn') {
     noData: bets.length - withData.length,
   };
 }
+
+// ---- Por lado (vs): los dos lados de cada mercado en columnas ----
+
+// Lados de cada mercado: Más/Menos en los totales (también los de jugador), Sí/No en
+// ambos marcan, Local/Visita en hándicap y ganador.
+export const SIDE_PAIRS = [
+  ['over', 'under'],
+  ['yes', 'no'],
+  ['home', 'away'],
+];
+export const sideName = (sel) => SIDE_NAME[sel] || sel;
+export function sidePair(bets) {
+  const sels = new Set(bets.map((b) => b.sel));
+  return SIDE_PAIRS.find((p) => p.some((s) => sels.has(s))) || null;
+}
+
+// Más de estas líneas distintas en una liga: se agrupan en rangos (hasta este número de filas).
+export const MAX_LINES = 8;
+
+// Nombre de una línea en "Por lado": la línea tal cual en los totales; en los hándicaps,
+// la del local y la de la visita ("L +0.5 / V −0.5"), porque la fila tiene los dos lados.
+export function lineLabel(market, line) {
+  if (!/^HCP/.test(String(market))) return fmtLine(line, false);
+  return `L ${fmtLine(line, true)} / V ${fmtLine(-line, true)}`;
+}
+
+// Filas de "Por lado" de un tipo de mercado: cada liga (de más a menos resueltas) con sus
+// líneas debajo, de menor a mayor. Si una liga tiene más de MAX_LINES líneas y no se pidió
+// separarlas (split), van en rangos seguidos con más o menos las mismas líneas cada uno.
+// { pair, leagues: [{ key, country, league, bets, lines: [{ name, bets }], groupable }] }.
+export function sideRows(bets, { split = false } = {}) {
+  const pair = sidePair(bets);
+  const market = bets[0]?.market;
+  const leagues = byLeague(bets).map((g) => {
+    const byValue = new Map();
+    for (const b of g.bets) {
+      if (b.line == null) continue;
+      if (!byValue.has(b.line)) byValue.set(b.line, []);
+      byValue.get(b.line).push(b);
+    }
+    const lines = [...byValue.entries()].sort((a, b) => a[0] - b[0]).map(([line, list]) => ({ line, name: lineLabel(market, line), bets: list }));
+    const groupable = lines.length > MAX_LINES;
+    if (!groupable || split) return { ...g, lines, groupable };
+    const size = Math.ceil(lines.length / MAX_LINES);
+    const ranges = [];
+    for (let i = 0; i < lines.length; i += size) {
+      const part = lines.slice(i, i + size);
+      const ends = [part[0], part[part.length - 1]];
+      const name = part.length === 1 ? part[0].name : /^HCP/.test(String(market)) ? `L ${fmtLine(ends[0].line, true)} a ${fmtLine(ends[1].line, true)}` : `${ends[0].name} a ${ends[1].name}`;
+      ranges.push({ line: ends[0].line, name, bets: part.flatMap((x) => x.bets), range: part.length > 1 });
+    }
+    return { ...g, lines: ranges, groupable };
+  });
+  return { pair, leagues };
+}
