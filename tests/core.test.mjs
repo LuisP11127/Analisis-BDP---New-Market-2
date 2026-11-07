@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { byLeague, byLine, byRepeat, byType, coreBets, coreStats, hitOf, lineName, roiOf } from '../docs/js/core.js';
+import { byLeague, byLine, byRepeat, byType, coreBets, coreStats, hitOf, lineLabel, lineName, MAX_LINES, roiOf, sideRows } from '../docs/js/core.js';
 import { coreEntry, coreSig, daySummary } from '../docs/js/history.js';
 
 const ev = (id, sport, league, country) => ({ id, sport, league, country, home: 'A', away: 'B', start: 1 });
@@ -78,4 +78,19 @@ test('lineName y byLine: la línea de la visita en los hándicaps es la contrari
   assert.equal(lineName('BTTS', 'yes', null), 'Sí');
   const b = (sel, line) => ({ market: 'HCP', sel, line });
   assert.deepEqual(byLine([b('away', 2.5), b('away', -3.5), b('home', 1.5), b('home', -1.5)]).map((g) => g.name), ['Local −1.5', 'Local +1.5', 'Visita −2.5', 'Visita +3.5']);
+});
+
+test('sideRows: los dos lados en columnas, cada liga con sus líneas y rangos si son muchas', () => {
+  const b = (league, sel, line, status) => ({ market: 'OU', sel, line, status, odds: 1.9, country: 'X', league });
+  const bets = [b('A', 'over', 2.5, 'won'), b('A', 'under', 2.5, 'lost'), b('A', 'over', 3.5, 'won'), b('B', 'under', 2.5, 'won')];
+  const { pair, leagues } = sideRows(bets);
+  assert.deepEqual(pair, ['over', 'under']);
+  assert.deepEqual(leagues.map((g) => [g.league, g.lines.map((l) => [l.name, l.bets.length])]), [['A', [['2.5', 2], ['3.5', 1]]], ['B', [['2.5', 1]]]]);
+  // Más de MAX_LINES líneas: rangos (hasta MAX_LINES filas); separadas, una por línea.
+  const many = Array.from({ length: 20 }, (_, i) => b('A', 'over', i + 0.5, 'won'));
+  const grouped = sideRows(many).leagues[0];
+  assert.ok(grouped.groupable && grouped.lines.length <= MAX_LINES && grouped.lines[0].name === '0.5 a 2.5');
+  assert.equal(sideRows(many, { split: true }).leagues[0].lines.length, 20);
+  assert.equal(lineLabel('HCP', -0.5), 'L −0.5 / V +0.5');
+  assert.deepEqual(sideRows([{ market: 'BTTS', sel: 'no', line: null, status: 'won', league: 'A', country: '' }]).pair, ['yes', 'no']);
 });

@@ -341,8 +341,10 @@ autorizadas).
   errores de cuota; sin combinadas ni Random Bets; si una apuesta salió en dos
   orígenes cuenta en cada uno), *Errores de cuota* (lugar Todos, cualquier
   combinación) y *Con valor*. Cada sección tiene la división *Por línea* (lado y
-  línea de cada tipo de mercado); los errores de cuota y los con valor también
-  *Por mercado y liga*, y los errores de cuota, *Repetidos en últimos 5, 10 y 15*
+  línea de cada tipo de mercado) y *Por mercado y liga*; la global, además, *Por
+  lado*: los dos lados de cada mercado en columnas (Más/Menos, Sí/No, Local/Visita),
+  cada liga con sus líneas debajo (en rangos si tiene más de 8; el botón de cada
+  bloque las separa). Los errores de cuota tienen también *Repetidos en últimos 5, 10 y 15*
   y *Repetidos en Alta, Media y Baja* (desde el 23/10, cuando empezaron a
   guardarse todas las combinaciones). Columnas: resueltas, acierto, cuota media,
   ganancia, ROI y pendientes; en gris, las filas con menos de 10 resueltas. Para no

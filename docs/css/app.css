@@ -493,6 +493,25 @@ dialog { max-height: calc(100dvh - 32px); overflow-y: auto; }
 .core-sections { flex-wrap: wrap; }
 .core-body .core-divisions { margin-bottom: 10px; }
 .core-body h4 { margin: 16px 0 6px; }
-.core-table tr.few td { color: var(--muted); }
+/* Tablas como "Aciertos por mercado y liga": cabecera en gris, grupos separados con líneas
+   verticales, % en gris con una barra fina debajo, ligas en negrita y sus líneas debajo. */
+.core-table { font-variant-numeric: tabular-nums; }
+.core-table th { font-size: 12px; white-space: nowrap; text-align: right; }
+.core-table th:first-child, .core-table td:first-child { text-align: left; }
+.core-table .vsep { border-left: 1px solid var(--line); padding-left: 8px; }
+.core-table td.pct { color: var(--muted); }
+.core-table td.bar { background: linear-gradient(to right, var(--muted) var(--w, 0%), transparent var(--w, 0%)) no-repeat left bottom / 100% 2px; }
+.core-table tr.few td, .core-table tr.few td .pos, .core-table tr.few td .neg { color: var(--muted); }
+.core-table tr.liga td { font-weight: 600; border-top: 2px solid var(--line); }
+.core-table tr.linea td { font-size: 13px; }
+.core-table tr.linea td:first-child { padding-left: 18px; color: var(--muted); }
+.core-table tr.total td { border-top: 2px solid var(--line); }
+.core-body .side-note .btn { margin-left: 4px; }
+/* La primera columna (liga, línea o mercado) queda fija al deslizar la tabla en el celular. */
+.core-table th:first-child, .core-table td:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); }
+@media (max-width: 640px) {
+  .core-table { font-size: 13px; }
+  .core-table td:first-child { min-width: 7.5rem; max-width: 10rem; }
+}
 .core-fold > summary { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .core-fold .table-wrap { margin: 6px 0 10px; }
