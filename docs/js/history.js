@@ -380,15 +380,18 @@ export const isCurrentMarket = (b) => Boolean(marketInfo(b.sport, b.market));
 // una, con de dónde salió (from) y su nivel. Sin las de Random Bets: son copias de estas.
 export function marketBets(day) {
   const bets = new Map();
+  // ps: el % que le dio cada método (los errores de cuota no tienen).
   const add = (b, from, level = null) => {
     const key = `${b.eventId}|${b.market}|${b.sel}|${b.line}`;
     const old = bets.get(key);
+    const p = from !== 'errores' && Number.isFinite(b.p) ? { [from]: b.p } : {};
     if (old) {
       if (!old.from.includes(from)) old.from.push(from);
       old.level ||= level;
+      Object.assign(old.ps, p);
       return;
     }
-    bets.set(key, { ...b, from: [from], level });
+    bets.set(key, { ...b, from: [from], level, ps: p });
   };
   for (const [method, { picks }] of latestByMethod(day || {})) for (const p of picks.values()) add(p, method, p.level);
   for (const e of day?.errores || []) add(e, 'errores');
