@@ -649,6 +649,9 @@ export async function loadIndex({ upgrade = false } = {}) {
 // Resumen de los días guardados (sobre el último índice: otro dispositivo pudo
 // guardar otros días en el medio).
 async function refreshIndex(days) {
+  // Core: la lista corta de cada día (si falla, la pestaña la rehace desde el día).
+  const core = Object.fromEntries(days.filter((d) => d?.date >= CORE_FROM).map((d) => [d.date, coreEntry(d)]));
+  if (Object.keys(core).length) await saveCore(core).catch(() => {});
   return store.update(
     INDEX,
     async (old) => {
@@ -660,6 +663,81 @@ async function refreshIndex(days) {
     },
     'Historial: actualizar resumen',
   );
+}
+
+// ---- Core ----
+
+// La pestaña Core suma las apuestas de todos los días. Leer cada día entero pesa
+// demasiado (varios MB por día), así que de cada día se guarda una lista corta en
+// data/historial/core/<mes>.json: una fila por apuesta y origen (picks de los dos
+// métodos, "Con valor" y errores de cuota con el lugar Todos), sin combinadas ni Random Bets.
+export const CORE_FROM = '2026-10-18';
+export const CORE_VERSION = 1;
+export const corePath = (month) => `data/historial/core/${month}.json`;
+export const CORE_SPORTS = ['football', 'basketball', 'baseball'];
+export const CORE_ORIGINS = ['picks', 'valor', 'errores'];
+const CORE_STATUS = { won: 'w', lost: 'l', void: 'v', pending: 'p', half_won: 'hw', half_lost: 'hl' };
+export const CORE_STATUS_OF = Object.fromEntries(Object.entries(CORE_STATUS).map(([k, v]) => [v, k]));
+const leagueName = (name) => String(name || '').split(' - ')[0].trim();
+const resolvedStatus = (s) => s !== 'pending';
+
+// Firma del resumen del día: si cambia (nuevas apuestas o resultados), la lista de Core se rehace.
+export const coreSig = (s = {}) => [s.pendingAll ?? 0, s.n ?? 0, s.byLevel?.baja?.n ?? 0, s.errores?.n ?? 0, s.byMarket ? Object.values(s.byMarket).reduce((n, x) => n + x.n, 0) : 0].join('|');
+
+// Lista de Core de un día: { v, sig, leagues: [[país, liga]], rows: [[origen, deporte, partido,
+// mercado, lado, línea, resultado, cuota, liga, veces en últimos 5/10/15, exigencias]] }.
+// Los dos últimos, solo en los errores de cuota de los días con todas las combinaciones
+// (desde el 23/10): en cuántos de los últimos 5, 10 y 15 salió y en cuántas exigencias.
+export function coreEntry(day, summary = daySummary(day)) {
+  const events = Object.assign({}, ...(day.analyses || []).map((a) => a.events || {}));
+  const leagues = [];
+  const leagueIdx = new Map();
+  const leagueOf = (id) => {
+    const ev = events[id] || {};
+    const key = `${ev.country || ''}|${leagueName(ev.league)}`;
+    if (!leagueIdx.has(key)) (leagueIdx.set(key, leagues.length), leagues.push([ev.country || '', leagueName(ev.league)]));
+    return leagueIdx.get(key);
+  };
+  const rows = [];
+  const add = (origin, list, extra = () => []) => {
+    const seen = new Map();
+    for (const b of list) {
+      if (!isCurrentMarket(b)) continue;
+      const k = `${b.eventId}|${b.market}|${b.sel}|${b.line}`;
+      const old = seen.get(k);
+      if (old && (resolvedStatus(old.status) || !resolvedStatus(b.status))) continue;
+      seen.set(k, b);
+    }
+    for (const b of seen.values()) {
+      const sport = CORE_SPORTS.indexOf(b.sport);
+      if (sport < 0) continue;
+      rows.push([CORE_ORIGINS.indexOf(origin), sport, b.eventId, b.market, b.sel, b.line ?? null, CORE_STATUS[b.status] || 'p', Number.isFinite(b.odds) ? b.odds : null, leagueOf(b.eventId), ...extra(b)]);
+    }
+  };
+  const methods = [...latestByMethod(day).values()];
+  add('picks', methods.flatMap((m) => [...m.picks.values()]));
+  add('valor', methods.flatMap((m) => [...m.valuePicks.values()]));
+  // Errores de cuota: los de todas las combinaciones con el lugar Todos; los días sin
+  // ellas (antes del 23/10), los guardados con la combinación elegida (lugar Todos).
+  const grid = (day.erroresGrid || []).map((e) => ({ ...e, all: Object.keys(e.combos || {}).filter((id) => id.startsWith('all|')) })).filter((e) => e.all.length);
+  const errores = grid.length ? grid : (day.errores || []).filter((e) => (e.settings?.venue || 'all') === 'all');
+  add('errores', errores, (e) => (e.all ? [new Set(e.all.map((id) => id.split('|')[1])).size, new Set(e.all.map((id) => id.split('|')[2])).size] : []));
+  return { v: CORE_VERSION, sig: coreSig(summary), leagues, rows };
+}
+
+// Guarda las listas de Core de esos días ({ fecha: lista }), un archivo por mes.
+export async function saveCore(entries) {
+  for (const [month, dates] of groupBy(Object.keys(entries), (d) => d.slice(0, 7))) {
+    await store.update(
+      corePath(month),
+      (old) => {
+        const file = old?.days ? old : { days: {} };
+        for (const d of dates) file.days[d] = entries[d];
+        return file;
+      },
+      `Core: listas de ${month}`,
+    );
+  }
 }
 
 // Totales de los días desde `from` (fecha; sin `from`, todos): por método (con sus

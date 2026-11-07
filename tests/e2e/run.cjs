@@ -525,6 +525,21 @@ async function withoutExtension(browser, errors) {
     settledValue.length > 0 && settledValue.every((p) => p.status !== 'pending') && /Con valor \(aparte\) ?\d/.test(estPanel) && /Combinadas con valor/.test(estPanel) && valueOnce > 0 && valueLis === valueOnce,
     `${settledValue.map((p) => `${p.label}: ${p.status}`).join(', ')} · ${valueLis} en el día (esperadas ${valueOnce}) · ${estPanel.slice(-160)}`,
   );
+  // Core: la lista corta del día queda guardada con los resultados y la pestaña suma todo.
+  const coreFile = repo.get(`docs/data/historial/core/${DAY.slice(0, 7)}.json`);
+  const coreRows = coreFile ? JSON.parse(coreFile.text).days?.[DAY]?.rows || [] : [];
+  await page.click('.tabs button[data-tab="core"]');
+  await page.waitForSelector('#tab-core .core-body', { timeout: 30000 });
+  const coreTotal = (await page.textContent('#tab-core .core-table tr.total')).replace(/\s+/g, ' ');
+  const coreSections = await page.$$eval('#tab-core .core-sections button', (els) => els.map((e) => e.textContent));
+  await page.click('#tab-core .core-sections button:has-text("Errores de cuota")');
+  const coreDivs = await page.$$eval('#tab-core .core-divisions button', (els) => els.map((e) => e.textContent));
+  check(
+    'Core: guarda la lista del día y suma picks, con valor y errores de cuota',
+    coreRows.length > 0 && coreRows.every((r) => r[6] !== 'p') && /^Total ?\d+/.test(coreTotal.trim()) && coreSections.join() === 'Aciertos por tipo de mercado,Errores de cuota,Con valor' && coreDivs.length === 4,
+    `${coreRows.length} filas · ${coreTotal} · ${coreSections.join()} · ${coreDivs.join()}`,
+  );
+  await page.click('.tabs button[data-tab="historial"]');
   const errorLegs = await page.textContent('.day-body .errores-block');
   check('Errores de cuota: el día muestra los enfrentamientos de cada uno', /prom\. 9\.7 · 18 de 20 · enfrent\. 11\.5 \(6 de 6\)/.test(errorLegs.replace(/\s+/g, ' ')), errorLegs.replace(/\s+/g, ' ').slice(0, 300));
   // Random Bets: en su pestaña del detalle de cada día (en "Ambos" ya no salen).
