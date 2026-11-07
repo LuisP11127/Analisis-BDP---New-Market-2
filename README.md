@@ -340,12 +340,11 @@ autorizadas).
   (todas las apuestas: picks de los dos métodos de todos los niveles, con valor y
   errores de cuota; sin combinadas ni Random Bets; si una apuesta salió en dos
   orígenes cuenta en cada uno), *Errores de cuota* (lugar Todos, cualquier
-  combinación) y *Con valor*. Cada sección tiene la división *Por línea* (lado y
-  línea de cada tipo de mercado) y *Por mercado y liga*; la global, además, *Por
-  lado*: los dos lados de cada mercado en columnas (Más/Menos, Sí/No, Local/Visita),
-  cada liga con sus líneas debajo (en rangos si tiene más de 8; el botón de cada
-  bloque las separa). Los errores de cuota tienen también *Repetidos en últimos 5, 10 y 15*
-  y *Repetidos en Alta, Media y Baja* (desde el 23/10, cuando empezaron a
+  combinación) y *Con valor*. Las tres tienen *Por mercado y liga*, *Por lado* (los
+  dos lados de cada mercado en columnas: Más/Menos, Sí/No, Local/Visita; cada liga
+  con sus líneas debajo, en rangos si tiene más de 8, con un botón para separarlas)
+  y *Por línea*; la global, además, *Por tipo de mercado*. Los errores de cuota
+  tienen también *Repetidos en últimos 5, 10 y 15* y *Repetidos en Alta, Media y Baja* (desde el 23/10, cuando empezaron a
   guardarse todas las combinaciones). Columnas: resueltas, acierto, cuota media,
   ganancia, ROI y pendientes; en gris, las filas con menos de 10 resueltas. Para no
   leer cada día entero, al guardar o liquidar se escribe una lista corta del día en
