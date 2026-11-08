@@ -6,7 +6,8 @@ name: Archivo diario
 # partidos terminados de los últimos días de Flashscore con la última cuota de
 # Apuesta Total antes de cada uno (de la caché de la publicación de cada hora) y sus
 # estadísticas (scripts/historico/archivo-diario.mjs); después calibra los mercados sin
-# calibrar con ese archivo (scripts/historico/calibracion.mjs).
+# calibrar con ese archivo (scripts/historico/calibracion.mjs) y vuelve a evaluar los
+# patrones del selector de apuestas (scripts/historico/selector.mjs).
 on:
   schedule:
     - cron: '41 8 * * *'
@@ -60,3 +61,10 @@ jobs:
         run: node scripts/historico/calibracion.mjs
       - name: Guardar calibración
         run: scripts/historico/guardar.sh "Calibración con el archivo diario" docs/data/modelo/calibracion.json
+
+      # Selector de apuestas: vuelve a evaluar los patrones con los resultados nuevos
+      # (docs/data/modelo/selector.json, pestaña Selector).
+      - name: Selector de apuestas
+        run: node scripts/historico/selector.mjs
+      - name: Guardar selector
+        run: scripts/historico/guardar.sh "Selector de apuestas" docs/data/modelo/selector.json

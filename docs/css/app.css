@@ -538,3 +538,13 @@ dialog { max-height: calc(100dvh - 32px); overflow-y: auto; }
 }
 .core-fold > summary { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .core-fold .table-wrap { margin: 6px 0 10px; }
+
+/* Selector */
+#tab-selector { display: grid; gap: 12px; }
+#tab-selector .panel { display: grid; gap: 8px; }
+#tab-selector .folds { display: grid; gap: 6px; }
+.panel-fold > summary b { font-size: 15px; }
+.sel-sport { margin: 8px 0 0; }
+.sel-hits { margin: 0; padding-left: 0; list-style: none; display: grid; gap: 4px; font-size: 13px; }
+.sel-hits .chip { font-size: 11px; padding: 1px 7px; }
+.core-table tr.sel-after td { background: var(--surface-2); }

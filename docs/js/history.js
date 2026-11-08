@@ -30,6 +30,7 @@ import { basketballLeague, PLAYER_STATS } from './analysis/players.js';
 export const INDEX = 'data/historial/index.json';
 export const MODEL = 'data/modelo/redes.json';
 export const CALIBRATION_FILE = 'data/modelo/calibracion.json';
+export const SELECTOR_FILE = 'data/modelo/selector.json';
 export const dayPath = (date) => `data/historial/${date}.json`;
 export const rowsPath = (month) => `data/entrenamiento/${month}.json`;
 
@@ -1270,6 +1271,12 @@ export async function loadCalibration() {
   const json = (await store.readPublished(CALIBRATION_FILE)) ?? (await store.read(CALIBRATION_FILE).catch(() => null));
   setCalibration(json);
   return json;
+}
+
+// Selector de apuestas (lo escribe el flujo "Archivo diario"): el publicado en la página o,
+// si no, el del repositorio.
+export async function loadSelector() {
+  return (await store.readPublished(SELECTOR_FILE)) ?? (await store.read(SELECTOR_FILE).catch(() => null));
 }
 
 // ---- Subir lo guardado en el navegador a GitHub ----

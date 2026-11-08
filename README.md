@@ -363,6 +363,45 @@ autorizadas).
   leer cada día entero, al guardar o liquidar se escribe una lista corta del día en
   `data/historial/core/<mes>.json` (la página la rehace si falta;
   `node scripts/historico/core.mjs` las rehace todas).
+- **Selector** (después de Análisis): marca las apuestas del último análisis que
+  cumplen un patrón que se repite en las apuestas ya resueltas. Un patrón es un
+  mercado y un lado más, como mucho, dos condiciones de un catálogo fijo (no se buscan
+  a la medida de los datos): la probabilidad del estadístico, la de la casa sin su
+  margen, la diferencia entre ambas, la cuota, la liga, la línea de goles o el hándicap
+  del partido; en el historial, si fue pick, con valor o error de cuota y en cuántas
+  combinaciones lo marcó el error de cuota. Se mide con dos fuentes: el archivo diario
+  (todas las líneas de Apuesta Total con la probabilidad del estadístico, a su cuota
+  real) y el historial (lo que mandaron los análisis, a la mejor cuota).
+  - **Aprobado**: ganancia que no se explica por azar entre todos los patrones probados
+    (error estándar agrupado por partido, porque las apuestas de un mismo partido se
+    mueven juntas, y control de falsos descubrimientos de Benjamini-Hochberg, q ≤ 0.10),
+    con ganancia en la mayoría de los días y en las dos mitades del periodo, y que siga
+    ganando en al menos 60 apuestas posteriores a su detección.
+  - **En observación**: ganancia con z ≥ 1.5, en la mayoría de los días y en las dos
+    mitades, sin lo demás. No está demostrado: se muestra para seguirlo.
+  - **Descartado**: estuvo listado y después dejó de cumplir o perdió.
+  La pestaña muestra además cada patrón con su registro día a día, la **simulación del
+  selector** (cada día armado solo con los días anteriores y cómo les fue a las apuestas
+  que habría marcado), el **modelo combinado** de cada mercado (regresión logística con la
+  probabilidad de la casa y la del estadístico, validada en el tiempo: si no baja la
+  pérdida de la casa, el estadístico no agrega información; se usa si mejora al menos
+  0.002 y sus apuestas con valor ganan) y la base de cada mercado y lado. El flujo
+  *Archivo diario* lo vuelve a evaluar cada día (`docs/data/modelo/selector.json`,
+  `scripts/historico/selector.mjs`).
+  Con los datos al 6/11 (archivo: 69 426 apuestas de 8 660 partidos en 19 días;
+  historial: 17 050 en 20 días) se probaron 884 patrones y **ninguno está aprobado**;
+  uno en observación (ambos anotan Sí con el estadístico y la casa en 45–50 %). La
+  simulación día a día de lo que habría marcado: 167 de 323, ROI −1.3 %. Lo que se ve
+  en la base:
+  - En los Más/Menos de jugador el Menos acierta más (54 % de 4 892 líneas, el Más 46 %),
+    pero con la cuota media de 1.79 hace falta 56 %: pierde 4 %. En puntos y rebotes +
+    asistencias queda cerca de cero (−1 %).
+  - El modelo combinado solo mejora a la casa en los de jugador (0.6908 → 0.6881, por ese
+    sesgo hacia el Menos) y en el ganador del básquet, y en ninguno sus apuestas con valor
+    ganan. Una red neuronal (perceptrón con todas las variables, validada día a día)
+    tampoco mejoró a la casa (0.6758 contra 0.6755 en 42 972 apuestas).
+  - La red neuronal da lo mismo que el estadístico en casi todos los mercados (de sus 39
+    redes corrigen 3), así que "los dos dicen Menos" no agrega información.
 - **Random Bets** (en Historial): eliges cuántas y el botón *Random Bets* las
   sortea entre todas las apuestas que mandó el análisis del día elegido arriba:
   los picks del estadístico y de la red neuronal (de todos los niveles; lo
@@ -625,6 +664,7 @@ node scripts/historico/entrenar.mjs                      # entrena las 39 redes 
 node scripts/historico/archivo-diario.mjs [días]          # archivo de Flashscore con las cuotas de Apuesta Total (de la caché de la publicación)
 node scripts/historico/calibracion.mjs                   # calibra los mercados sin calibrar con el archivo (docs/data/modelo/calibracion.json)
 node scripts/historico/casas.mjs [--desde AAAA-MM-DD]   # Apuesta Total frente a Betano con los resultados del archivo (solo lee)
+node scripts/historico/selector.mjs                     # evalúa los patrones del selector (docs/data/modelo/selector.json)
 ```
 
 ## Cómo se usa
@@ -702,7 +742,7 @@ Configuración (una vez):
 docs/                 página web (Cloudflare Workers)
   index.html, css/    interfaz
   js/app.js           une todo
-  js/views/           pestañas Partidos, Datos, Errores de cuota, Análisis, Historial y Core (barras.js: gráfico de barras)
+  js/views/           pestañas Partidos, Datos, Errores de cuota, Análisis, Selector, Historial y Core (barras.js: gráfico de barras)
   js/analysis/        modelos, cuotas y línea más pareja, emparejamiento, picks, combinadas, red neuronal
     catalog.js        traduce los mercados de Betano y Apuesta Total a un formato común
     outcomes.js       liquida cualquier mercado con el registro del partido
@@ -713,6 +753,7 @@ docs/                 página web (Cloudflare Workers)
     records.js        registro del partido con datos de Flashscore y Sofascore
     teamstats.js      estadísticas promedio de cada equipo
     news.js           señales de las noticias para la red neuronal
+    selector.js       selector de apuestas: catálogo de patrones, estadística y estados
   js/flashscore-link.js  partidos de Sofascore + datos de Flashscore (con la extensión)
   js/provider.js      lee los datos automáticos (data/fuente/)
   js/data-format.js   formato compacto de esos datos

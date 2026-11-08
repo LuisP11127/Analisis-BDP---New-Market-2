@@ -232,6 +232,24 @@ async function withoutExtension(browser, errors) {
     const rel = new globalThis.URL(route.request().url()).pathname.split('/data/fuente/')[1];
     return files[rel] ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(files[rel]) }) : route.fulfill({ status: 404, body: '' });
   });
+  // Selector de prueba: todo pick es un patrón aprobado; el Más de goles, uno en observación.
+  const record = [[DAY, 10, 6, 1.4]];
+  const selectorFixture = {
+    generated: new Date(NOW).toISOString(),
+    rules: { forwardBets: 60, watchZ: 1.5 },
+    through: DAY,
+    sources: { a: { bets: 1000, events: 300, days: 20 }, h: { bets: 500, events: 200, days: 20 } },
+    tested: 2,
+    patterns: [
+      { id: 'h~*~*~*~or=P', status: 'aprobado', since: DAY, n: 300, w: 170, hit: 0.567, odds: 1.9, roi: 0.077, z: 3.1, q: 0.02, events: 200, dayShare: 0.7, ndays: 20, halves: [0.05, 0.1], forward: { n: 80, w: 46, roi: 0.09, days: 6 }, record },
+      { id: 'a~football~OU~over', status: 'observacion', since: DAY, n: 200, w: 110, hit: 0.55, odds: 1.9, roi: 0.045, z: 1.7, q: 0.4, events: 190, dayShare: 0.6, ndays: 18, halves: [0.03, 0.06], forward: { n: 0, w: 0, roi: null, days: 0 }, record },
+    ],
+    discarded: [],
+    baseline: [{ id: 'a~football~OU~over', n: 200, hit: 0.55, odds: 1.9, roi: 0.045, z: 1.7, events: 190 }],
+    walk: { days: [[DAY, 5, 3, 0.7, 2, 1, -0.1]], all: { n: 5, w: 3, profit: 0.7, roi: 0.14, daysUp: 1, daysWith: 1 }, approved: { n: 2, w: 1, profit: -0.1, roi: -0.05, daysUp: 0, daysWith: 1 } },
+    model: { 'football:OU': { n: 500, house: 0.681, model: 0.682, gain: -0.001, coef: [1, 0.05, 0], ev: { n: 3, w: 1, roi: -0.2, daysUp: 0, days: 2 }, approved: false } },
+  };
+  await context.route('**/data/modelo/selector.json*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(selectorFixture) }));
   const repo = githubMock(context);
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(`(sin extensión) ${e.message}`));
@@ -302,6 +320,25 @@ async function withoutExtension(browser, errors) {
   );
   await page.screenshot({ path: path.join(OUT, '7b-celular-con-valor.png'), fullPage: false });
   await page.click('#tab-analisis .segmented.levels button:has-text("Todos")');
+
+  // Selector: las apuestas del análisis que cumplen un patrón y los patrones con su registro.
+  await page.click('.tabs button[data-tab="selector"]');
+  await page.waitForSelector('#tab-selector .panel h3', { timeout: 15000 });
+  const selHeads = await page.$$eval('#tab-selector .panel h3', (els) => els.map((e) => e.textContent));
+  const selBets = await page.$$eval('#tab-selector .match-card .mrow', (els) => els.map((e) => ({ approved: e.classList.contains('alta'), text: e.textContent })));
+  const selPatterns = await page.$$eval('#tab-selector .folds > details', (els) => els.length);
+  const selOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+  check(
+    'Selector: marca las apuestas del análisis que cumplen un patrón (aprobado y en observación)',
+    selHeads.includes('Patrones') &&
+      selPatterns === 2 &&
+      selBets.length > 0 &&
+      selBets.some((b) => b.approved && /Aprobado/.test(b.text)) &&
+      selBets.some((b) => /En observación/.test(b.text) && /Goles totales/.test(b.text)),
+    `${selBets.length} apuestas · ${selHeads.join(' | ')}`,
+  );
+  check('el selector cabe en el celular (sin desplazamiento horizontal)', !selOverflow);
+  await page.screenshot({ path: path.join(OUT, '7c-celular-selector.png'), fullPage: false });
 
   // Pestaña Datos: todos los partidos con datos (también sin cuotas), por liga.
   await page.click('.tabs button[data-tab="datos"]');

@@ -14,6 +14,7 @@ import { ErroresView } from './views/errores.js';
 import { analysisText, renderAnalisis, viewSport } from './views/analisis.js';
 import { renderHistorial } from './views/historial.js';
 import { renderCore } from './views/core.js';
+import { renderSelector } from './views/selector.js';
 
 const $ = (sel) => document.querySelector(sel);
 const LS = {
@@ -72,6 +73,7 @@ const app = {
     draw: { sport: 'todos', level: 'todos', side: 'todos', type: '', venue: 'all', n: '10', exig: 'media' },
     index: null,
     network: null,
+    selector: undefined, // docs/data/modelo/selector.json (null: no hay; undefined: sin leer)
     openDays: new Set(),
     dayCache: new Map(),
     localFiles: 0,
@@ -168,13 +170,14 @@ function render() {
   if (app.state.tab === 'analisis') renderAnalisis($('#tab-analisis'), app);
   if (app.state.tab === 'historial') renderHistorial($('#tab-historial'), app);
   if (app.state.tab === 'core' && $('#tab-core')) renderCore($('#tab-core'), app);
+  if (app.state.tab === 'selector' && $('#tab-selector')) renderSelector($('#tab-selector'), app);
 }
 
 function showTab(tab) {
   app.state.tab = tab;
   for (const b of document.querySelectorAll('.tabs button')) b.classList.toggle('active', b.dataset.tab === tab);
   // Sin la sección (un index.html anterior todavía en la caché del navegador), se salta.
-  for (const t of ['partidos', 'datos', 'errores', 'analisis', 'historial', 'core']) if ($(`#tab-${t}`)) $(`#tab-${t}`).hidden = t !== tab;
+  for (const t of ['partidos', 'datos', 'errores', 'analisis', 'selector', 'historial', 'core']) if ($(`#tab-${t}`)) $(`#tab-${t}`).hidden = t !== tab;
   render();
 }
 app.showTab = showTab;
@@ -447,6 +450,21 @@ app.copyAnalysis = async () => {
   }
 };
 
+// ---- Selector ----
+
+let selectorLoading = null;
+app.loadSelector = () => {
+  selectorLoading ||= history
+    .loadSelector()
+    .catch(() => null)
+    .then((json) => {
+      app.state.selector = json || null;
+      selectorLoading = null;
+      if (app.state.tab === 'selector') render();
+    });
+  return selectorLoading;
+};
+
 // ---- Historial ----
 
 app.reloadHistory = async () => {
@@ -455,6 +473,7 @@ app.reloadHistory = async () => {
     app.state.index = await history.loadIndex({ upgrade: true });
     app.state.network = await history.loadNetwork();
     app.state.calibration = await history.loadCalibration();
+    app.state.selector = undefined; // se vuelve a leer al abrir la pestaña
     app.state.dayCache.clear();
     app.state.core.days = null; // Core se vuelve a leer al abrirla
     if (store.isGithub()) {
