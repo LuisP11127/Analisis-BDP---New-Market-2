@@ -1056,7 +1056,23 @@ async function betanoTabs(browser) {
     await page.screenshot({ path: path.join(OUT, '3-historial.png'), fullPage: true });
     await (await page.$('.nets-panel')).screenshot({ path: path.join(OUT, '3d-redes.png') });
 
-    // 5) Análisis con red neuronal
+    // 5) Análisis con red neuronal. Después del estadístico los partidos quedaron
+    // desmarcados: se vuelven a marcar los mismos 11.
+    const afterRun = await page.textContent('#sel-count');
+    check('después de analizar, los partidos quedan desmarcados', afterRun.startsWith('0 '), afterRun);
+    await page.click('.tabs button[data-tab="partidos"]');
+    await page.click('.sport:has-text("Fútbol")');
+    await page.waitForSelector('.league:has-text("Premier League")');
+    await page.click('.league:has-text("Premier League") .league-head input');
+    await page.click('.league:has-text("Liga 1") .league-head input');
+    await page.click('.sport:has-text("Básquet")');
+    await page.waitForSelector('.league:has-text("NBA")');
+    await page.click('.league:has-text("NBA") .league-head input');
+    await page.click('.sport:has-text("Béisbol")');
+    await page.waitForSelector('.league:has-text("MLB")');
+    await page.click('.league:has-text("MLB") .league-head input');
+    await page.click('.sport:has-text("Fútbol")');
+    check('se vuelven a marcar los 11', (await page.textContent('#sel-count')).startsWith('11 '), await page.textContent('#sel-count'));
     await page.click('#run-nn');
     await page.waitForSelector('#tab-analisis .summary h2:has-text("red neuronal")', { timeout: 60000 });
     const nnBanner = await page.textContent('#tab-analisis .summary .banner');
