@@ -279,6 +279,25 @@ export function balancedLines(offers, allowed, { whole = () => false } = {}) {
   return out;
 }
 
+// La línea más pareja de un mercado a partir de sus filas archivadas ([[línea, lado 1,
+// lado 2], ...], como k en el archivo diario): la misma regla que balancedLines (líneas
+// .5 o sin línea; con whole, la entera más pareja si no hay .5). null si no hay.
+export function mainLine(lines = [], { whole = false } = {}) {
+  const pick = (valid) => {
+    let best = null;
+    for (const row of lines) {
+      const [line, a, b] = row;
+      if (!valid(line) || !(a > 1) || !(b > 1)) continue;
+      const overround = 1 / a + 1 / b;
+      if (overround < 0.98 || overround > 1.3) continue;
+      const diff = Math.round(Math.abs(a - b) * 1000);
+      if (!best || diff < best.diff || (diff === best.diff && overround < best.overround)) best = { diff, overround, row };
+    }
+    return best?.row || null;
+  };
+  return pick((l) => l == null || isHalfLine(l)) || (whole ? pick(isWholeLine) : null);
+}
+
 // Cuotas de las casas apostables en las mismas líneas, con sus dos lados, solo donde
 // las tienen todas (para comparar las casas entre sí): { mercado: [[línea, lado 1 y
 // lado 2 de cada casa en el orden de BETTABLE], ...] } (Más/Menos: más, menos;

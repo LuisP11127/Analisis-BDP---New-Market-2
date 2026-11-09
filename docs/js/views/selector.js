@@ -2,9 +2,11 @@
 // en observación (docs/data/modelo/selector.json, del flujo "Archivo diario") y, debajo,
 // los patrones con su registro día a día, la simulación del selector, el modelo
 // combinado (casa + estadístico) y la base de cada mercado y lado.
+import { BANDS, bandOfRank, bestSides, dayContextBets, levelName, unpackContext } from '../analysis/contexto.js';
+import { wholeLinesOk } from '../analysis/engine.js';
 import { analysisBets, describe, isBaseline, marketName, selectBets, sourceName } from '../analysis/selector.js';
 import { BOOKMAKERS } from '../analysis/picks.js';
-import { sportOf } from '../sports.js';
+import { ACTIVE_SPORTS, sportOf } from '../sports.js';
 import { fmtDay, fmtTime, h, pct } from '../util.js';
 import { bySportAndLeague } from './grupos.js';
 
@@ -24,6 +26,125 @@ function table(head, rows) {
     'div',
     { class: 'table-wrap' },
     h('table', { class: 'core-table' }, h('thead', {}, h('tr', {}, head.map((x, i) => h('th', { class: i ? 'num' : '' }, x)))), h('tbody', {}, rows)),
+  );
+}
+
+// ---- Mejores apuestas por contexto ----
+
+const points = (x) => `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x * 100).toFixed(1)}`;
+const bandName = (f) => `Mejor ${Math.round(f * 100)} %`;
+const COUNTS = [10, 20, 50, 100];
+
+function segmented(label, options, current, onclick) {
+  return h(
+    'div',
+    { class: 'segmented levels', role: 'group', 'aria-label': label },
+    options.map(([id, name]) => h('button', { class: id === current ? 'active' : '', 'aria-pressed': String(id === current), onclick: () => onclick(id) }, name)),
+  );
+}
+
+// Las líneas por jugar del día elegido, de mayor a menor puntaje (se recuerda mientras no cambien los datos).
+function rankedDay(app, ctx, stamp) {
+  const day = app.state.selectorDay;
+  if (day.ranked?.stamp === stamp) return day.ranked.list;
+  const { model, on } = unpackContext(ctx);
+  const bets = day.days.flatMap((d) => dayContextBets(d, { wholeOk: wholeLinesOk }));
+  const list = bestSides(model, bets, on).map((x, i, all) => ({ ...x, rank: i + 1, band: bandOfRank(i, all.length) }));
+  day.ranked = { stamp, list };
+  return list;
+}
+
+function contextRow(x) {
+  const ev = x.bet.event;
+  const league = [ev.category?.name, ev.tournament?.name].filter(Boolean).join(' · ');
+  return h(
+    'div',
+    { class: `mrow ${x.band != null && x.band <= 0.05 ? 'alta' : x.band != null ? 'moderada' : 'baja'}` },
+    h('div', { class: 'mrow-head' }, h('span', {}, `${sportOf(ev.sport).icon} ${ev.home?.name} vs ${ev.away?.name} · ${fmtTime(ev.start)}`), x.band != null ? h('span', { class: 'chip warn' }, bandName(x.band)) : null),
+    h(
+      'div',
+      { class: 'mrow-pick' },
+      h('b', {}, `${x.rank}. ${x.bet.label}`),
+      h('span', { class: 'odds' }, x.bet.odds.toFixed(2)),
+      h('span', { class: 'meta' }, BOOKMAKERS.apuestatotal),
+      h('span', { class: 'prob', title: 'Ganancia esperada por cada 1 u según cómo les fue a las apuestas con este contexto' }, `ROI esperado ${points(x.score)} %`),
+    ),
+    h('div', { class: 'meta' }, [league, ...x.parts.map((p) => `${levelName(p.id)} ${points(p.e)}`)].filter(Boolean).join(' · ')),
+  );
+}
+
+function bandsTable(walk) {
+  const row = (name, t) =>
+    h('tr', {}, h('td', {}, name), h('td', { class: 'num' }, t.n ? `${t.w}/${t.n}` : '–'), pctCell(t.n ? t.w / t.n : null), pctCell(t.need), roiCell(t.roi), h('td', { class: 'num' }, t.se == null ? '–' : `±${(t.se * 100).toFixed(1)}`), h('td', { class: 'num' }, t.daysWith ? `${t.daysUp} de ${t.daysWith}` : '–'));
+  return table(['Qué se apuesta', 'Acertadas', 'Acierto', 'Hace falta', 'ROI', 'Margen de error', 'Días con ganancia'], [...walk.bands.map(([f, t]) => row(bandName(f).replace('Mejor', 'El mejor'), t)), row('La mejor de cada partido', walk.match), row('Todas', walk.all)]);
+}
+
+function contextPanel(app, sel) {
+  const ctx = sel.context;
+  if (!ctx) return null;
+  const { state } = app;
+  const view = state.selectorView;
+  const panel = h('div', { class: 'panel' }, h('h3', {}, 'Mejores apuestas por contexto'));
+  panel.append(
+    h(
+      'p',
+      { class: 'note' },
+      'Ordena todas las líneas por jugar del día solo por su contexto, sin la probabilidad del modelo ni el nivel de confianza. El puntaje es la ganancia esperada por cada 1 u según cómo les fue a las apuestas con ese mismo contexto. Casi siempre es negativo por el margen de la casa: sirve para ordenar, no promete ganancia. ',
+      `Hoy entran en el puntaje: ${ctx.levels.filter((l) => l.on).map((l) => levelName(l.id).toLowerCase()).join(' y ')}. Los demás contextos (liga, equipo, jugador, movimiento de la cuota...) entran solos cuando demuestren mejorar la predicción.`,
+    ),
+    h('p', { class: 'note' }, `Comprobado día a día (cada día con los anteriores, ${ctx.walk.days.length} días):`),
+    bandsTable(ctx.walk),
+  );
+  const day = state.selectorDay;
+  if (!day || day.date !== state.date || !day.days) {
+    app.loadSelectorDay();
+    panel.append(h('p', { class: 'note' }, 'Cargando los partidos del día…'));
+    return panel;
+  }
+  const all = rankedDay(app, ctx, `${sel.generated}|${day.days.map((d) => d.generated).join('|')}`);
+  if (!all.length) {
+    panel.append(h('p', { class: 'note' }, `No hay partidos por jugar con cuotas publicadas el ${fmtDay(state.date).toLowerCase()} (se publican hoy y mañana).`));
+    return panel;
+  }
+  const sports = ACTIVE_SPORTS.filter((s) => all.some((x) => x.bet.sport === s));
+  let list = all.filter((x) => view.sport === 'todos' || x.bet.sport === view.sport);
+  if (view.mode === 'partido') {
+    const seen = new Set();
+    list = list.filter((x) => !seen.has(x.bet.ev) && seen.add(x.bet.ev));
+  }
+  panel.append(
+    h(
+      'div',
+      { class: 'toolbar' },
+      segmented('Vista', [['dia', 'Las mejores del día'], ['partido', 'La mejor de cada partido']], view.mode, (id) => app.setSelectorView({ mode: id })),
+      sports.length > 1 ? segmented('Deporte', [['todos', 'Todos'], ...sports.map((s) => [s, `${sportOf(s).icon} ${sportOf(s).name}`])], view.sport, (id) => app.setSelectorView({ sport: id })) : null,
+      segmented('Cuántas', COUNTS.map((n) => [n, String(n)]), view.n, (id) => app.setSelectorView({ n: id })),
+    ),
+    h('p', { class: 'note' }, `${all.length} líneas por jugar de ${new Set(all.map((x) => x.bet.ev)).size} partidos (${fmtDay(state.date).toLowerCase()}). La parte de cada apuesta ("${bandName(BANDS[0])}"...) es su lugar entre todas ellas. Cuotas de Apuesta Total publicadas; revisa la cuota antes de apostar.`),
+    h('div', { class: 'sel-context' }, list.slice(0, view.n).map(contextRow)),
+  );
+  return panel;
+}
+
+function levelsPanel(sel) {
+  const ctx = sel.context;
+  if (!ctx) return null;
+  return h(
+    'details',
+    { class: 'fold panel-fold' },
+    h('summary', {}, h('span', {}, h('b', {}, 'Qué contextos importan')), h('span', { class: 'meta' }, `${ctx.levels.filter((l) => l.on).length} de ${ctx.levels.length} en el puntaje`)),
+    h(
+      'p',
+      { class: 'note' },
+      `Con ${ctx.bets} apuestas de ${ctx.events} partidos en ${ctx.days} días. "Diferencia real" es cuánto cambia el ROI entre las casillas de ese contexto (entre una liga y otra, un equipo y otro...) descontando el azar: se mide solo entre partidos distintos. En 0, las diferencias que se ven todavía no se distinguen de la suerte. `,
+      'Un contexto entra en el puntaje cuando, además, en los días de prueba (cada uno con los anteriores) su efecto acertó la dirección de lo que quedaba sin explicar: al menos 5 días y 2 errores estándar de evidencia; sale si baja de 1.',
+    ),
+    table(
+      ['Contexto', 'En el puntaje', 'Diferencia real', 'Casillas', 'Días de prueba', 'Evidencia (errores estándar)'],
+      ctx.levels.map((l) =>
+        h('tr', {}, h('td', {}, levelName(l.id)), h('td', { class: 'num' }, l.on ? 'Sí' : 'No'), h('td', { class: 'num' }, l.sd ? `${(l.sd * 100).toFixed(1)} puntos` : '0'), h('td', { class: 'num' }, l.cells), h('td', { class: 'num' }, l.days), h('td', { class: `num ${l.t > 0 ? 'pos' : l.t < 0 ? 'neg' : ''}` }, l.t ? `${l.t > 0 ? '+' : ''}${l.t.toFixed(1)}` : '–')),
+      ),
+    ),
   );
 }
 
@@ -266,6 +387,8 @@ export function renderSelector(root, app) {
         `Datos hasta el ${fmtDay(sel.through).toLowerCase()}: archivo ${src.a?.bets ?? 0} apuestas de ${src.a?.events ?? 0} partidos en ${src.a?.days ?? 0} días; historial ${src.h?.bets ?? 0} apuestas en ${src.h?.days ?? 0} días.`,
       ),
     ),
+    contextPanel(app, sel),
+    levelsPanel(sel),
     selectionPanel(app, sel),
     patternsPanel(sel),
     walkPanel(sel),

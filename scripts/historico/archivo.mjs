@@ -20,10 +20,16 @@
 //   kp: probabilidad del análisis estadístico (la de la página, sin la red) del lado 1
 //     en las líneas que muestra la página, con esas mismas cuotas: { mercado: [[línea,
 //     p], ...] }. Sirve para calibrar cada mercado con sus resultados
-//     (scripts/historico/calibracion.mjs).
+//     (scripts/historico/calibracion.mjs);
+//   k0a: cuándo se leyeron por primera vez las cuotas del partido (s) y k0: { mercado:
+//     [línea, lado 1, lado 2] } con la línea más pareja de esa primera lectura en los
+//     mercados en que ya no es la de k (otra línea u otras cuotas). Con las dos se ve
+//     hacia dónde movió la casa cada mercado (selector de apuestas, nivel "movimiento").
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { parseMarketId } from '../../docs/js/analysis/catalog.js';
+import { wholeLinesOk } from '../../docs/js/analysis/engine.js';
+import { mainLine } from '../../docs/js/analysis/markets.js';
 import { basicNorm } from '../../docs/js/analysis/matching.js';
 
 export const ODDS_DIR = path.resolve('.cache/archivo-cuotas'); // <fecha>.json: { id: [leídas (s), k, kt | null, kp?] }
@@ -79,7 +85,43 @@ export async function saveOdds(date, events, now = Date.now()) {
   }
   await fs.mkdir(ODDS_DIR, { recursive: true });
   await fs.writeFile(file, JSON.stringify(saved));
+  await saveOpening(date, events, at);
   return n;
+}
+
+// Primera lectura de cada mercado de cada partido (no se pisa): la línea más pareja con
+// sus dos cuotas, en <fecha>-apertura.json: { id: [leída (s), { mercado: [línea, lado 1,
+// lado 2] }] }. events: [[id, ofertas, deporte]].
+const openingFile = (date) => path.join(ODDS_DIR, `${date}-apertura.json`);
+async function saveOpening(date, events, at) {
+  const file = openingFile(date);
+  const saved = (await readJsonFile(file)) || {};
+  let changed = false;
+  for (const [id, offers, sport] of events) {
+    const k = oddsK(offers);
+    const [first = at, rows = {}] = saved[id] || [];
+    for (const [market, lines] of Object.entries(k)) {
+      if (rows[market]) continue;
+      const row = mainLine(lines, { whole: wholeLinesOk(sport, market) });
+      if (!row) continue;
+      rows[market] = row;
+      changed = true;
+    }
+    if (Object.keys(rows).length) saved[id] = [first, rows];
+  }
+  if (changed) await fs.writeFile(file, JSON.stringify(saved));
+}
+export const readOpening = (date) => readJsonFile(openingFile(date)).then((x) => x || {});
+
+// De la primera lectura de un partido ([leída, { mercado: fila }]), los mercados cuya
+// línea más pareja ya no es esa en k (las cuotas de ahora): { mercado: fila }.
+export function openingDiff(opening, k, sport) {
+  const out = {};
+  for (const [market, row] of Object.entries(opening?.[1] || {})) {
+    const now = mainLine(k?.[market] || [], { whole: wholeLinesOk(sport, market) });
+    if (now && JSON.stringify(now) !== JSON.stringify(row)) out[market] = row;
+  }
+  return out;
 }
 
 // Candidatos del análisis estadístico de un partido (engine.baseCandidates) → kp: la
@@ -128,8 +170,8 @@ const pairOk = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFin
 
 // Partido terminado de Flashscore (getSportDay, con per = periodsFromRow) → fila del
 // archivo. stats: parseFsStats (fútbol); players: parseFsPlayers (básquet); odds:
-// [leídas, k] de saveOdds.
-export function archiveMatch(ev, { per = null, stats = null, players = null, odds = null } = {}) {
+// [leídas, k] de saveOdds; opening: [leída, filas] de la primera lectura (readOpening).
+export function archiveMatch(ev, { per = null, stats = null, players = null, odds = null, opening = null } = {}) {
   if (ev.state !== 'finalizado' || !ev.score || !Number.isFinite(ev.score.home) || !Number.isFinite(ev.score.away)) return null;
   const m = {
     id: ev.id,
@@ -163,6 +205,11 @@ export function archiveMatch(ev, { per = null, stats = null, players = null, odd
     m.ka = odds[0];
     if (odds[2]) m.kt = odds[2];
     if (odds[3] && Object.keys(odds[3]).length) m.kp = odds[3];
+    if (Number.isFinite(opening?.[0])) {
+      m.k0a = opening[0];
+      const k0 = openingDiff(opening, m.k, ev.sport);
+      if (Object.keys(k0).length) m.k0 = k0;
+    }
   }
   return m;
 }

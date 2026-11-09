@@ -7,6 +7,9 @@
 //  - Historial (docs/data/historial, desde el 18/10): picks de los dos métodos, "Con
 //    valor" y errores de cuota (lugar Todos), una vez cada apuesta.
 // Además:
+//  - puntaje de contexto (docs/js/analysis/contexto.js): todas las líneas más parejas del
+//    archivo, con o sin probabilidad del estadístico, ajustado por niveles y validado
+//    día a día; es lo que ordena las líneas del día en la pestaña;
 //  - simulación del selector día a día (últimos 30 días): cada día con lo que se sabía
 //    antes de ese día, cómo les fue a las apuestas que habría marcado;
 //  - modelo combinado (casa + estadístico) por mercado, validado en el tiempo: si el
@@ -14,10 +17,12 @@
 // Uso: node scripts/historico/selector.mjs [--sin-simulacion]
 import fs from 'node:fs';
 import path from 'node:path';
-import { settle } from '../../docs/js/analysis/markets.js';
+import { BANDS, BASE_LEVEL, bestSides, contextBet, fitContext, LEVELS, levelGains, moveOf, packContext, topShare, tracked } from '../../docs/js/analysis/contexto.js';
+import { wholeLinesOk } from '../../docs/js/analysis/engine.js';
+import { mainLine, settle } from '../../docs/js/analysis/markets.js';
 import { marketInfo } from '../../docs/js/analysis/picks.js';
 import { CORE_FROM } from '../../docs/js/history.js';
-import { addDays } from '../../docs/js/util.js';
+import { addDays, limaDateOf } from '../../docs/js/util.js';
 import {
   archiveBet,
   dayBets,
@@ -45,21 +50,57 @@ const STACK_MIN = 300; // líneas para probar el modelo combinado de un mercado
 const STACK_START = 7; // días de entrenamiento antes del primer día de prueba
 const readJson = (file) => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null);
 
-// Apuestas del archivo diario (desde `from`).
-export function archiveBets(from = '0000-00-00', root = ROOT) {
-  const bets = [];
+// Partidos del archivo diario desde `from`, una vez cada uno: uno que terminó tarde queda
+// también en el archivo del día siguiente (se queda la copia más completa). Su fecha es
+// la de su inicio en Lima, no la del archivo. [{ m, sport, date }]
+export function archiveMatches(from = '0000-00-00', root = ROOT) {
+  const byId = new Map();
   for (const sport of SPORTS) {
     const dir = path.join(root, 'flashscore', sport);
     if (!fs.existsSync(dir)) continue;
     for (const year of fs.readdirSync(dir).sort()) {
       for (const f of fs.readdirSync(path.join(dir, year)).sort()) {
         const day = JSON.parse(fs.readFileSync(path.join(dir, year, f), 'utf8'));
-        if (day.date < from) continue;
-        for (const m of day.matches) bets.push(...matchBets(m, sport, day.date));
+        for (const m of day.matches) {
+          const date = Number.isFinite(m.t) ? limaDateOf(m.t * 1000) : day.date;
+          if (date < from) continue;
+          const size = (m.kp ? 1e9 : 0) + JSON.stringify(m).length;
+          const old = byId.get(m.id);
+          if (!old || size > old.size) byId.set(m.id, { m, sport, date, size });
+        }
       }
     }
   }
-  return bets;
+  return [...byId.values()];
+}
+
+// Apuestas del archivo diario para los patrones (las líneas con probabilidad del estadístico).
+export const archiveBets = (matches) => matches.flatMap(({ m, sport, date }) => matchBets(m, sport, date));
+
+// Apuestas de contexto de un partido archivado: los dos lados de la línea más pareja de
+// cada mercado analizado, tenga o no probabilidad del estadístico.
+export function matchContextBets(m, sport, date) {
+  if (!m.k) return [];
+  const res = archiveResult(m, sport);
+  if (!res) return [];
+  const moved = tracked(m.k0a, m.ka);
+  const out = [];
+  for (const [market, lines] of Object.entries(m.k)) {
+    const sides = sidesOf(market);
+    if (!sides || !marketInfo(sport, market)) continue;
+    const row = mainLine(lines, { whole: wholeLinesOk(sport, market) });
+    if (!row) continue;
+    const status = settle({ market, sel: sides[0], line: row[0] }, res, sport);
+    if (status !== 'won' && status !== 'lost') continue;
+    const y = status === 'won' ? 1 : 0;
+    for (const [i, side] of sides.entries()) {
+      const move = moved ? moveOf(market, side, row, m.k0?.[market] || row) : null;
+      const b = contextBet({ date, ev: m.id, sport, country: m.l?.[0], league: m.l?.[1], market, side, line: row[0], odds: row[1 + i], other: row[2 - i], home: m.h?.[1], away: m.a?.[1], move });
+      b.win = i ? 1 - y : y;
+      out.push(b);
+    }
+  }
+  return out;
 }
 
 // Los dos lados de cada línea con probabilidad del estadístico de un partido archivado.
@@ -134,6 +175,90 @@ export function walkForward(bets, { days = WALK_DAYS, r = RULES } = {}) {
   return { days: rows, all: total(1), approved: total(4) };
 }
 
+// Resumen de unas apuestas: acierto, lo que hace falta para no perder con sus cuotas, ROI
+// con su error estándar agrupado por partido y días con ganancia.
+function tally(list) {
+  const n = list.length;
+  if (!n) return { n: 0, w: 0, roi: null, need: null, se: null, daysUp: 0, daysWith: 0 };
+  const w = list.reduce((s, b) => s + b.win, 0);
+  const profit = list.reduce((s, b) => s + profitOfBet(b), 0);
+  const m = profit / n;
+  const byEv = new Map();
+  const byDay = new Map();
+  for (const b of list) {
+    const e = byEv.get(b.ev) || byEv.set(b.ev, [0, 0]).get(b.ev);
+    e[0] += profitOfBet(b);
+    e[1]++;
+    byDay.set(b.date, (byDay.get(b.date) || 0) + profitOfBet(b));
+  }
+  const se = Math.sqrt([...byEv.values()].reduce((s, [p, k]) => s + (p - k * m) ** 2, 0)) / n;
+  const r3 = (x) => Math.round(x * 1000) / 1000;
+  return { n, w, roi: r3(m), need: r3(list.reduce((s, b) => s + 1 / b.odds, 0) / n), se: r3(se), daysUp: [...byDay.values()].filter((x) => x > 0).length, daysWith: byDay.size };
+}
+
+const GATE_DAYS = 5; // días de prueba antes de decidir si un nivel entra
+const GATE_IN = 2; // errores estándar de evidencia para entrar en el puntaje
+const GATE_OUT = 1; // y para seguir en él
+
+// ¿El nivel entra en el puntaje? El de mercado y lado, siempre; los demás, cuando en los
+// días de prueba ya jugados su efecto acertó la dirección de lo que quedaba sin explicar
+// (acc: { nivel: { lin, lin2, days } } acumulado; was: los que estaban).
+function gateOf(acc, was = new Set([BASE_LEVEL])) {
+  const on = new Set([BASE_LEVEL]);
+  const stats = {};
+  for (const { id } of LEVELS) {
+    const a = acc[id] || { lin: 0, lin2: 0, days: 0 };
+    const t = a.lin2 > 0 ? a.lin / Math.sqrt(a.lin2) : 0;
+    stats[id] = { days: a.days, t };
+    if (a.days >= GATE_DAYS && t >= (was.has(id) ? GATE_OUT : GATE_IN)) on.add(id);
+  }
+  return { on, stats };
+}
+
+// Puntaje de contexto validado día a día: cada día de prueba se ajusta con los días
+// anteriores (y con los niveles que para entonces habían demostrado acertar) y se miran las apuestas de mayor puntaje de ese día (de cada línea, su mejor lado). Devuelve el modelo
+// final (con todos los días), los niveles con lo que se sabe de cada uno y la simulación.
+export function contextWalk(bets, { days = WALK_DAYS } = {}) {
+  const dates = [...new Set(bets.map((b) => b.date))].sort();
+  const test = dates.slice(Math.max(STACK_START, dates.length - days));
+  const acc = {};
+  let gate = gateOf(acc);
+  const picked = { all: [], match: [], ...Object.fromEntries(BANDS.map((f) => [f, []])) };
+  const rows = [];
+  for (const d of test) {
+    const train = bets.filter((b) => b.date < d);
+    const today = bets.filter((b) => b.date === d);
+    const model = fitContext(train, gate.on);
+    const ranked = bestSides(model, today, gate.on);
+    const row = [d];
+    const add = (key, list) => {
+      picked[key].push(...list);
+      row.push(list.length, list.reduce((s, b) => s + b.win, 0), Math.round(list.reduce((s, b) => s + profitOfBet(b), 0) * 100) / 100);
+    };
+    add('all', ranked.map((x) => x.bet));
+    for (const f of BANDS) add(f, topShare(ranked, f).map((x) => x.bet));
+    const seen = new Set();
+    add('match', ranked.filter((x) => !seen.has(x.bet.ev) && seen.add(x.bet.ev)).map((x) => x.bet));
+    rows.push(row);
+    // Lo que acertó cada nivel ese día, para decidir los días siguientes.
+    const gains = levelGains(model, today, gate.on);
+    for (const { id } of LEVELS) {
+      const a = (acc[id] ||= { lin: 0, lin2: 0, days: 0 });
+      a.lin += gains[id].lin;
+      a.lin2 += gains[id].lin2;
+      a.days++;
+    }
+    gate = gateOf(acc, gate.on);
+  }
+  const model = fitContext(bets, gate.on);
+  const r = (x, d = 4) => (Number.isFinite(x) ? Math.round(x * 10 ** d) / 10 ** d : null);
+  return {
+    ...packContext(model, gate.on),
+    levels: model.levels.map((l) => ({ id: l.id, on: gate.on.has(l.id), sd: r(l.sd), k: Number.isFinite(l.K) ? Math.round(l.K) : null, cells: l.count, days: gate.stats[l.id].days, t: r(gate.stats[l.id].t, 2) })),
+    walk: { days: rows, all: tally(picked.all), match: tally(picked.match), bands: BANDS.map((f) => [f, tally(picked[f])]) },
+  };
+}
+
 const bce = (p, y) => -(y * Math.log(Math.min(1 - 1e-6, Math.max(1e-6, p))) + (1 - y) * Math.log(Math.min(1 - 1e-6, Math.max(1e-6, 1 - p))));
 
 // Modelo combinado de cada mercado, validado en el tiempo: cada día se predice con lo
@@ -204,19 +329,25 @@ const counts = (bets) => ({ bets: bets.length, events: new Set(bets.map((b) => b
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
   const t0 = Date.now();
   const old = readJson(OUT);
-  const arch = archiveBets();
-  const last = arch.reduce((m, b) => (b.date > m ? b.date : m), '');
+  const all = archiveMatches();
+  const last = all.reduce((m, x) => (x.date > m ? x.date : m), '');
   const from = addDays(last || CORE_FROM, -RULES.windowDays);
-  const bets = [...arch.filter((b) => b.date >= from), ...historyBets(from)];
+  const matches = all.filter((x) => x.date >= from);
+  const bets = [...archiveBets(matches), ...historyBets(from)];
+  const ctxBets = matches.flatMap(({ m, sport, date }) => matchContextBets(m, sport, date));
   const today = bets.reduce((m, b) => (b.date > m ? b.date : m), '');
   const result = evaluate(bets, { old, today });
   const walk = process.argv.includes('--sin-simulacion') ? old?.walk || null : walkForward(bets);
   const model = stackCheck(bets);
+  const context = { bets: ctxBets.length, events: new Set(ctxBets.map((b) => b.ev)).size, days: new Set(ctxBets.map((b) => b.date)).size, ...contextWalk(ctxBets) };
   const sources = { a: counts(bets.filter((b) => b.src === 'a')), h: counts(bets.filter((b) => b.src === 'h')) };
-  const json = { generated: new Date().toISOString(), rules: RULES, through: today, sources, ...result, walk, model };
+  const json = { generated: new Date().toISOString(), rules: RULES, through: today, sources, context, ...result, walk, model };
   const by = (s) => result.patterns.filter((p) => p.status === s).length;
   log(`Apuestas: archivo ${sources.a.bets} (${sources.a.days} días), historial ${sources.h.bets} (${sources.h.days} días)`);
   log(`Patrones probados: ${result.tested} · aprobados ${by('aprobado')} · en observación ${by('observacion')} · descartados ${result.discarded.length}`);
+  log(`Contexto: ${context.bets} apuestas de ${context.events} partidos · niveles en el puntaje: ${context.levels.filter((l) => l.on).map((l) => l.id).join(', ')}`);
+  for (const [f, t] of context.walk.bands) log(`  mejor ${f * 100} %: ${t.w}/${t.n} · hace falta ${t.need} · ROI ${t.roi} ± ${t.se}`);
+  log(`  todas: ${context.walk.all.w}/${context.walk.all.n} · ROI ${context.walk.all.roi} · la mejor de cada partido: ROI ${context.walk.match.roi}`);
   if (walk) log(`Simulación (${walk.days.length} días): marcadas ${walk.all.n}, ROI ${walk.all.roi} · aprobadas ${walk.approved.n}, ROI ${walk.approved.roi}`);
   for (const [g, m] of Object.entries(model)) log(`Modelo combinado ${g}: pérdida casa ${m.house} → ${m.model}${m.approved ? ' · se usa' : ''}`);
   const same = old && JSON.stringify({ ...old, generated: null }) === JSON.stringify({ ...json, generated: null });

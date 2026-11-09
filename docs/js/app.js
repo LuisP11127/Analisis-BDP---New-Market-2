@@ -6,7 +6,7 @@ import * as store from './storage.js';
 import * as history from './history.js';
 import { analyzeMany } from './analysis/engine.js';
 import { DEFAULT_SETTINGS, MARKETS } from './analysis/picks.js';
-import { isActiveSport, sportOf } from './sports.js';
+import { ACTIVE_SPORTS, isActiveSport, sportOf } from './sports.js';
 import { addDays, h, limaToday, versionBefore } from './util.js';
 import { PartidosView } from './views/partidos.js';
 import { DatosView } from './views/datos.js';
@@ -74,6 +74,8 @@ const app = {
     index: null,
     network: null,
     selector: undefined, // docs/data/modelo/selector.json (null: no hay; undefined: sin leer)
+    selectorDay: null, // partidos publicados del día elegido, de todos los deportes: { date, days }
+    selectorView: { mode: 'dia', sport: 'todos', n: 20 }, // Selector: mejores apuestas por contexto
     openDays: new Set(),
     dayCache: new Map(),
     localFiles: 0,
@@ -175,6 +177,7 @@ function render() {
 
 function showTab(tab) {
   app.state.tab = tab;
+  if (tab === 'selector') app.state.selectorDay = null; // los partidos del día se vuelven a leer al entrar
   for (const b of document.querySelectorAll('.tabs button')) b.classList.toggle('active', b.dataset.tab === tab);
   // Sin la sección (un index.html anterior todavía en la caché del navegador), se salta.
   for (const t of ['partidos', 'datos', 'errores', 'analisis', 'selector', 'historial', 'core']) if ($(`#tab-${t}`)) $(`#tab-${t}`).hidden = t !== tab;
@@ -463,6 +466,26 @@ app.loadSelector = () => {
       if (app.state.tab === 'selector') render();
     });
   return selectorLoading;
+};
+
+// Partidos publicados del día elegido, de todos los deportes (para puntuar sus líneas).
+app.loadSelectorDay = async () => {
+  const { date } = app.state;
+  if (app.state.selectorDay?.date === date) return;
+  app.state.selectorDay = { date, days: null };
+  const days = [];
+  for (const sport of ACTIVE_SPORTS) {
+    const day = await provider.loadDay(date, sport).catch(() => null);
+    if (day) days.push(day);
+  }
+  if (app.state.selectorDay?.date !== date) return;
+  app.state.selectorDay = { date, days };
+  if (app.state.tab === 'selector') render();
+};
+
+app.setSelectorView = (patch) => {
+  Object.assign(app.state.selectorView, patch);
+  render();
 };
 
 // ---- Historial ----

@@ -13,7 +13,7 @@ import path from 'node:path';
 import { getMatchFeeds, getSportDay } from '../../extension/sources/flashscore.js';
 import { parseFsPlayers, parseFsStats, periodsFromRow } from '../../docs/js/analysis/records.js';
 import { addDays, limaToday } from '../../docs/js/util.js';
-import { archiveMatch, archivePath, hasPlayerLines, mergeMatches, needsDetail, readOdds } from './archivo.mjs';
+import { archiveMatch, archivePath, hasPlayerLines, mergeMatches, needsDetail, readOdds, readOpening } from './archivo.mjs';
 import { log, pool, readJson, writeJson } from './comun.mjs';
 
 const SPORTS = ['football', 'basketball', 'baseball'];
@@ -58,6 +58,7 @@ async function archiveDay(date, sport, day) {
     return getSportDay({ sport, day });
   });
   const odds = await readOdds(date);
+  const opening = await readOpening(date);
   const have = new Map((old?.matches || []).map((m) => [m.id, m]));
   const done = items.filter((ev) => ev.state === 'finalizado');
   let details = 0;
@@ -66,14 +67,14 @@ async function archiveDay(date, sport, day) {
     async (ev) => {
       const prev = have.get(ev.id);
       const per = ev.fsRow ? periodsFromRow(ev.fsRow, sport) : null;
-      const base = archiveMatch(ev, { per, odds: odds[ev.id] || null });
+      const base = archiveMatch(ev, { per, odds: odds[ev.id] || null, opening: opening[ev.id] || null });
       if (!base) return null;
       // Lo que ya está completo no se vuelve a pedir.
       const want = sport === 'football' ? Boolean(base.k) : sport === 'basketball' && hasPlayerLines(base.k);
       if (!want || (prev && !needsDetail({ ...base, ...prev }, sport))) return base;
       const extra = await detailOf(ev);
       if (extra.stats || extra.players) details++;
-      return archiveMatch(ev, { per, odds: odds[ev.id] || null, ...extra });
+      return archiveMatch(ev, { per, odds: odds[ev.id] || null, opening: opening[ev.id] || null, ...extra });
     },
     6,
   );

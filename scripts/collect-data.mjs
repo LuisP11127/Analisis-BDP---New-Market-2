@@ -39,7 +39,7 @@ import { marketsOf } from '../docs/js/analysis/picks.js';
 import { compactDay, compactMatchData, compactMatchStats, compactResult, expandDay, expandOffers } from '../docs/js/data-format.js';
 import { firstHalfPoints, footballPlayersFromPMS, parseFsGames, parseFsIncidents, parseFsPlayers, parseFsStats, periodsFromRow, recordFromFlashscore } from '../docs/js/analysis/records.js';
 import { teamStatsFrom } from '../docs/js/analysis/teamstats.js';
-import { modelK, ODDS_DIR, saveModel, saveOdds } from './historico/archivo.mjs';
+import { modelK, ODDS_DIR, oddsK, openingDiff, readOpening, saveModel, saveOdds } from './historico/archivo.mjs';
 import { baseCandidates } from '../docs/js/analysis/engine.js';
 import { xgFromTeamStats } from '../docs/js/analysis/teamstats.js';
 
@@ -543,6 +543,7 @@ async function main() {
   //     Solo si se leyó antes del inicio: ni en vivo en la casa ni empezado ahora.
   const readAt = Date.now();
   const withSnapshot = new Set(); // partidos con la cuota guardada en esta corrida
+  const opening = {}; // id -> [primera lectura (s), { mercado: fila }] (solo los mercados que cambiaron)
   for (const day of AHEAD) {
     const date = addDays(today, day);
     const list = Object.values(upcoming[date] || {})
@@ -550,8 +551,11 @@ async function main() {
       .filter((e) => e.state === 'pendiente' && e.start > readAt && !liveAt.has(e.id) && offers[e.id]);
     for (const e of list) withSnapshot.add(e.id);
     try {
-      const n = await saveOdds(date, list.map((e) => [e.id, offers[e.id]]), readAt);
+      const n = await saveOdds(date, list.map((e) => [e.id, offers[e.id], e.sport]), readAt);
       if (n) log(`Archivo: cuotas de ${n} partidos del ${date}`);
+      // Primera lectura de cada partido, para ver en la página hacia dónde movió la casa cada mercado.
+      const first = await readOpening(date);
+      for (const e of list) if (first[e.id]) opening[e.id] = [first[e.id][0], openingDiff(first[e.id], oddsK(offers[e.id]), e.sport)];
     } catch (e) {
       log(`Archivo ${date}: ${e.message}`);
     }
@@ -946,7 +950,7 @@ async function main() {
       for (const e of events) e.tournament.priority = priority[`${sport}|${e.tournament.id}`] || 0;
       const ids = new Set(events.map((e) => e.id));
       const pick = (map) => Object.fromEntries(Object.entries(map).filter(([id]) => ids.has(id)));
-      const day = compactDay({ date, sport, generated: index.generated, events, offers: pick(offers), details: pick(details), xg: pick(xg), datos: events.filter((e) => hasDatos(e.id)).map((e) => e.id) });
+      const day = compactDay({ date, sport, generated: index.generated, events, offers: pick(offers), details: pick(details), xg: pick(xg), open: pick(opening), datos: events.filter((e) => hasDatos(e.id)).map((e) => e.id) });
       await writeJson(path.join(OUT, date, `${sport}.json`), day);
       index.days[date][sport] = { events: events.length, withOdds: events.filter((e) => offers[e.id]).length, datos: events.filter((e) => hasDatos(e.id)).length };
       // 6b) Archivo diario: junto a la cuota guardada, la probabilidad del análisis

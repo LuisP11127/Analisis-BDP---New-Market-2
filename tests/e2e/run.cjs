@@ -223,6 +223,8 @@ const LOW_THRESHOLDS = () => {
   if (localStorage.getItem('bdp:ajustes') == null) localStorage.setItem('bdp:ajustes', JSON.stringify({ alta: 0.6, moderadaAlta: 0.57, moderada: 0.54, comboMinProb: 0.55 }));
 };
 
+const tallyFixture = (n, w, roi) => ({ n, w, roi, need: 0.55, se: 0.02, daysUp: 1, daysWith: 1 });
+
 async function withoutExtension(browser, errors) {
   const { DAY, files } = await fixtures();
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'es-PE', timezoneId: 'America/Lima', isMobile: true, hasTouch: true });
@@ -248,6 +250,24 @@ async function withoutExtension(browser, errors) {
     baseline: [{ id: 'a~football~OU~over', n: 200, hit: 0.55, odds: 1.9, roi: 0.045, z: 1.7, events: 190 }],
     walk: { days: [[DAY, 5, 3, 0.7, 2, 1, -0.1]], all: { n: 5, w: 3, profit: 0.7, roi: 0.14, daysUp: 1, daysWith: 1 }, approved: { n: 2, w: 1, profit: -0.1, roi: -0.05, daysUp: 0, daysWith: 1 } },
     model: { 'football:OU': { n: 500, house: 0.681, model: 0.682, gain: -0.001, coef: [1, 0.05, 0], ev: { n: 3, w: 1, roi: -0.2, daysUp: 0, days: 2 }, approved: false } },
+    // Puntaje de contexto: el Más de goles y el No de ambos anotan rinden más.
+    context: {
+      bets: 2000,
+      events: 400,
+      days: 20,
+      mean: -0.08,
+      cells: { ms: { 'football~OU~over': 0.05, 'football~OU~under': -0.03, 'football~BTTS~no': 0.02 } },
+      levels: [
+        { id: 'ms', on: true, sd: 0.04, k: 800, cells: 38, days: 13, t: 2.8 },
+        { id: 'lg', on: false, sd: 0, k: null, cells: 900, days: 13, t: 0 },
+      ],
+      walk: {
+        days: [[DAY, 100, 52, -7.8, 2, 1, -0.1, 5, 3, 0.4, 10, 5, -0.3, 25, 13, -1, 30, 15, -2]],
+        all: tallyFixture(100, 52, -0.078),
+        match: tallyFixture(30, 15, -0.07),
+        bands: [[0.02, tallyFixture(2, 1, -0.05)], [0.05, tallyFixture(5, 3, 0.08)], [0.1, tallyFixture(10, 5, -0.03)], [0.25, tallyFixture(25, 13, -0.04)]],
+      },
+    },
   };
   await context.route('**/data/modelo/selector.json*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(selectorFixture) }));
   const repo = githubMock(context);
@@ -337,8 +357,27 @@ async function withoutExtension(browser, errors) {
       selBets.some((b) => /En observación/.test(b.text) && /Goles totales/.test(b.text)),
     `${selBets.length} apuestas · ${selHeads.join(' | ')}`,
   );
-  check('el selector cabe en el celular (sin desplazamiento horizontal)', !selOverflow);
-  await page.screenshot({ path: path.join(OUT, '7c-celular-selector.png'), fullPage: false });
+  // Mejores apuestas por contexto: todas las líneas por jugar del día, sin depender del análisis.
+  await page.waitForSelector('#tab-selector .sel-context .mrow', { timeout: 15000 });
+  const ctxRows = await page.$$eval('#tab-selector .sel-context .mrow', (els) => els.map((e) => e.textContent));
+  await page.click('#tab-selector .segmented button:has-text("La mejor de cada partido")');
+  const ctxMatches = await page.$$eval('#tab-selector .sel-context .mrow', (els) => els.map((e) => e.textContent));
+  const ctxLevels = await page.$$eval('#tab-selector details.panel-fold', (els) => els.map((e) => e.querySelector('summary').textContent));
+  check(
+    'Selector: ordena las líneas del día por contexto, con su puntaje y lo que aporta cada nivel',
+    ctxRows.length > 2 &&
+      /^1\. /.test(ctxRows[0].split(/\d\d:\d\d/).pop().replace(/^.*?(?=1\. )/, '')) &&
+      /Más de \d\.5 goles/.test(ctxRows[0]) &&
+      /ROI esperado −3\.0 %/.test(ctxRows[0]) &&
+      /Mercado y lado \+5\.0/.test(ctxRows[0]) &&
+      ctxMatches.length > 0 &&
+      ctxMatches.length < ctxRows.length &&
+      ctxLevels.some((t) => /Qué contextos importan/.test(t)),
+    `${ctxRows.length} líneas, ${ctxMatches.length} partidos · ${ctxRows[0].slice(0, 160)}`,
+  );
+  const selOverflow2 = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+  check('el selector cabe en el celular (sin desplazamiento horizontal)', !selOverflow && !selOverflow2);
+  await page.screenshot({ path: path.join(OUT, '7c-celular-selector.png'), fullPage: true });
 
   // Pestaña Datos: todos los partidos con datos (también sin cuotas), por liga.
   await page.click('.tabs button[data-tab="datos"]');

@@ -388,11 +388,11 @@ autorizadas).
   0.002 y sus apuestas con valor ganan) y la base de cada mercado y lado. El flujo
   *Archivo diario* lo vuelve a evaluar cada día (`docs/data/modelo/selector.json`,
   `scripts/historico/selector.mjs`).
-  Con los datos al 6/11 (archivo: 69 426 apuestas de 8 660 partidos en 19 días;
-  historial: 17 050 en 20 días) se probaron 884 patrones y **ninguno está aprobado**;
-  uno en observación (ambos anotan Sí con el estadístico y la casa en 45–50 %). La
-  simulación día a día de lo que habría marcado: 167 de 323, ROI −1.3 %. Lo que se ve
-  en la base:
+  Con los datos al 7/11 (archivo: 68 114 apuestas de 8 660 partidos en 20 días, cada
+  partido una vez; historial: 17 050 en 20 días) se probaron 882 patrones y **ninguno
+  está aprobado**; uno en observación (ambos anotan Sí con el estadístico y la casa en
+  45–50 %). La simulación día a día de lo que habría marcado: 137 de 262, ROI −1.0 %. Lo
+  que se ve en la base:
   - En los Más/Menos de jugador el Menos acierta más (54 % de 4 892 líneas, el Más 46 %),
     pero con la cuota media de 1.79 hace falta 56 %: pierde 4 %. En puntos y rebotes +
     asistencias queda cerca de cero (−1 %).
@@ -402,6 +402,53 @@ autorizadas).
     tampoco mejoró a la casa (0.6758 contra 0.6755 en 42 972 apuestas).
   - La red neuronal da lo mismo que el estadístico en casi todos los mercados (de sus 39
     redes corrigen 3), así que "los dos dicen Menos" no agrega información.
+  **Mejores apuestas por contexto** (arriba en la pestaña; no necesita lanzar el
+  análisis): ordena todas las líneas por jugar del día elegido (la más pareja de cada
+  mercado en Apuesta Total, de todos los partidos con cuotas publicadas) solo por su
+  contexto, sin la probabilidad del modelo ni el nivel de confianza. Se ven las mejores
+  del día o la mejor de cada partido, con su puntaje (el ROI que tuvieron las apuestas
+  con ese contexto) y lo que aporta cada nivel. `docs/js/analysis/contexto.js`:
+  - **Niveles**, en orden: mercado y lado, estadística del jugador, margen de la casa en
+    la línea, probabilidad de la casa, línea, movimiento de la cuota, país, liga, equipo
+    (el lado en los totales; con él o en contra en hándicap y ganador) y jugador. Cada
+    nivel explica lo que dejaron los anteriores y cada casilla (una liga, un equipo...)
+    se acerca a cero según cuántas apuestas tiene: efecto = suma / (apuestas + K).
+  - **K sale de los datos**: de cuánto varía de verdad el ROI entre las casillas del
+    nivel, medido solo entre partidos distintos (las apuestas de un mismo partido se
+    mueven juntas). Si las casillas no se distinguen del azar, el nivel queda en cero.
+  - **Un nivel entra en el puntaje solo si se comprueba**: cada día de prueba se ajusta
+    con los anteriores y se mira si el efecto del nivel acertó la dirección de lo que
+    quedaba sin explicar; entra con 5 días y 2 errores estándar de evidencia, sale si
+    baja de 1. El de mercado y lado está siempre. Así liga, equipo, jugador y
+    movimiento entran solos cuando haya evidencia, sin tocar el código.
+  - Usa todas las líneas del archivo, tengan o no probabilidad del estadístico (78 716
+    apuestas de 8 764 partidos al 7/11).
+  Hoy entran dos niveles: mercado y lado (diferencia real de 4.0 puntos de ROI entre
+  casillas) y margen de la casa (1.7). Entre ligas, países, líneas y jugadores la
+  diferencia real estimada es 0 (las que se ven en las tablas todavía no se distinguen de
+  la suerte); entre equipos sale 4.5, pero al probarla en días nuevos no acierta (−0.6
+  errores estándar) y queda fuera. Comprobado día a día (13 días, de cada línea su mejor
+  lado):
+
+  | Qué se apuesta | Acertadas | Hace falta | ROI |
+  |---|---|---|---|
+  | El mejor 2 % | 281 de 525 (53.5 %) | 53.1 % | +0.1 % (± 4.1) |
+  | El mejor 5 % | 690 de 1 301 (53.0 %) | 53.8 % | −1.7 % (± 2.8) |
+  | El mejor 10 % | 1 392 de 2 597 (53.6 %) | 54.3 % | −1.6 % (± 2.0) |
+  | El mejor 25 % | 3 435 de 6 484 (53.0 %) | 55.3 % | −4.2 % (± 1.4) |
+  | La mejor de cada partido | 2 701 de 5 294 (51.0 %) | 54.9 % | −7.1 % (± 1.3) |
+  | Todas | 13 479 de 25 920 (52.0 %) | 56.3 % | −7.8 % (± 0.7) |
+
+  Elegir por contexto recorta la pérdida unos 6 puntos frente a apostar cualquier
+  línea, casi todo por ir a los mercados donde la casa cobra menos margen (6.7 % en el
+  hándicap del básquet, 16.4 % en tarjetas); no llega a ganancia demostrada. La mejor de
+  cada partido no mejora: en muchos partidos solo hay mercados caros.
+  **Movimiento de la cuota**: la publicación guarda la primera lectura de la línea más
+  pareja de cada mercado (caché `archivo-cuotas/<fecha>-apertura.json`, no se pisa); el
+  archivo diario la lleva en cada partido (`k0a`: cuándo; `k0`: los mercados que
+  cambiaron) y la página la recibe en el archivo del día (`op`). Con la primera y la
+  última se sabe si la casa movió cada mercado a favor o en contra de cada lado; es un
+  nivel más del puntaje, sin datos todavía (empieza a juntarlos desde este cambio).
 - **Random Bets** (en Historial): eliges cuántas y el botón *Random Bets* las
   sortea entre todas las apuestas que mandó el análisis del día elegido arriba:
   los picks del estadístico y de la red neuronal (de todos los niveles; lo
@@ -754,6 +801,7 @@ docs/                 página web (Cloudflare Workers)
     teamstats.js      estadísticas promedio de cada equipo
     news.js           señales de las noticias para la red neuronal
     selector.js       selector de apuestas: catálogo de patrones, estadística y estados
+    contexto.js       selector: puntaje de contexto (niveles, ajuste y orden de las líneas del día)
   js/flashscore-link.js  partidos de Sofascore + datos de Flashscore (con la extensión)
   js/provider.js      lee los datos automáticos (data/fuente/)
   js/data-format.js   formato compacto de esos datos

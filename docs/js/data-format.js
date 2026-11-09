@@ -135,9 +135,11 @@ export const expandXg = (c) => ({ home: { xgFor: c.h[0], xgAgainst: c.h[1] }, aw
 
 // Archivo de un día y un deporte.
 // datos: ids de los partidos con su archivo de la pestaña Datos (datos/<id>.json).
-export function compactDay({ date, sport, generated, events, offers = {}, details = {}, xg = {}, datos = null }) {
+// open: { id: [primera lectura de sus cuotas (s), { mercado: [línea, lado 1, lado 2] }] }, la
+// línea más pareja de entonces en los mercados que cambiaron (selector: movimiento de la cuota).
+export function compactDay({ date, sport, generated, events, offers = {}, details = {}, xg = {}, datos = null, open = null }) {
   const map = (obj, fn) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, fn(v)]));
-  return { v: FORMAT_VERSION, date, sport, generated, events: events.map(compactEvent), offers: map(offers, compactOffers), details: map(details, (d) => compactDetails(d, sport)), xg: map(xg, compactXg), ...(datos ? { datos } : {}) };
+  return { v: FORMAT_VERSION, date, sport, generated, events: events.map(compactEvent), offers: map(offers, compactOffers), details: map(details, (d) => compactDetails(d, sport)), xg: map(xg, compactXg), ...(datos ? { datos } : {}), ...(open && Object.keys(open).length ? { op: open } : {}) };
 }
 
 export function expandDay(c) {
@@ -150,6 +152,7 @@ export function expandDay(c) {
     offers: map(c.offers, expandOffers),
     details: map(c.details, expandDetails),
     xg: map(c.xg, expandXg),
+    open: map(c.op, ([t, k]) => ({ t, k: k || {} })),
     // Archivos de antes: solo tenían datos los partidos con cuotas (los de details).
     datos: new Set(c.datos || Object.keys(c.details || {})),
   };
