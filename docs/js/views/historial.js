@@ -170,6 +170,17 @@ const fatigueLine = (e) => h('li', {}, pill(e.status), h('b', {}, withPos(e)), h
 
 // Errores de cuota guardados del día (de cualquier método).
 // Error de cuota dentro de su partido: cuota, lo que dicen los datos y los enfrentamientos.
+// % de la apuesta que dio el análisis: el guardado con el error (probs) o, en los días de
+// antes, el del pick o "Con valor" con el mismo partido, mercado, lado y línea. Una vez
+// si los dos métodos dicen lo mismo; si no, "Est. 62% · Red 58%". Sin dato: nada.
+function errorProb(e) {
+  const probs = e.probs || PROB_OF.get(`${e.eventId}|${e.market}|${e.sel}|${e.line}`) || {};
+  const list = Object.entries(probs).filter(([, p]) => Number.isFinite(p));
+  if (!list.length) return '';
+  if (list.every(([, p]) => Math.abs(p - list[0][1]) < 0.005)) return ` · ${pct(list[0][1])}`;
+  return ` · ${list.map(([m, p]) => `${TAG[m] || m} ${pct(p)}`).join(' · ')}`;
+}
+
 function errorLine(e) {
   const data = e.kind === 'margin' ? `diferencia ${e.avg > 0 ? '+' : ''}${e.avg}` : `prom. ${e.avg}`;
   const h2h = e.h2h ? ` · enfrent. ${e.kind === 'margin' && e.h2h.avg > 0 ? '+' : ''}${e.h2h.avg} (${e.h2h.hits} de ${e.h2h.of})` : '';
@@ -178,7 +189,7 @@ function errorLine(e) {
     {},
     pill(e.status),
     h('b', {}, withPos(e)),
-    h('span', { class: 'note' }, ` @ ${e.odds.toFixed(2)} ${BOOKMAKERS[e.source] || e.source} · ${data} · ${e.hits} de ${e.of}${h2h}`),
+    h('span', { class: 'note' }, ` @ ${e.odds.toFixed(2)} ${BOOKMAKERS[e.source] || e.source}${errorProb(e)} · ${data} · ${e.hits} de ${e.of}${h2h}`),
     e.noData ? h('span', { class: 'note' }, ' · sin datos para liquidarla') : null,
   );
 }
@@ -867,6 +878,14 @@ const dayEvents = (day) => {
   const events = Object.assign({}, ...(day.analyses || []).map((a) => a.events || {}));
   const info = dayPlayers(day);
   PLAYERS.set(events, info);
+  // % de cada pick y "Con valor" de cada método (para los errores de cuota guardados sin él).
+  for (const [m, lists] of latestByMethod(day)) {
+    for (const p of [...lists.picks.values(), ...lists.valuePicks.values()]) {
+      if (!Number.isFinite(p.p)) continue;
+      const k = `${p.eventId}|${p.market}|${p.sel}|${p.line}`;
+      PROB_OF.set(k, { ...(PROB_OF.get(k) || {}), [m]: p.p });
+    }
+  }
   // Posición de cada jugador del día (para las apuestas guardadas sin ella, p. ej. sorteos viejos).
   for (const b of [...(day.analyses || []).flatMap((a) => a.picks || []), ...(day.errores || []), ...(day.erroresGrid || [])]) {
     const pos = isPlayerMarket(b.market) ? info(b)?.pos : null;
@@ -877,6 +896,7 @@ const dayEvents = (day) => {
 
 // Letra de la posición (G, F o C) al lado del nombre del jugador, en todo el Historial.
 const POS_OF = new Map(); // 'partido|jugador' -> posición
+const PROB_OF = new Map(); // 'partido|mercado|lado|línea' -> { método: % } de los picks del día
 const posTag = (pos) => (pos ? h('span', { class: 'pos-tag', title: POSITION_NAME[pos] || pos }, pos) : null);
 const posOfBet = (b) => (isPlayerMarket(b?.market) ? b.pl?.pos || POS_OF.get(`${b.eventId}|${playerOf(b.market)}`) || null : null);
 // Texto de una apuesta con la letra después del nombre: "AJ Dybantsa [F]: Menos de 1.5 triples".
