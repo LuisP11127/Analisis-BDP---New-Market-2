@@ -170,3 +170,23 @@ test('titular o suplente: rol habitual de sus últimos partidos (ESPN y Sofascor
     ['C', null, null],
   ]);
 });
+
+test('betAverage: promedio del jugador y de los equipos, o lo esperado por el modelo', async () => {
+  const { betAverage: a } = await import('../docs/js/history.js');
+  const text = (m, f, sel) => a(m, f, sel)?.text ?? null;
+  assert.equal(text('OU.pl_pa#Cade Cunningham', ['Cade Cunningham (Detroit Pistons): 30 puntos + asistencias por partido en sus últimos 10 (desvío 7.3) · 32.8 min']), 'prom. 30');
+  assert.equal(text('OU.pl_3pm#AJ Dybantsa', ['AJ Dybantsa (Washington Wizards): 0.8 triples anotados por partido en sus últimos 6 (desvío 0.9) · 31.5 min']), 'prom. 0.8');
+  const corners = ['Forma: x', 'córners por partido: Sabadell 5.6 (recibe 3.9) · Real Sociedad B 4.9 (recibe 4.5)'];
+  assert.equal(text('OU.corners', corners), 'prom. 9.45', '(5.6 + 4.5) / 2 + (4.9 + 3.9) / 2');
+  assert.equal(text('HCP.corners', ['córners por partido: Abha 3.6 (recibe 4.9) · Al-Ittihad FC 6 (recibe 3.8)'], 'home'), 'prom. dif. −1.75');
+  assert.equal(text('HCP.corners', ['córners por partido: Abha 3.6 (recibe 4.9) · Al-Ittihad FC 6 (recibe 3.8)'], 'away'), 'prom. dif. +1.75', 'la del equipo elegido');
+  assert.equal(text('OU', ['Esperado: 81 – 72 (total 153.1)']), 'esperado 153.1');
+  assert.equal(text('OU', ['Esperado: 1.60 – 1.04 (con xG)']), 'esperado 2.64');
+  assert.equal(text('HCP', ['Esperado: 1.09 – 1.52 (con xG)']), 'esperado dif. −0.43');
+  assert.equal(text('ML', ['Esperado: 4.95 – 5.33']), 'esperado dif. −0.38');
+  assert.equal(text('ML', ['Esperado: 4.95 – 5.33'], 'away'), 'esperado dif. +0.38');
+  assert.equal(text('BTTS', ['Esperado: 1.60 – 1.04 (con xG)']), 'esperado 1.60 – 1.04');
+  assert.equal(text('OU@h1', ['Esperado: 81 – 72 (total 153.1)']), null, 'el 1.er tiempo no tiene promedio en los factores');
+  assert.equal(text('OU.corners@h1', corners), null);
+  assert.equal(text('OU', []), null);
+});

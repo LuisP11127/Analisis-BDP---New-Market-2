@@ -96,7 +96,22 @@ export class ErroresView {
     const settings = { ...this.st }; // los de ahora: se pueden cambiar mientras lee los datos
     await this.prepare();
     const a = this.analysis();
-    return a ? E.trackedErrors(this.errors(settings), { ...settings, run: a.run, created: a.created }) : [];
+    return a ? this.withProbs(E.trackedErrors(this.errors(settings), { ...settings, run: a.run, created: a.created }), a) : [];
+  }
+
+  // % que le dio a cada error el análisis de cada método (el estadístico y la red
+  // neuronal de esta corrida), para verlo en el Historial: probs: { estadistico, red_neuronal }.
+  withProbs(list, a) {
+    const r3 = (x) => Math.round(x * 1000) / 1000;
+    const runs = Object.entries(this.app.state.analyses).filter(([, x]) => x?.run === a.run && x.candidates);
+    return list.map((e) => {
+      const probs = {};
+      for (const [method, x] of runs) {
+        const c = x.candidates.find((c) => String(c.eventId) === String(e.eventId) && c.market === e.market && c.sel === e.sel && c.line === e.line);
+        if (Number.isFinite(c?.p)) probs[method] = r3(c.p);
+      }
+      return Object.keys(probs).length ? { ...e, probs } : e;
+    });
   }
 
   // Errores de las 18 combinaciones de lugar, partidos y exigencia (errores.GRID) para
@@ -104,7 +119,7 @@ export class ErroresView {
   async trackGrid() {
     await this.prepare();
     const a = this.analysis();
-    return a && this.loadedRun === a.run ? E.gridErrors(a, (id) => this.data.get(id) || null, { run: a.run, created: a.created }) : [];
+    return a && this.loadedRun === a.run ? this.withProbs(E.gridErrors(a, (id) => this.data.get(id) || null, { run: a.run, created: a.created }), a) : [];
   }
 
   errors(settings = this.st) {
