@@ -456,6 +456,47 @@ export function betFilter({ level = 'sinbaja', status = 'todas' } = {}) {
 // Jugador de un Más/Menos de jugador ('OU.pl_pts#LeBron James' → 'LeBron James').
 export const playerOf = (market) => String(market).split('#')[1] || '';
 
+// Promedio de una apuesta para el Historial, de los factores de su pick:
+//  - jugador: lo que promedia en sus últimos partidos ("prom. 25.5");
+//  - córners, tarjetas, tiros al arco y remates del partido: el promedio de lo que hace
+//    cada equipo y lo que recibe su rival ("prom. 9.4"; en el hándicap, la diferencia del
+//    equipo elegido: "prom. dif. +1.2");
+//  - goles, puntos y carreras del partido: el marcador esperado del modelo, que no es un
+//    promedio ("esperado 2.64"; hándicap y ganador, la diferencia del equipo elegido
+//    (sel): "esperado dif. +0.56"; ambos marcan:
+//    "esperado 1.60 – 1.04").
+// El 1.er tiempo y lo que no tiene factores: null. → { label, text } (text: "prom. 25.5").
+const num = (s) => Number(String(s).replace(',', '.'));
+const fmtAvg = (x) => String(Math.round(x * 100) / 100);
+const fmtDiff = (x) => `${x > 0 ? '+' : ''}${fmtAvg(x)}`.replace('-', '−');
+export function betAverage(market, factors = [], sel = 'home') {
+  const sign = sel === 'away' ? -1 : 1;
+  const list = (factors || []).map(String);
+  if (isPlayerMarket(market)) {
+    const m = list.map((f) => /^.+? \(.+?\): (-?[\d.]+) .+? por partido en sus últimos \d+/.exec(f)).find(Boolean);
+    return m ? { label: 'prom.', text: `prom. ${fmtAvg(num(m[1]))}` } : null;
+  }
+  const spec = parseMarketId(market);
+  if (!spec || spec.scope !== 'ft' || spec.team) return null;
+  if (spec.stat !== 'score') {
+    const m = list.map((f) => /por partido: .+? (-?[\d.]+) \(recibe (-?[\d.]+)\) · .+? (-?[\d.]+) \(recibe (-?[\d.]+)\)/.exec(f)).find(Boolean);
+    if (!m) return null;
+    const [hf, ha, af, aa] = m.slice(1, 5).map(num);
+    const home = (hf + aa) / 2;
+    const away = (af + ha) / 2;
+    if (spec.t === 'OU') return { label: 'prom.', text: `prom. ${fmtAvg(home + away)}` };
+    if (spec.t === 'HCP') return { label: 'prom.', text: `prom. dif. ${fmtDiff(sign * (home - away))}` };
+    return null;
+  }
+  const m = list.map((f) => /^Esperado: (-?[\d.]+) – (-?[\d.]+)(?: \(total (-?[\d.]+)\))?/.exec(f)).find(Boolean);
+  if (!m) return null;
+  const [home, away] = [num(m[1]), num(m[2])];
+  if (spec.t === 'OU') return { label: 'esperado', text: `esperado ${fmtAvg(m[3] != null ? num(m[3]) : home + away)}` };
+  if (spec.t === 'HCP' || spec.t === 'ML') return { label: 'esperado', text: `esperado dif. ${fmtDiff(sign * (home - away))}` };
+  if (spec.t === 'BTTS') return { label: 'esperado', text: `esperado ${m[1]} – ${m[2]}` };
+  return null;
+}
+
 // Orden de las apuestas de un partido: por tipo de mercado (el de la lista) y por texto.
 export const compareBets = (a, b) => compareTypes(marketTypeOf(a.sport, a.market), marketTypeOf(b.sport, b.market)) || String(a.label).localeCompare(String(b.label), 'es');
 

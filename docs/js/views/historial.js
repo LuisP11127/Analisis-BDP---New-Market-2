@@ -7,7 +7,7 @@
 // por jugador), filtrado por nivel y por resultado.
 import { MIN_REAL_TEST, MIN_SAMPLES } from '../analysis/neural.js';
 import { archiveResults, BOOKMAKERS, CALIBRATION_RESULTS, isCalibrated, isPlayerMarket, LEVELS, MAIN_LEVELS } from '../analysis/picks.js';
-import { addSides, betFilter, byMarketType, compareBets, CURRENT_VERSION, dayBets, DRAW_KINDS, DRAW_LEVELS, drawKind, drawLabel, dayPlayers, emptyMethodStats, hitRate, isCurrentMarket, latestByMethod, LEVEL_FILTERS, marketBets, playerOf, RANDOM_ORIGINS, randomPool, roi, sideOf, SIDES, sideStats, sidesOf, sortedMarketTypes, statsOf, STATUS_FILTERS, totals, versionOf } from '../history.js';
+import { addSides, betFilter, byMarketType, compareBets, CURRENT_VERSION, dayBets, DRAW_KINDS, DRAW_LEVELS, drawKind, betAverage, drawLabel, dayPlayers, emptyMethodStats, hitRate, isCurrentMarket, latestByMethod, LEVEL_FILTERS, marketBets, playerOf, RANDOM_ORIGINS, randomPool, roi, sideOf, SIDES, sideStats, sidesOf, sortedMarketTypes, statsOf, STATUS_FILTERS, totals, versionOf } from '../history.js';
 import { fatigueText } from '../analysis/cansancio.js';
 import { POSITION_NAME } from '../analysis/players.js';
 import { ACTIVE_SPORTS, sportOf } from '../sports.js';
@@ -803,7 +803,7 @@ function legLine(l, extra = [], after = []) {
     ...extra,
     h('span', {}, `${sport.icon} ${l.match} (${fmtTime(l.start)}): `),
     h('b', {}, withPos(l)),
-    h('span', { class: 'note' }, score),
+    h('span', { class: 'note' }, `${avgNote(l)}${score}`),
     ...after,
     l.noData ? h('span', { class: 'note' }, ' · sin datos para liquidarla') : null,
   );
@@ -863,7 +863,7 @@ function betLine(b, name = '', ambos = false) {
     {},
     pill(b.status),
     h('b', {}, label),
-    h('span', { class: 'note' }, `@ ${b.odds.toFixed(2)} ${BOOKMAKERS[b.source] || b.source || ''}`),
+    h('span', { class: 'note' }, `@ ${b.odds.toFixed(2)} ${BOOKMAKERS[b.source] || b.source || ''}${avgNote(b)}`),
     opinions,
     b.noData ? h('span', { class: 'note' }, ' · sin datos para liquidarla') : null,
     isCurrentMarket(b) ? null : h('span', { class: 'note' }, ' · mercado que ya no se analiza: no cuenta en los resultados'),
@@ -878,6 +878,8 @@ const dayEvents = (day) => {
   const events = Object.assign({}, ...(day.analyses || []).map((a) => a.events || {}));
   const info = dayPlayers(day);
   PLAYERS.set(events, info);
+  // Factores de cada pick (el promedio de las apuestas que no los guardan).
+  for (const a of day.analyses || []) for (const p of a.picks || []) if (p.factors?.length) FACTORS_OF.set(`${p.eventId}|${p.market}`, p.factors);
   // % de cada pick y "Con valor" de cada método (para los errores de cuota guardados sin él).
   for (const [m, lists] of latestByMethod(day)) {
     for (const p of [...lists.picks.values(), ...lists.valuePicks.values()]) {
@@ -897,6 +899,14 @@ const dayEvents = (day) => {
 // Letra de la posición (G, F o C) al lado del nombre del jugador, en todo el Historial.
 const POS_OF = new Map(); // 'partido|jugador' -> posición
 const PROB_OF = new Map(); // 'partido|mercado|lado|línea' -> { método: % } de los picks del día
+const FACTORS_OF = new Map(); // 'partido|mercado' -> factores del pick (de donde sale el promedio)
+// " · prom. 25.5" (o " · esperado 2.64"): de los factores de la apuesta o, si no los
+// guarda ("Con valor", combinadas, sorteos), los del pick del mismo partido y mercado.
+function avgNote(b) {
+  const factors = b.factors?.length ? b.factors : FACTORS_OF.get(`${b.eventId}|${b.market}`);
+  const a = factors ? betAverage(b.market, factors, b.sel) : null;
+  return a ? ` · ${a.text}` : '';
+}
 const posTag = (pos) => (pos ? h('span', { class: 'pos-tag', title: POSITION_NAME[pos] || pos }, pos) : null);
 const posOfBet = (b) => (isPlayerMarket(b?.market) ? b.pl?.pos || POS_OF.get(`${b.eventId}|${playerOf(b.market)}`) || null : null);
 // Texto de una apuesta con la letra después del nombre: "AJ Dybantsa [F]: Menos de 1.5 triples".
