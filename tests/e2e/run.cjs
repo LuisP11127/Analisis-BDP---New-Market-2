@@ -261,7 +261,8 @@ async function withoutExtension(browser, errors) {
       walk: { days: [[DAY, 0.7, 10, 8, 0.4, 100]], total: { n: 10, w: 8, hit: 0.8, low: 0.72, odds: 1.25, need: 0.8, roi: -0.02, daysOk: 1, daysWith: 1, of: 100 } },
       bands: [[0.7, { n: 10, w: 8, hit: 0.8, low: 0.72, odds: 1.25, need: 0.8, roi: -0.02 }]],
       markets: [['football~BTTS~no', 10, 8, 1.25]],
-      evens: { all: { n: 90, w: 46, hit: 0.51 }, top: { n: 5, w: 3, hit: 0.6 } },
+      normal: { odds: 1.5, tops: [[5, { n: 50, w: 28, hit: 0.56, low: 0.5, odds: 1.7, need: 0.59, roi: -0.05, daysOk: 3, daysWith: 10 }], [10, { n: 100, w: 56, hit: 0.56, low: 0.5, odds: 1.7, need: 0.59, roi: -0.05, daysOk: 3, daysWith: 10 }]] },
+      evens: { odds: 1.4, all: { n: 90, w: 46, hit: 0.51 }, top: { n: 5, w: 3, hit: 0.6 } },
     },
     // Puntaje de contexto: el Más de goles y el No de ambos anotan rinden más.
     context: {
@@ -372,12 +373,21 @@ async function withoutExtension(browser, errors) {
   );
   // Selección 70 %: de lo que lanzó el análisis, solo las que pasan el umbral de acierto estimado.
   const hitText = await page.textContent('#tab-selector .panel:has(h3:has-text("Selección 70 %"))');
-  const hitRows = await page.$$eval('#tab-selector .sel-picked .mrow', (els) => els.map((e) => e.textContent));
+  const hitRows = await page.$eval('#tab-selector .sel-picked', (el) => [...el.querySelectorAll('.mrow')].map((e) => e.textContent));
   const estimates = hitRows.map((t) => Number((t.match(/Acierto estimado (\d+)%/) || [])[1]));
   check(
     'Selector: la selección 70 % deja solo las apuestas del análisis con acierto estimado sobre el umbral',
     /8 de 10 elegidas acertaron/.test(hitText) && hitRows.length > 0 && estimates.every((x) => x >= 70) && estimates.every((x, i) => i === 0 || x <= estimates[i - 1]) && /elegidas de \d+ apuestas/.test(hitText) && /hace falta/.test(hitRows[0]),
     `${hitRows.length} elegidas · ${estimates.join(', ')} · ${(hitText.match(/\d+ elegidas de \d+ apuestas de \d+ partidos/) || [''])[0]}`,
+  );
+  // Las más probables a cuota normal: una por partido, de cualquier mercado, con su acierto real a la vista.
+  const normalText = await page.textContent('#tab-selector .panel:has(h3:has-text("Selección 70 %"))');
+  const lists = await page.$$eval('#tab-selector .panel:has(h3:has-text("Selección 70 %")) .sel-picked', (els) => els.map((e) => [...e.querySelectorAll('.mrow')].map((r) => r.querySelector('.mrow-head span').textContent + '|' + r.querySelector('.odds').textContent)));
+  const normalRows = lists[1] || [];
+  check(
+    'Selector: lista de las más probables a cuota normal, una por partido, con su acierto comprobado',
+    /Las más probables a cuota 1\.50 o más/.test(normalText) && /acertaron 56 de 100 \(56%\)/.test(normalText) && normalRows.length > 0 && normalRows.every((t) => Number(t.split('|')[1]) >= 1.5) && new Set(normalRows.map((t) => t.split('|')[0])).size === normalRows.length,
+    `${normalRows.length} apuestas · ${normalRows.join(' · ').slice(0, 160)}`,
   );
   // Mejores apuestas por contexto: todas las líneas por jugar del día, sin depender del análisis.
   await page.waitForSelector('#tab-selector .sel-context .mrow', { timeout: 15000 });

@@ -435,6 +435,34 @@ autorizadas).
     1 816; 1 día de 14 llegó a 70 %). Un 70 % a cuota 1.70 sería ganar unos 20 puntos
     por apuesta sobre la casa; no aparece. Si algún dato nuevo (p. ej. el movimiento de
     la cuota) empieza a separarlas, entran solas al pasar el umbral.
+  - **Las más probables a cuota normal** (debajo, en el mismo panel): de cualquier mercado,
+    una por partido, las 5, 10 o 20 de mayor acierto estimado con cuota 1.50 o más. No
+    llegan a 70 %: comprobado día a día, las 10 mejores de cada día acertaron 83 de 150
+    (55.3 %), cuota media 1.71, resultado −5.9 %; 4 de 15 días llegaron a 70 %.
+  **Con los históricos** (`scripts/historico/contexto-historico.mjs`, solo lee): la misma
+  prueba de contexto con años de partidos y sus cuotas reales de cierre, validada mes a
+  mes.
+
+  | | Partidos | Acierto con cuota 1.30–1.40 | 1.40–1.50 | 1.50–1.60 | ¿Liga? | ¿Equipo? |
+  |---|---|---|---|---|---|---|
+  | Fútbol (2024-26) | 51 722 | 70.5 % | 64.5 % | 61.1 % | no (1.5) | no (0.8) |
+  | NBA, Euroliga, ACB (2018-26) | 15 188 | 72.9 % | 65.6 % | 60.4 % | no (1.0) | no (0.4) |
+  | MLB (2020-26) | 15 484 | 71.8 % | 66.7 % | 62.0 % | – | no (−1.1) |
+
+  (Entre paréntesis, los errores estándar de evidencia en los meses de prueba; hacen
+  falta 2.) Ni la liga ni el equipo rinden distinto de forma estable de un mes al
+  siguiente: la diferencia real estimada es de 1 a 2 puntos de ROI y no se confirma. El
+  70 % aparece solo por debajo de cuota 1.40, en los tres deportes. Eligiendo por
+  contexto, el fútbol llega a quedar parejo con esas cuotas (el mejor 5 %: 53.6 % de
+  acierto con 53.8 % necesario, −0.3 % ± 1.2, frente a −4.7 % de todas). Diferencias de
+  lado que sí se ven con mucha muestra: tarjetas Menos (55.2 % en 12 333, +2.0 %; el Más,
+  −16.9 %), ambos anotan Sí (−4.0 %) frente a No (−9.9 %), goles Más (−5.0 %) frente a
+  Menos (−7.3 %).
+  **Mejor cuota entre las dos casas** (1 273 líneas que ofrecen ambas, con resultado):
+  el margen de Apuesta Total es 7.9 %, el de Betano 6.1 % y tomando siempre la mejor de
+  las dos, 5.5 %. Betano paga más en el 73 % de los lados (98 % en hándicap de goles y en
+  tarjetas, donde su margen es 4.0 % y 6.8 % frente a 9.1 % y 15.1 %). Mejora el dinero
+  unos 2 puntos; no cambia el acierto. Los picks ya salen con la mejor cuota.
   **Mejores apuestas por contexto** (arriba en la pestaña; no necesita lanzar el
   análisis): ordena todas las líneas por jugar del día elegido (la más pareja de cada
   mercado en Apuesta Total, de todos los partidos con cuotas publicadas) solo por su
@@ -745,6 +773,7 @@ node scripts/historico/archivo-diario.mjs [días]          # archivo de Flashsco
 node scripts/historico/calibracion.mjs                   # calibra los mercados sin calibrar con el archivo (docs/data/modelo/calibracion.json)
 node scripts/historico/casas.mjs [--desde AAAA-MM-DD]   # Apuesta Total frente a Betano con los resultados del archivo (solo lee)
 node scripts/historico/selector.mjs                     # evalúa los patrones del selector (docs/data/modelo/selector.json)
+node --max-old-space-size=7000 scripts/historico/contexto-historico.mjs football|basketball|baseball   # contexto con los históricos (solo lee)
 ```
 
 ## Cómo se usa

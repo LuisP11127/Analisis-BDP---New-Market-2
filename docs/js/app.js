@@ -75,7 +75,7 @@ const app = {
     network: null,
     selector: undefined, // docs/data/modelo/selector.json (null: no hay; undefined: sin leer)
     selectorDay: null, // partidos publicados del día elegido, de todos los deportes: { date, days }
-    selectorView: { mode: 'dia', sport: 'todos', n: 20 }, // Selector: mejores apuestas por contexto
+    selectorView: { mode: 'dia', sport: 'todos', n: 20, top: 10 }, // Selector: mejores apuestas por contexto
     openDays: new Set(),
     dayCache: new Map(),
     localFiles: 0,

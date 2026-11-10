@@ -271,6 +271,8 @@ const HIT_BANDS = [0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 1.01];
 // mismo exigiendo cuotas mínimas más altas, para ver hasta qué cuota se sostiene el objetivo.
 const FRONTIER = [1.15, 1.2, 1.25, 1.3, 1.4, 1.5];
 const EVEN_ODDS = 1.4; // desde aquí la casa ya no da la apuesta por casi hecha
+const NORMAL_ODDS = 1.5; // "cuota normal": la lista de las más probables de cada día
+const NORMAL_TOPS = [5, 10, 20];
 export function hitWalk(bets, { target = TARGET, minOdds = MIN_ODDS } = {}) {
   const done = bets.filter((b) => b.src === 'h' && (b.win === 0 || b.win === 1) && usable(b));
   const dates = [...new Set(done.map((b) => b.date))].sort();
@@ -330,6 +332,26 @@ export function hitWalk(bets, { target = TARGET, minOdds = MIN_ODDS } = {}) {
       const x = simulate(min);
       return [min, { ok: x.final.ok, threshold: x.final.threshold, ...x.total }];
     }),
+    // Las N de mayor acierto estimado de cada día a cuota normal, una por partido.
+    normal: {
+      odds: NORMAL_ODDS,
+      tops: NORMAL_TOPS.map((k) => {
+        const picked = [];
+        const rows = [];
+        for (const d of test) {
+          const seen = new Set();
+          const list = all
+            .filter((x) => x.bet.date === d && x.bet.odds >= NORMAL_ODDS)
+            .sort((a, b) => b.p - a.p)
+            .filter((x) => !seen.has(x.bet.ev) && seen.add(x.bet.ev))
+            .slice(0, k)
+            .map((x) => x.bet);
+          picked.push(...list);
+          if (list.length) rows.push(list.reduce((n, b) => n + b.win, 0) / list.length);
+        }
+        return [k, { ...sum(picked), daysOk: rows.filter((x) => x >= target).length, daysWith: rows.length }];
+      }),
+    },
     evens: { odds: EVEN_ODDS, all: sum(evens.map((x) => x.bet)), top: sum(evens.slice(0, Math.ceil(evens.length * 0.05)).map((x) => x.bet)) },
   };
 }

@@ -127,6 +127,31 @@ function hitPanel(app, sel) {
     ),
     chosen.length ? h('div', { class: 'sel-picked' }, chosen.map((x) => hitRow(x, events))) : h('p', { class: 'note' }, 'Ninguna apuesta de este análisis llega al umbral.'),
   );
+  // Las más probables a cuota normal: una por partido, de cualquier mercado.
+  const normal = hit.normal;
+  if (normal?.tops?.length) {
+    const k = normal.tops.some(([n]) => n === state.selectorView.top) ? state.selectorView.top : normal.tops[0][0];
+    const record = normal.tops.find(([n]) => n === k)[1];
+    const seen = new Set();
+    const best = all
+      .filter((b) => b.odds >= normal.odds)
+      .map((bet) => ({ bet, p: predict(hit.model, bet) }))
+      .sort((a, b) => b.p - a.p)
+      .filter((x) => !seen.has(x.bet.ev) && seen.add(x.bet.ev))
+      .slice(0, k);
+    const res = best.filter((x) => x.bet.win === 0 || x.bet.win === 1);
+    panel.append(
+      h('h4', { class: 'sel-sport' }, `Las más probables a cuota ${normal.odds.toFixed(2)} o más`),
+      h(
+        'p',
+        { class: 'note' },
+        `De cualquier mercado, una por partido: las ${k} con mayor acierto estimado. No llegan a ${goal} %: comprobado día a día, las ${k} mejores de cada día acertaron ${record.w} de ${record.n} (${pct(record.hit)}), con cuota media ${record.odds.toFixed(2)} (hace falta ${pct(record.need)}; resultado ${roiText(record.roi)}). Llegaron a ${goal} % o más en ${record.daysOk} de ${record.daysWith} días: pasa, pero por suerte y no todos los días.`,
+        res.length ? ` De este día ya resueltas: ${res.filter((x) => x.bet.win === 1).length} de ${res.length}.` : '',
+      ),
+      h('div', { class: 'toolbar' }, segmented('Cuántas', normal.tops.map(([n]) => [n, String(n)]), k, (id) => app.setSelectorView({ top: id }))),
+      best.length ? h('div', { class: 'sel-picked' }, best.map((x) => hitRow(x, events))) : h('p', { class: 'note' }, 'Este análisis no tiene apuestas a esa cuota.'),
+    );
+  }
   return panel;
 }
 
