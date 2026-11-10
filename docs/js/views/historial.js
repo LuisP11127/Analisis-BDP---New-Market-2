@@ -166,7 +166,7 @@ function cansancioPanel(s) {
     rows.length ? statsTable(rows) : h('p', { class: 'note' }, 'Todavía no hay partidos marcados (unos 16 por temporada).'),
   );
 }
-const fatigueLine = (e) => h('li', {}, pill(e.status), h('b', {}, e.label), h('span', { class: 'note' }, ` @ ${e.odds.toFixed(2)} ${BOOKMAKERS[e.source] || e.source} · ${fatigueText(e.rest)}`), e.noData ? h('span', { class: 'note' }, ' · sin datos para liquidarla') : null);
+const fatigueLine = (e) => h('li', {}, pill(e.status), h('b', {}, withPos(e)), h('span', { class: 'note' }, ` @ ${e.odds.toFixed(2)} ${BOOKMAKERS[e.source] || e.source} · ${fatigueText(e.rest)}`), e.noData ? h('span', { class: 'note' }, ' · sin datos para liquidarla') : null);
 
 // Errores de cuota guardados del día (de cualquier método).
 // Error de cuota dentro de su partido: cuota, lo que dicen los datos y los enfrentamientos.
@@ -177,7 +177,7 @@ function errorLine(e) {
     'li',
     {},
     pill(e.status),
-    h('b', {}, e.label),
+    h('b', {}, withPos(e)),
     h('span', { class: 'note' }, ` @ ${e.odds.toFixed(2)} ${BOOKMAKERS[e.source] || e.source} · ${data} · ${e.hits} de ${e.of}${h2h}`),
     e.noData ? h('span', { class: 'note' }, ' · sin datos para liquidarla') : null,
   );
@@ -791,7 +791,7 @@ function legLine(l, extra = [], after = []) {
     pill(l.status),
     ...extra,
     h('span', {}, `${sport.icon} ${l.match} (${fmtTime(l.start)}): `),
-    h('b', {}, l.label),
+    h('b', {}, withPos(l)),
     h('span', { class: 'note' }, score),
     ...after,
     l.noData ? h('span', { class: 'note' }, ' · sin datos para liquidarla') : null,
@@ -836,7 +836,7 @@ const foldHead = (title, bets, extra = '') => [
 // si la mandó uno, y los dos por separado si no coinciden). name: el jugador del
 // bloque, que se quita del texto.
 function betLine(b, name = '', ambos = false) {
-  const label = name && String(b.label).startsWith(`${name}: `) ? b.label.slice(name.length + 2) : b.label;
+  const label = name && String(b.label).startsWith(`${name}: `) ? b.label.slice(name.length + 2) : withPos(b);
   const methods = Object.keys(b.by);
   const first = b.by[methods[0]];
   const same = methods.every((m) => b.by[m].level === first.level && Math.abs(b.by[m].p - first.p) < 0.005);
@@ -865,9 +865,28 @@ function betLine(b, name = '', ambos = false) {
 const PLAYERS = new WeakMap();
 const dayEvents = (day) => {
   const events = Object.assign({}, ...(day.analyses || []).map((a) => a.events || {}));
-  PLAYERS.set(events, dayPlayers(day));
+  const info = dayPlayers(day);
+  PLAYERS.set(events, info);
+  // Posición de cada jugador del día (para las apuestas guardadas sin ella, p. ej. sorteos viejos).
+  for (const b of [...(day.analyses || []).flatMap((a) => a.picks || []), ...(day.errores || []), ...(day.erroresGrid || [])]) {
+    const pos = isPlayerMarket(b.market) ? info(b)?.pos : null;
+    if (pos) POS_OF.set(`${b.eventId}|${playerOf(b.market)}`, pos);
+  }
   return events;
 };
+
+// Letra de la posición (G, F o C) al lado del nombre del jugador, en todo el Historial.
+const POS_OF = new Map(); // 'partido|jugador' -> posición
+const posTag = (pos) => (pos ? h('span', { class: 'pos-tag', title: POSITION_NAME[pos] || pos }, pos) : null);
+const posOfBet = (b) => (isPlayerMarket(b?.market) ? b.pl?.pos || POS_OF.get(`${b.eventId}|${playerOf(b.market)}`) || null : null);
+// Texto de una apuesta con la letra después del nombre: "AJ Dybantsa [F]: Menos de 1.5 triples".
+function withPos(b) {
+  const pos = posOfBet(b);
+  const name = pos ? playerOf(b.market) : '';
+  const label = String(b.label ?? '');
+  if (!pos || !label.startsWith(name)) return label;
+  return [name, posTag(pos), label.slice(name.length)];
+}
 
 // " · Washington Wizards (visita) · Base / escolta (G) · Titular (8 de 10)"; sin posición,
 // "· sin posición"; sin dato de titular, nada.
@@ -889,7 +908,7 @@ function matchFold(app, id, ev, bets, line, infoOf = () => null) {
     ? [
         team.length ? [h('div', { class: 'fold-sub' }, 'Equipo'), teamList] : null,
         h('div', { class: 'fold-sub' }, `Jugadores (${players.length})`),
-        players.map(([name, list]) => fold(app, `${id}|${name}`, false, foldHead(h('span', { class: 'fold-name' }, name, playerNote(infoOf(list[0]))), list), h('ul', { class: 'leg-list' }, list.sort(compareBets).map((b) => line(b, name))), 'hist-player')),
+        players.map(([name, list]) => fold(app, `${id}|${name}`, false, foldHead(h('span', { class: 'fold-name' }, name, posTag(infoOf(list[0])?.pos || posOfBet(list[0])), playerNote(infoOf(list[0]))), list), h('ul', { class: 'leg-list' }, list.sort(compareBets).map((b) => line(b, name))), 'hist-player')),
       ]
     : teamList;
   const head = h('span', { class: 'fold-name' }, h('b', {}, `${ev.home} vs ${ev.away}`), h('span', { class: 'note' }, ` ${fmtTime(ev.start)}${scoreOf(bets)}`));

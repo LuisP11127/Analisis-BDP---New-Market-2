@@ -53,9 +53,10 @@ const logsOf = (ev, league) => {
   return logs.get(ev.id);
 };
 
-// Todas las apuestas de un día (también las patas de las combinadas).
+// Todas las apuestas de un día (también las patas de las combinadas y los sorteos de
+// Random Bets).
 function allBets(day) {
-  const out = [...(day.errores || []), ...(day.erroresGrid || [])];
+  const out = [...(day.errores || []), ...(day.erroresGrid || []), ...(day.random || []).flatMap((r) => r.bets || [])];
   for (const a of day.analyses || []) {
     out.push(...(a.picks || []), ...(a.valuePicks || []));
     for (const k of [...(a.combos || []), ...(a.valueCombos || [])]) out.push(...(k.legs || []));

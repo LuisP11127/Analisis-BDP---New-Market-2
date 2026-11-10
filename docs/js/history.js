@@ -706,7 +706,12 @@ export function dayPlayers(day) {
       if (old.starter == null && pl.starter != null) Object.assign(old, { starter: pl.starter, ...(pl.starts ? { starts: pl.starts } : {}) });
     }
   };
-  const all = [...(day.analyses || []).flatMap((a) => [...(a.picks || []), ...(a.valuePicks || [])]), ...(day.errores || []), ...(day.erroresGrid || [])].filter((b) => isPlayerMarket(b.market));
+  const all = [
+    ...(day.analyses || []).flatMap((a) => [...(a.picks || []), ...(a.valuePicks || []), ...[...(a.combos || []), ...(a.valueCombos || [])].flatMap((k) => k.legs || [])]),
+    ...(day.errores || []),
+    ...(day.erroresGrid || []),
+    ...(day.random || []).flatMap((r) => r.bets || []),
+  ].filter((b) => isPlayerMarket(b.market));
   for (const b of all) if (b.pl?.side) put(b, b.pl);
   for (const b of all) {
     if (found.has(keyOf(b))) continue;
@@ -1219,6 +1224,7 @@ export function randomPool(day, now = Date.now(), scope = null) {
       sel: b.sel,
       line: b.line,
       label: b.label,
+      ...(b.pl ? { pl: b.pl } : {}),
       status: 'pending',
       odds: b.odds,
       source: b.source,
