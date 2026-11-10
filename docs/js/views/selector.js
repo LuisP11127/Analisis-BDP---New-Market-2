@@ -2,7 +2,7 @@
 // en observación (docs/data/modelo/selector.json, del flujo "Archivo diario") y, debajo,
 // los patrones con su registro día a día, la simulación del selector, el modelo
 // combinado (casa + estadístico) y la base de cada mercado y lado.
-import { predict } from '../analysis/acierto.js';
+import { predict, usable } from '../analysis/acierto.js';
 import { BANDS, bandOfRank, bestSides, dayContextBets, levelName, unpackContext } from '../analysis/contexto.js';
 import { wholeLinesOk } from '../analysis/engine.js';
 import { analysisBets, dayBets, describe, isBaseline, marketName, selectBets, sourceName } from '../analysis/selector.js';
@@ -82,7 +82,7 @@ function hitPanel(app, sel) {
     h(
       'p',
       { class: 'note' },
-      `De todo lo que lanza el análisis (picks, con valor y errores de cuota) se queda solo con las apuestas cuyo acierto estimado llega a ${pct(hit.threshold)} y pagan cuota ${(hit.minOdds ?? 1).toFixed(2)} o más. La estimación cruza la cuota, la probabilidad del estadístico y de la red, el nivel, el mercado y el lado, la liga y de dónde salió la apuesta; se reentrena cada día con los resultados nuevos y el umbral se mueve solo para sostener el ${goal} %.`,
+      `De todo lo que lanza el análisis (picks, con valor y errores de cuota) se queda solo con las apuestas cuyo acierto estimado llega a ${pct(hit.threshold)} y pagan cuota ${(hit.minOdds ?? 1).toFixed(2)} o más. No usa ambos anotan en el 1.er tiempo: casi siempre es "No" a cuota muy baja y su acierto inflaría el resultado. La estimación cruza la cuota, la probabilidad del estadístico y de la red, el nivel, el mercado y el lado, la liga y de dónde salió la apuesta; se reentrena cada día con los resultados nuevos y el umbral se mueve solo para sostener el ${goal} %.`,
     ),
     h(
       'p',
@@ -109,7 +109,7 @@ function hitPanel(app, sel) {
     return panel;
   }
   const events = Object.assign({}, ...day.analyses.map((a) => a.events || {}));
-  const all = dayBets(day).filter((b) => b.odds > 1);
+  const all = dayBets(day).filter(usable);
   const minOdds = hit.minOdds ?? 1;
   const chosen = all
     .filter((b) => b.odds >= minOdds)
@@ -175,7 +175,7 @@ function hitDetails(sel) {
       ? h(
           'p',
           { class: 'note' },
-          `Apuestas de cuota 1.60 o más (las que el modelo deja cerca de 50 %): acertaron ${pct(hit.evens.all.hit)} en total y ${pct(hit.evens.top.hit)} las ${hit.evens.top.n} que el cruce veía más probables. Entran en la selección cuando su acierto estimado llegue al umbral; con los datos de hoy ninguna combinación de datos las separa hasta ${goal} %.`,
+          `Apuestas de cuota ${(hit.evens.odds ?? 1.6).toFixed(2)} o más (donde la casa ya no da la apuesta por casi hecha): acertaron ${pct(hit.evens.all.hit)} en total y ${pct(hit.evens.top.hit)} las ${hit.evens.top.n} que el cruce veía más probables. Entran en la selección cuando su acierto estimado llegue al umbral; con los datos de hoy ninguna combinación de datos las separa hasta ${goal} %.`,
         )
       : null,
   );

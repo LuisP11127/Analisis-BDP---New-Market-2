@@ -17,7 +17,7 @@
 // Uso: node scripts/historico/selector.mjs [--sin-simulacion]
 import fs from 'node:fs';
 import path from 'node:path';
-import { hitStats, MIN_ODDS, pickThreshold, predict, START_THRESHOLD, TARGET, train } from '../../docs/js/analysis/acierto.js';
+import { EXCLUDED, hitStats, MIN_ODDS, pickThreshold, predict, START_THRESHOLD, TARGET, train, usable } from '../../docs/js/analysis/acierto.js';
 import { BANDS, BASE_LEVEL, bestSides, contextBet, fitContext, LEVELS, levelGains, moveOf, packContext, topShare, tracked } from '../../docs/js/analysis/contexto.js';
 import { wholeLinesOk } from '../../docs/js/analysis/engine.js';
 import { mainLine, settle } from '../../docs/js/analysis/markets.js';
@@ -270,8 +270,9 @@ const HIT_BANDS = [0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 1.01];
 // modelo final (con todos los días), el umbral de hoy, la simulación y la frontera: lo
 // mismo exigiendo cuotas mínimas más altas, para ver hasta qué cuota se sostiene el objetivo.
 const FRONTIER = [1.15, 1.2, 1.25, 1.3, 1.4, 1.5];
+const EVEN_ODDS = 1.4; // desde aquí la casa ya no da la apuesta por casi hecha
 export function hitWalk(bets, { target = TARGET, minOdds = MIN_ODDS } = {}) {
-  const done = bets.filter((b) => b.src === 'h' && (b.win === 0 || b.win === 1) && b.odds > 1);
+  const done = bets.filter((b) => b.src === 'h' && (b.win === 0 || b.win === 1) && usable(b));
   const dates = [...new Set(done.map((b) => b.date))].sort();
   const test = dates.slice(HIT_START);
   // Cada apuesta de los días de prueba, predicha con los días anteriores.
@@ -313,11 +314,12 @@ export function hitWalk(bets, { target = TARGET, minOdds = MIN_ODDS } = {}) {
     const k = `${b.sport}~${/^OU\.pl_/.test(b.base) ? 'OU.pl' : b.base}~${b.side}`;
     (byMarket.get(k) || byMarket.set(k, []).get(k)).push(b);
   }
-  // Las de cuota 1.60 o más que el cruce ve más probables (el 5 % de mayor estimación).
-  const evens = all.filter((x) => x.bet.odds >= 1.6).sort((a, b) => b.p - a.p);
+  // Las de cuota EVEN_ODDS o más que el cruce ve más probables (el 5 % de mayor estimación).
+  const evens = all.filter((x) => x.bet.odds >= EVEN_ODDS).sort((a, b) => b.p - a.p);
   return {
     target,
     minOdds,
+    excluded: EXCLUDED,
     threshold: main.final.threshold,
     ok: main.final.ok,
     model: train(done),
@@ -328,7 +330,7 @@ export function hitWalk(bets, { target = TARGET, minOdds = MIN_ODDS } = {}) {
       const x = simulate(min);
       return [min, { ok: x.final.ok, threshold: x.final.threshold, ...x.total }];
     }),
-    evens: { all: sum(evens.map((x) => x.bet)), top: sum(evens.slice(0, Math.ceil(evens.length * 0.05)).map((x) => x.bet)) },
+    evens: { odds: EVEN_ODDS, all: sum(evens.map((x) => x.bet)), top: sum(evens.slice(0, Math.ceil(evens.length * 0.05)).map((x) => x.bet)) },
   };
 }
 
@@ -421,7 +423,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(im
   log(`Patrones probados: ${result.tested} · aprobados ${by('aprobado')} · en observación ${by('observacion')} · descartados ${result.discarded.length}`);
   const ht = hit.walk.total;
   log(`Selector ${hit.target * 100} %: umbral ${hit.threshold}${hit.ok ? '' : ' (sin umbral que cumpla todavía)'} · elegidas ${ht.w}/${ht.n} de ${ht.of} (${ht.hit}, límite inferior ${ht.low}) · cuota media ${ht.odds} · ROI ${ht.roi} · días con el objetivo ${ht.daysOk}/${ht.daysWith}`);
-  log(`  cuota 1.60 o más: todas ${hit.evens.all.hit} · el 5 % que el cruce ve más probable ${hit.evens.top.hit} (${hit.evens.top.n})`);
+  log(`  cuota ${hit.evens.odds} o más: todas ${hit.evens.all.hit} · el 5 % que el cruce ve más probable ${hit.evens.top.hit} (${hit.evens.top.n})`);
   log(`Contexto: ${context.bets} apuestas de ${context.events} partidos · niveles en el puntaje: ${context.levels.filter((l) => l.on).map((l) => l.id).join(', ')}`);
   for (const [f, t] of context.walk.bands) log(`  mejor ${f * 100} %: ${t.w}/${t.n} · hace falta ${t.need} · ROI ${t.roi} ± ${t.se}`);
   log(`  todas: ${context.walk.all.w}/${context.walk.all.n} · ROI ${context.walk.all.roi} · la mejor de cada partido: ROI ${context.walk.match.roi}`);

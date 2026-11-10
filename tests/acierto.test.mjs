@@ -2,7 +2,7 @@
 // que se fija solo con los días ya jugados y simulación día a día.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { features, hitStats, pickThreshold, predict, START_THRESHOLD, train } from '../docs/js/analysis/acierto.js';
+import { features, hitStats, pickThreshold, predict, START_THRESHOLD, train, usable } from '../docs/js/analysis/acierto.js';
 import { dayBets } from '../docs/js/analysis/selector.js';
 import { hitWalk } from '../scripts/historico/selector.mjs';
 import { rng } from '../docs/js/util.js';
@@ -102,4 +102,16 @@ test('día del historial: cada apuesta lleva lo que le dio cada método y su lig
   };
   const [b] = dayBets(day);
   assert.deepEqual([b.pE, b.pR, b.lg, b.or, b.lv], [0.78, 0.81, 'ESPAÑA|LaLiga', 'P', 'moderada_alta']);
+});
+
+test('ambos anotan en el 1.er tiempo no entra: ni para aprender ni para elegir', () => {
+  const h1 = { sport: 'football', market: 'BTTS@h1', base: 'BTTS@h1', side: 'no', odds: 1.2, or: 'P', win: 1 };
+  assert.equal(usable(h1), false);
+  assert.equal(usable({ ...h1, market: 'BTTS', base: 'BTTS' }), true);
+  assert.equal(usable({ sport: 'basketball', market: 'OU@h1', base: 'OU@h1', odds: 1.8 }), true);
+  // 500 apuestas de ese mercado que aciertan siempre no cambian lo aprendido ni salen en la simulación.
+  const bets = synth({ days: 12 });
+  const extra = Array.from({ length: 500 }, (_, i) => ({ ...h1, src: 'h', date: bets[i].date, ev: `h1-${i}`, pE: 0.8, pR: null, lv: 'moderada_alta', rep: null, pk: 1, lg: null }));
+  assert.deepEqual(train([...bets, ...extra]), train(bets));
+  assert.ok(!hitWalk([...bets, ...extra]).markets.some(([k]) => k.includes('BTTS@h1')));
 });

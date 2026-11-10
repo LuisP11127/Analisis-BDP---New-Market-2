@@ -19,6 +19,11 @@ import { baseMarket } from './selector.js';
 
 export const TARGET = 0.7; // acierto que debe sostener lo seleccionado
 export const MIN_ODDS = 1.1; // por debajo, la apuesta casi no paga: no se elige aunque sea muy probable
+// Mercados que el selector no usa (ni para aprender ni para elegir). Ambos anotan en el
+// 1.er tiempo: casi siempre es "No" a cuota muy baja, así que su acierto alto no dice
+// nada de la selección y la infla.
+export const EXCLUDED = ['football:BTTS@h1'];
+export const usable = (b) => b.odds > 1 && !EXCLUDED.includes(`${b.sport}:${b.base || baseMarket(b.market)}`);
 const CAT_MIN = 25; // apuestas para que una categoría tenga su propio peso
 const L2 = 3;
 const STEPS = 300;
@@ -55,7 +60,7 @@ export function features(b) {
 // Entrena con las apuestas resueltas (b.win 1 o 0). Devuelve { cats: { nombre: peso },
 // nums: [pesos], bias, n }.
 export function train(bets) {
-  const rows = bets.filter((b) => (b.win === 0 || b.win === 1) && b.odds > 1).map((b) => ({ f: features(b), y: b.win }));
+  const rows = bets.filter((b) => (b.win === 0 || b.win === 1) && usable(b)).map((b) => ({ f: features(b), y: b.win }));
   const count = new Map();
   for (const r of rows) for (const c of r.f.cats) count.set(c, (count.get(c) || 0) + 1);
   const names = [...count].filter(([, n]) => n >= CAT_MIN).map(([c]) => c);

@@ -418,19 +418,23 @@ autorizadas).
     margen (límite inferior del intervalo, contando cada partido como una unidad) y
     cuyo tramo más flojo no baja de 65 %. Si los resultados empeoran, el umbral sube; si
     mejoran, baja y entran más apuestas.
-  - **Comprobado como se usa** (15 días de prueba al 9/11, umbral de hoy 68 %): 540 de
-    693 elegidas acertaron, **77.9 %** (con margen, al menos 75.9 %), y 14 de 15 días
-    con 70 % o más. Eligió 693 de 15 612 apuestas (unas 46 por día de análisis): ambos
-    anotan No en el 1.er tiempo (389 de 483), ganador del básquet (89 de 104) y Menos de
-    jugador de cuota baja (26 de 38), sobre todo.
-  - **Acertar mucho no es ganar**: la cuota media de las elegidas es 1.26; con esa cuota
-    hace falta 80.2 % para no perder y el resultado fue −3.0 % por apuesta.
+  - **No usa ambos anotan en el 1.er tiempo** (ni para aprender ni para elegir): casi
+    siempre es "No" a cuota 1.20 y su acierto alto inflaba el resultado sin decir nada
+    de la selección (`acierto.EXCLUDED`).
+  - **Comprobado como se usa** (15 días de prueba al 9/11, umbral de hoy 71 %): 68 de 79
+    elegidas acertaron, **86.1 %** (con margen, al menos 81.3 %), cuota media 1.24. Son
+    pocas, unas 5 por día, y casi todas favoritos del básquet (61 de 69 en el ganador).
   - **Hasta qué cuota se sostiene el 70 %** (la pestaña lo recalcula cada día): con cuota
-    mínima 1.15, 75.9 % (444 de 585); con 1.20, 73.6 % (237 de 322); desde 1.25 todavía
-    no hay umbral que cumpla. Entre las apuestas de cuota 1.60 o más (las que el modelo
-    deja cerca de 50 %) el acierto es 50.7 %, y las 658 que el cruce veía más probables
-    acertaron 56.8 %: hoy ninguna combinación de datos las separa hasta 70 %. Si algún
-    dato empieza a separarlas, entran solas al pasar el umbral.
+    mínima 1.15, 81.4 % (35 de 43); desde 1.20 todavía no hay umbral que cumpla (12 de 17).
+  - **Por encima de cuota 1.40 no hay 70 %** con los datos de hoy. Esas apuestas (14 786
+    en los días de prueba) acertaron 51.6 %, y las 740 que el cruce veía más probables,
+    56.4 %. Se buscó también al revés: las combinaciones de datos (mercado, nivel,
+    origen, error de cuota, probabilidad del modelo y de la casa, cuota, liga y datos del
+    jugador, de una a tres a la vez) que en los días anteriores acertaban 70 % o más
+    (72.5 % de media, con 30 apuestas o más) acertaron 55.7 % al día siguiente (1 011 de
+    1 816; 1 día de 14 llegó a 70 %). Un 70 % a cuota 1.70 sería ganar unos 20 puntos
+    por apuesta sobre la casa; no aparece. Si algún dato nuevo (p. ej. el movimiento de
+    la cuota) empieza a separarlas, entran solas al pasar el umbral.
   **Mejores apuestas por contexto** (arriba en la pestaña; no necesita lanzar el
   análisis): ordena todas las líneas por jugar del día elegido (la más pareja de cada
   mercado en Apuesta Total, de todos los partidos con cuotas publicadas) solo por su
