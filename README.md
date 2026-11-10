@@ -720,7 +720,9 @@ node scripts/historico/selector.mjs                     # evalúa los patrones d
 2. Pega tu token de GitHub en **⚙ Ajustes** (una vez en cada dispositivo; ver
    abajo) para que el historial se guarde en el repositorio.
 3. Marca partidos o ligas y pulsa **Análisis estadístico**, **Análisis red
-   neuronal** o **Ambos análisis**. Cada análisis se guarda solo en el historial.
+   neuronal** o **Ambos análisis**. Cada análisis se guarda solo en el historial y
+   los partidos analizados se desmarcan; los que ya empezaron o terminaron también
+   se desmarcan solos (no se pueden analizar).
 4. Al día siguiente, en **Historial**, pulsa **Actualizar resultados**. Los
    partidos automáticos se liquidan con los resultados publicados (cada 3 horas);
    los de Sofascore necesitan la extensión.
