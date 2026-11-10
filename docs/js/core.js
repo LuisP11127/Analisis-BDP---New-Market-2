@@ -2,7 +2,9 @@
 // número de repeticiones de los errores de cuota), de un día o de todos los días juntos,
 // a partir de las listas cortas que guarda history.coreEntry.
 import { profitOf } from './analysis/outcomes.js';
-import { CORE_ORIGINS, CORE_SPORTS, CORE_STATUS_OF, marketTypeOf } from './history.js';
+import { CORE_ORIGINS, CORE_SPORTS, CORE_STATUS_OF, marketTypeOf, playerOf } from './history.js';
+import { isPlayerMarket } from './analysis/picks.js';
+import { POSITIONS } from './analysis/players.js';
 
 // Desde este día se guardan las 18 combinaciones de los errores de cuota (número de veces).
 export const REPEAT_FROM = '2026-10-23';
@@ -19,7 +21,7 @@ export function coreBets(days = {}, { date = 'todos', sport = 'todos', origin = 
   const out = new Map();
   for (const d of dates) {
     const { leagues = [], rows = [] } = days[d] || {};
-    for (const [o, s, eventId, market, sel, line, st, odds, g, rn, rl, pE, pR] of rows) {
+    for (const [o, s, eventId, market, sel, line, st, odds, g, rn, rl, pE, pR, ps, pos, role] of rows) {
       const from = CORE_ORIGINS[o];
       const sp = CORE_SPORTS[s];
       if (origin && from !== origin) continue;
@@ -29,7 +31,8 @@ export function coreBets(days = {}, { date = 'todos', sport = 'todos', origin = 
       const status = CORE_STATUS_OF[st] || 'pending';
       if (old && (old.status !== 'pending' || status === 'pending')) continue;
       const [country, league] = leagues[g] || ['', ''];
-      out.set(key, { date: d, origin: from, sport: sp, eventId, market, sel, line, status, odds, country, league, rn: rn ?? null, rl: rl ?? null, pE: pE ?? null, pR: pR ?? null });
+      const ext = ps ? { player: playerOf(market), pSide: ps === 'a' ? 'away' : 'home', pos: pos ?? null, starter: role === 't' ? true : role === 's' ? false : null } : {};
+      out.set(key, { date: d, origin: from, sport: sp, eventId, market, sel, line, status, odds, country, league, rn: rn ?? null, rl: rl ?? null, pE: pE ?? null, pR: pR ?? null, ...ext });
     }
   }
   return [...out.values()];
@@ -300,4 +303,40 @@ export function bySide(bets) {
 // [{ pair, name: 'Más / Menos', bets }]. Los que no son de ninguna pareja quedan fuera.
 export function byPair(bets) {
   return SIDE_PAIRS.map((pair) => ({ pair, name: pair.map(sideName).join(' / '), bets: bets.filter((b) => pair.includes(b.sel)) })).filter((g) => g.bets.length);
+}
+
+// ---- Jugadores: por posición y por local / visita ----
+
+// Más/Menos de jugador (de todos los orígenes).
+export const playerBets = (bets) => bets.filter((b) => isPlayerMarket(b.market));
+
+// Por posición: base/escolta (G), alero/ala-pívot (F) y pívot (C), y aparte las que no
+// la tienen (días de antes o fuente sin posición). [{ key, name, bets }], sin los vacíos.
+export function byPosition(bets) {
+  const groups = [...POSITIONS.map(([key, name]) => ({ key, name: `${name} (${key})`, bets: [] })), { key: 'none', name: 'Sin posición', bets: [] }];
+  for (const b of bets) (groups.find((g) => g.key === b.pos) || groups[groups.length - 1]).bets.push(b);
+  return groups.filter((g) => g.bets.length);
+}
+
+// Por el equipo del jugador: local o visita, y aparte los que no se sabe.
+export function byPlayerSide(bets) {
+  const groups = [
+    { key: 'home', name: 'Jugador local', bets: [] },
+    { key: 'away', name: 'Jugador visitante', bets: [] },
+    { key: 'none', name: 'Sin dato de local o visita', bets: [] },
+  ];
+  for (const b of bets) (groups.find((g) => g.key === b.pSide) || groups[2]).bets.push(b);
+  return groups.filter((g) => g.bets.length);
+}
+
+// Por su rol habitual: titular (lo fue en al menos la mitad de sus últimos partidos) o
+// suplente, y aparte los que no se sabe.
+export function byStarter(bets) {
+  const groups = [
+    { key: 'titular', name: 'Titular', bets: [] },
+    { key: 'suplente', name: 'Suplente', bets: [] },
+    { key: 'none', name: 'Sin dato de titular', bets: [] },
+  ];
+  for (const b of bets) groups[b.starter === true ? 0 : b.starter === false ? 1 : 2].bets.push(b);
+  return groups.filter((g) => g.bets.length);
 }

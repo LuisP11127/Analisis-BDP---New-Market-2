@@ -2,7 +2,7 @@
 // de todos juntos. Cuatro secciones: todas las apuestas por tipo de mercado (global), los
 // errores de cuota (por mercado y liga, por lado, por línea y por número de repeticiones),
 // las apuestas con valor (por mercado y liga, por lado y por línea) y todas por liga.
-import { byEdge, byLeague, byLine, byPair, byProb, byRepeat, byType, coreBets, coreStats, FEW, hitOf, MAX_LINES, meanOddsOf, probBets, probStats, REPEAT_FROM, resolvedOf, roiOf, sideName, sideRows } from '../core.js';
+import { byEdge, byLeague, byLine, byPair, byPlayerSide, byPosition, byProb, byRepeat, byStarter, byType, coreBets, coreStats, FEW, hitOf, MAX_LINES, meanOddsOf, playerBets, probBets, probStats, REPEAT_FROM, resolvedOf, roiOf, sideName, sideRows } from '../core.js';
 import { CORE_FROM } from '../history.js';
 import { ACTIVE_SPORTS, sportOf } from '../sports.js';
 import { fmtDay, h, pct } from '../util.js';
@@ -13,6 +13,7 @@ const SECTIONS = [
   ['valor', 'Con valor'],
   ['liga', 'Por liga'],
   ['pct', '% de la apuesta'],
+  ['jugadores', 'Jugadores'],
 ];
 const DIVISIONS = {
   global: [
@@ -33,6 +34,14 @@ const DIVISIONS = {
     ['lado', 'Por lado (Más/Menos, Sí/No…)'],
     ['linea', 'Por línea'],
   ],
+  jugadores: [
+    ['posicion', 'Por posición'],
+    ['local', 'Local / visita'],
+    ['titular', 'Titular / suplente'],
+    ['ambos', 'Posición y local / visita'],
+    ['pos-titular', 'Posición y titular / suplente'],
+    ['titular-local', 'Titular / suplente y local / visita'],
+  ],
   pct: [
     ['general', 'General'],
     ['mercado', 'Por tipo de mercado'],
@@ -43,7 +52,14 @@ const DIVISIONS = {
     ['casa', 'Modelo vs casa'],
   ],
 };
-const ORIGIN = { global: null, errores: 'errores', valor: 'valor', liga: null, pct: 'picks' };
+const ORIGIN = { global: null, errores: 'errores', valor: 'valor', liga: null, pct: 'picks', jugadores: null };
+// "Jugadores": de qué origen (todos, solo picks, con valor o errores de cuota).
+const PLAYER_ORIGINS = [
+  ['todos', 'Todos'],
+  ['picks', 'Picks'],
+  ['valor', 'Con valor'],
+  ['errores', 'Errores de cuota'],
+];
 // "% de la apuesta": con menos resueltas que esto el % real se mueve mucho por suerte (con 30, unos ±18 puntos).
 const PCT_FEW = 30;
 
@@ -227,6 +243,8 @@ const NOTES = {
   errores: 'Errores de cuota con el lugar Todos, de cualquiera de los últimos 5, 10 y 15 y cualquier exigencia; cada apuesta una vez.',
   valor: 'La opción con más valor de cada mercado (del estadístico y de la red neuronal, una vez cada una). Sin las combinadas con valor.',
   liga: 'Todas las apuestas guardadas (picks del estadístico y de la red neuronal de todos los niveles, con valor y errores de cuota), sin combinadas ni Random Bets, por liga. Apuestas: todas, también las pendientes y las nulas. Toca una liga para ver sus tipos de mercado.',
+  jugadores:
+    'Solo los Más/Menos de jugador (básquet), de todos los orígenes o del elegido. La posición es la de ESPN (o Sofascore): base/escolta (G), alero/ala-pívot (F) y pívot (C). Se guarda con cada apuesta; las de antes del 10/11 se completaron con el plantel de ESPN de ese día (un traspasado sale con su posición en el equipo nuevo) y las de ligas sin ESPN pueden quedar en "Sin posición". Local o visita: el equipo del jugador en ese partido. Titular o suplente: su rol habitual antes del partido (titular si lo fue en al menos la mitad de los que jugó de los últimos 10 de su equipo; la alineación del partido no se sabe al analizarlo).',
   pct: `El % que le dio el modelo a cada pick (el que se ve en el Historial) frente a lo que pasó: si dice 70% y se acierta 70 de cada 100, el modelo está bien calibrado. Solo los picks del estadístico y de la red neuronal, de todos los niveles (sin "Con valor" ni errores de cuota). En "Ambos", cada pick una vez con el promedio de los dos métodos (casi siempre dicen lo mismo). En gris, los grupos con menos de ${PCT_FEW} resueltas: ahí el % real se mueve mucho por suerte.`,
 };
 
@@ -496,12 +514,55 @@ function pctControls(app) {
   );
 }
 
+// ---- "Jugadores": aciertos por posición y por local / visita ----
+
+// Agrupaciones de cada división: una sola (por posición, local / visita o titular /
+// suplente) o una con otra debajo (cada posición con sus locales y visitantes...).
+const PLAYER_DIVS = {
+  posicion: [byPosition],
+  local: [byPlayerSide],
+  titular: [byStarter],
+  ambos: [byPosition, byPlayerSide],
+  'pos-titular': [byPosition, byStarter],
+  'titular-local': [byStarter, byPlayerSide],
+};
+const PLAYER_FIRST = { posicion: 'Posición', local: 'Equipo del jugador', titular: 'Rol', ambos: 'Posición', 'pos-titular': 'Posición', 'titular-local': 'Rol' };
+function playerRows(bets, d) {
+  const [outer, inner] = PLAYER_DIVS[d] || PLAYER_DIVS.posicion;
+  if (!inner) return outer(bets).map((g) => row(g.name, g.bets));
+  return outer(bets).flatMap((g) => [row(g.name, g.bets, 'liga'), ...inner(g.bets).map((x) => row(x.name, x.bets, 'linea'))]);
+}
+
+function playerSection(app, all) {
+  const c = app.state.core;
+  const d = c.div.jugadores || 'posicion';
+  const origin = c.plOrigin || 'todos';
+  const bets = playerBets(origin === 'todos' ? all : all.filter((b) => b.origin === origin));
+  const first = PLAYER_FIRST[d] || 'Posición';
+  const known = bets.filter((b) => b.pos).length;
+  return [
+    h('div', { class: 'toolbar' }, segmented('Origen', PLAYER_ORIGINS, origin, (id) => app.setCore({ plOrigin: id }))),
+    bets.length
+      ? h('p', { class: 'note' }, `${bets.length} apuestas de jugador; ${known} con posición, ${bets.filter((b) => b.pSide).length} con local o visita y ${bets.filter((b) => b.starter != null).length} con titular o suplente.`, origin === 'todos' ? ' Con "Todos", una apuesta que salió en dos orígenes cuenta en cada uno.' : '')
+      : h('p', { class: 'note' }, 'No hay apuestas de jugador con lo elegido.'),
+    ...(bets.length
+      ? [
+          table(first, [...playerRows(bets, d), row('Total', bets, 'total')]),
+          h('h4', {}, 'En cada tipo de mercado'),
+          foldAllBar(),
+          ...byType(bets).map((t) => fold(app, `core|jugadores|${d}|${origin}|${t.key}`, typeName(t), t.bets, table(first, [...playerRows(t.bets, d), row('Total', t.bets, 'total')]))),
+        ]
+      : []),
+  ];
+}
+
 function sectionBody(app, bets) {
   const { section, div } = app.state.core;
   const d = div[section];
   const key = `${section}|${d}`;
   if (!bets.length) return [h('p', { class: 'note' }, 'No hay apuestas con lo elegido.')];
   if (section === 'liga') return leagueSection(app, bets);
+  if (section === 'jugadores') return playerSection(app, bets);
   if (section === 'pct') return pctSection(app, bets);
   const total = table('', [row('Total', bets, 'total')]);
   if (section === 'global' && d === 'mercado') return [table('Tipo de mercado', [...byType(bets).map((t) => row(typeName(t), t.bets)), row('Total', bets, 'total')])];

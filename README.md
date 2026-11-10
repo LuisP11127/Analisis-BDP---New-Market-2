@@ -183,7 +183,7 @@ autorizadas).
   El ganador de un partido de béisbol es difícil de anticipar: la mejora sobre
   la frecuencia de la liga es chica (lo normal en este deporte) y viene sobre
   todo de los abridores; la ventaja frente a la casa suele ser pequeña.
-- **Análisis con red neuronal**: **39 redes especializadas** y ninguna mezcla
+- **Análisis con red neuronal**: **26 redes especializadas** y ninguna mezcla
   mercados (los córners del primer tiempo no aprenden de los del partido, ni los
   tiros al arco de los remates, ni los rebotes de un jugador de sus puntos):
   - Una por mercado de la lista (18): `Football_Goals_Model` (goles totales),
@@ -199,26 +199,18 @@ autorizadas).
     (hándicap del primer tiempo), `Basketball_TotalsH1_Model` (total del primer
     tiempo), `Baseball_Winner_Model` (ganador), `Baseball_RunLine_Model`
     (run line) y `Baseball_Totals_Model` (total de carreras).
-  - Una por estadística de los Más/Menos de jugador (21):
+  - Una por estadística de los Más/Menos de jugador (8):
     `Basketball_PlayerPoints_Model` (puntos), `Basketball_PlayerRebounds_Model`
     (rebotes), `Basketball_PlayerAssists_Model` (asistencias),
     `Basketball_PlayerThreesMade_Model` (triples anotados),
-    `Basketball_PlayerThreesAttempted_Model` (triples intentados),
-    `Basketball_PlayerFieldGoalsMade_Model` (tiros de campo anotados),
-    `Basketball_PlayerFieldGoalsAttempted_Model` (tiros de campo intentados),
-    `Basketball_PlayerTwosMade_Model` (tiros de 2 anotados),
-    `Basketball_PlayerTwosAttempted_Model` (tiros de 2 intentados),
-    `Basketball_PlayerFreeThrowsMade_Model` (tiros libres anotados),
-    `Basketball_PlayerFreeThrowsAttempted_Model` (tiros libres intentados),
-    `Basketball_PlayerSteals_Model` (robos), `Basketball_PlayerBlocks_Model`
-    (tapones), `Basketball_PlayerTurnovers_Model` (pérdidas),
-    `Basketball_PlayerOffensiveRebounds_Model` (rebotes ofensivos),
-    `Basketball_PlayerDefensiveRebounds_Model` (rebotes defensivos),
     `Basketball_PlayerPtsRebAst_Model` (P+R+A), `Basketball_PlayerPtsReb_Model`
-    (P+R), `Basketball_PlayerPtsAst_Model` (P+A), `Basketball_PlayerRebAst_Model`
-    (R+A) y `Basketball_PlayerStealsBlocks_Model` (robos + tapones). Las de
-    intentos (tiros de campo, triples, tiros de 2 y tiros libres intentados) y
-    la de tiros de campo anotados son de los Más/Menos de jugador nuevos.
+    (P+R), `Basketball_PlayerPtsAst_Model` (P+A) y `Basketball_PlayerRebAst_Model`
+    (R+A). Las de triples intentados, tiros de campo (anotados e intentados),
+    tiros de 2 y libres (anotados e intentados), robos, tapones, pérdidas,
+    rebotes ofensivos y defensivos y robos + tapones se quitaron el 10/11/2026:
+    la casa no ofrece esas líneas con cuotas reales (tenían 0 de las 200 que
+    pide el examen). Esos Más/Menos se siguen analizando, con la probabilidad
+    estadística.
 
   Cada una aprende solo de los resultados de su mercado (con los datos del
   partido, la distancia de la línea a lo esperado y las noticias de Flashscore,
@@ -334,14 +326,24 @@ autorizadas).
   pendientes y ganancia): la tabla del día por nivel, los errores de cuota, cada
   deporte, cada liga y cada partido (los botones **Desplegar todo** y **Plegar
   todo** de cada día los abren o cierran de una vez); en el básquet, dentro de cada partido, las
-  apuestas de equipo y un bloque por **jugador**. En *Ambos* cada apuesta va una
+  apuestas de equipo y un bloque por **jugador**, con su equipo, si es local o
+  visita, su **posición** (base/escolta G, alero/ala-pívot F o pívot C, la de
+  ESPN en la NBA y la WNBA y la de Sofascore en las demás ligas) y si es
+  **titular o suplente** (su rol habitual antes del partido: titular si lo fue en
+  al menos la mitad de los que jugó de los últimos 10 de su equipo, del box score
+  de ESPN o la alineación de Sofascore; p. ej. "Titular (9 de 10)"). Se guardan con
+  cada apuesta de jugador (`pl: { side, team, pos, starter, starts }`); las
+  apuestas de antes del 10/11 se completan con el flujo *Posiciones de jugadores*
+  (`scripts/historico/posiciones.mjs`: el equipo, de los factores del pick; la
+  posición, del plantel de ESPN; titular o suplente, de los box scores de ESPN de
+  los 10 partidos anteriores de su equipo). En *Ambos* cada apuesta va una
   vez (la última de cada mercado de cada partido, la que cuenta en los
   resultados), con el nivel de cada método si no coinciden ("solo Est." o "solo
   Red" si la mandó uno). Arriba se filtra por **nivel** (de entrada *Sin Baja*;
   también *Todos* o *Solo Baja*) y por **resultado** (*Pendientes*, *Ganadas* o
   *Perdidas*).
 - **Core**: suma todo lo guardado desde el 18/10, de un día o de todos los días
-  juntos, con filtro por deporte. Cinco secciones: *Aciertos por tipo de mercado*
+  juntos, con filtro por deporte. Seis secciones: *Aciertos por tipo de mercado*
   (todas las apuestas: picks de los dos métodos de todos los niveles, con valor y
   errores de cuota; sin combinadas ni Random Bets; si una apuesta salió en dos
   orígenes cuenta en cada uno), *Errores de cuota* (lugar Todos, cualquier
@@ -353,7 +355,12 @@ autorizadas).
   *General*, *Por tipo de mercado*, *Por lado* y *Por tipo de mercado y lado* (los dos
   lados de cada pareja en columnas, uno al lado del otro), *Cuota y
   ROI* con el % de la casa, *Gráfico* con la diagonal y *Modelo vs casa*, por cuántos
-  puntos el modelo le da más o menos que la casa). Las tres primeras tienen *Por mercado y liga*, *Por lado* (los
+  puntos el modelo le da más o menos que la casa) y *Jugadores* (solo los
+  Más/Menos de jugador, de todos los orígenes o solo picks, con valor o errores de
+  cuota: *Por posición* —G, F, C y sin posición—, *Local / visita* —el equipo del
+  jugador en ese partido—, *Titular / suplente* y las combinaciones *Posición y local
+  / visita*, *Posición y titular / suplente* y *Titular / suplente y local / visita*;
+  arriba, el total, y debajo, lo mismo en cada estadística). Las tres primeras tienen *Por mercado y liga*, *Por lado* (los
   dos lados de cada mercado en columnas: Más/Menos, Sí/No, Local/Visita; cada liga
   con sus líneas debajo, en rangos si tiene más de 8, con un botón para separarlas)
   y *Por línea*; la global, además, *Por tipo de mercado*. Los errores de cuota
@@ -621,7 +628,7 @@ NODE_USE_ENV_PROXY=1 node scripts/historico/cuotas-flashscore.mjs  # cuotas real
 node scripts/historico/prueba.mjs [futbol] [nba] [mlb]   # prueba retrospectiva por mercado (nba: también Euroliga y ACB)
 node scripts/historico/ajuste-futbol.mjs                 # busca los ajustes del fútbol
 node scripts/historico/ajuste-nba.mjs                    # y los de la NBA
-node scripts/historico/entrenar.mjs                      # entrena las 39 redes (docs/data/modelo/redes.json)
+node scripts/historico/entrenar.mjs                      # entrena las 26 redes (docs/data/modelo/redes.json)
 node scripts/historico/archivo-diario.mjs [días]          # archivo de Flashscore con las cuotas de Apuesta Total (de la caché de la publicación)
 node scripts/historico/calibracion.mjs                   # calibra los mercados sin calibrar con el archivo (docs/data/modelo/calibracion.json)
 node scripts/historico/casas.mjs [--desde AAAA-MM-DD]   # Apuesta Total frente a Betano con los resultados del archivo (solo lee)

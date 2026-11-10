@@ -150,7 +150,8 @@ function athleteRow(a, cols) {
   return row;
 }
 
-// Box score del resumen de un partido: { [teamId]: [{ id, name, short, row }] }.
+// Box score del resumen de un partido: { [teamId]: [{ id, name, short, pos, starter, row }] }
+// (pos: posición de ESPN, "G", "F" o "C"; starter: si fue titular, null si no lo dice).
 export function boxFromSummary(summary) {
   const out = {};
   for (const team of summary?.boxscore?.players || []) {
@@ -163,7 +164,7 @@ export function boxFromSummary(summary) {
         const name = a.athlete?.displayName || a.athlete?.fullName || a.athlete?.shortName;
         if (!name || seen.has(name)) continue;
         seen.add(name);
-        list.push({ id: a.athlete?.id != null ? String(a.athlete.id) : null, name, short: a.athlete?.shortName || null, row: athleteRow(a, cols) });
+        list.push({ id: a.athlete?.id != null ? String(a.athlete.id) : null, name, short: a.athlete?.shortName || null, pos: a.athlete?.position?.abbreviation || null, starter: typeof a.starter === 'boolean' ? a.starter : null, row: athleteRow(a, cols) });
       }
     }
   }
@@ -353,6 +354,10 @@ export function finishedGames(schedule, before = Infinity) {
 // partidos (games: [{ start, box }], box = boxFromSummary). `out`: bajas [{ id, name }].
 // → { teamGames, players: [{ name, short, games, out }] } con games solo los partidos
 // jugados (más recientes primero) y los jugadores por minutos promedio del equipo.
+// Rol habitual: titular si salió de titular en al menos la mitad de los partidos que
+// jugó (de los que el box score lo dice); { starter, starts: [titular, partidos] } o {}.
+const starterOf = (p) => (p.known ? { starter: p.starts * 2 >= p.known, starts: [p.starts, p.known] } : {});
+
 export function teamLogs(games, teamId, out = []) {
   const byPlayer = new Map();
   let teamGames = 0;
@@ -362,8 +367,13 @@ export function teamLogs(games, teamId, out = []) {
     teamGames++;
     for (const p of list) {
       const key = p.id || `n:${p.name}`;
-      if (!byPlayer.has(key)) byPlayer.set(key, { id: p.id, name: p.name, short: p.short, games: [] });
-      if (!p.row.dnp && p.row.min > 0) byPlayer.get(key).games.push({ start: g.start, ...Object.fromEntries(PLAYER_FIELDS.map((f) => [f, p.row[f] ?? null])) });
+      if (!byPlayer.has(key)) byPlayer.set(key, { id: p.id, name: p.name, short: p.short, pos: null, starts: 0, known: 0, games: [] });
+      const pl = byPlayer.get(key);
+      // Posición: la del partido más reciente que la trae.
+      if (p.pos && !pl.pos) pl.pos = p.pos;
+      // Titular: en cuántos de los partidos que jugó salió de titular.
+      if (!p.row.dnp && p.row.min > 0 && typeof p.starter === 'boolean') (pl.known++, p.starter && pl.starts++);
+      if (!p.row.dnp && p.row.min > 0) pl.games.push({ start: g.start, ...Object.fromEntries(PLAYER_FIELDS.map((f) => [f, p.row[f] ?? null])) });
     }
   }
   const outIds = new Set(out.map((o) => o.id).filter(Boolean));
@@ -371,7 +381,7 @@ export function teamLogs(games, teamId, out = []) {
   const minutes = (p) => p.games.reduce((s, x) => s + x.min, 0) / (teamGames || 1);
   const players = [...byPlayer.values()]
     .filter((p) => p.games.length)
-    .map((p) => ({ name: p.name, short: p.short, games: p.games, out: Boolean((p.id && outIds.has(p.id)) || outNames.has(teamNorm(p.name))), m: minutes(p) }))
+    .map((p) => ({ name: p.name, short: p.short, ...(p.pos ? { pos: p.pos } : {}), ...starterOf(p), games: p.games, out: Boolean((p.id && outIds.has(p.id)) || outNames.has(teamNorm(p.name))), m: minutes(p) }))
     .sort((a, b) => b.m - a.m)
     .map(({ m, ...p }) => p);
   return { teamGames, players };
@@ -459,6 +469,19 @@ function leagueTeams(league) {
   });
 }
 
+// Planteles actuales de todos los equipos de la liga: [{ team, players: [{ name, short, pos }] }]
+// (equipo de ESPN; pos: "G", "F" o "C"). Un equipo que falla queda sin jugadores.
+export async function leagueRosters(league) {
+  checkLeague(league);
+  const teams = await leagueTeams(league);
+  const out = [];
+  await pool(teams, async (team) => {
+    const roster = await teamRoster(league, team.id).catch(() => []);
+    out.push({ team, players: roster.map((a) => ({ name: a.displayName, short: a.shortName, pos: a.pos })) });
+  });
+  return out;
+}
+
 // Box score de un partido terminado (no cambia): se guarda el ya procesado.
 const boxCache = new Map();
 const summaryBox = (league, id) =>
@@ -494,15 +517,15 @@ async function scoreboardGame({ league, home, away, start, maxAgeMs }) {
   return null;
 }
 
-// Plantel actual de un equipo: [{ id, displayName, shortName }].
+// Plantel actual de un equipo: [{ id, displayName, shortName, pos }] (pos: "G", "F", "C").
 const rosterCache = new Map();
-const teamRoster = (league, teamId) =>
+export const teamRoster = (league, teamId) =>
   memo(rosterCache, `${league}|${teamId}`, async () => {
     const data = await getJson(`${BASKET_API}/${league}/teams/${teamId}/roster`);
     return (data.athletes || [])
       .flatMap((a) => (Array.isArray(a.items) ? a.items : [a]))
       .filter((a) => a?.id != null)
-      .map((a) => ({ id: String(a.id), displayName: a.displayName || a.fullName || '', shortName: a.shortName || null }));
+      .map((a) => ({ id: String(a.id), displayName: a.displayName || a.fullName || '', shortName: a.shortName || null, pos: a.position?.abbreviation || null }));
   });
 // Registro de un jugador en una temporada (no cambia durante el análisis).
 const logCache = new Map();
@@ -541,8 +564,9 @@ async function fillFromGamelogs({ league, team, logs, names, before, n, season, 
       games.sort((x, y) => y.start - x.start);
     }
     const last = games.slice(0, n);
-    if (i >= 0) players[i] = { ...players[i], games: last };
-    else if (last.length) players.push({ name: a.displayName, short: a.shortName, games: last, out: outIds.has(a.id) });
+    const pos = (i >= 0 && players[i].pos) || a.pos;
+    if (i >= 0) players[i] = { ...players[i], ...(pos ? { pos } : {}), games: last };
+    else if (last.length) players.push({ name: a.displayName, short: a.shortName, ...(pos ? { pos } : {}), games: last, out: outIds.has(a.id) });
   });
   return { ...logs, players };
 }
@@ -669,11 +693,11 @@ export async function getPlayerHistory({ league, home, away, start, names = [], 
           failed(e);
         }
       }
-      if (games.length) players.push({ name: a.displayName, games: games.sort((x, y) => y.start - x.start), offered: offered(a) });
+      if (games.length) players.push({ name: a.displayName, ...(a.pos ? { pos: a.pos } : {}), games: games.sort((x, y) => y.start - x.start), offered: offered(a) });
     });
     const minutes = (p) => p.games.slice(0, 30).reduce((s, g) => s + (Number.isFinite(g.min) ? g.min : 0), 0);
     const ranked = players.sort((x, y) => minutes(y) - minutes(x) || x.name.localeCompare(y.name));
-    return { team: team.displayName, abbr: team.abbreviation || null, players: ranked.filter((p, i) => p.offered || i < top).map(({ name, games }) => ({ name, games })) };
+    return { team: team.displayName, abbr: team.abbreviation || null, players: ranked.filter((p, i) => p.offered || i < top).map(({ name, pos, games }) => ({ name, ...(pos ? { pos } : {}), games })) };
   };
   const [hs, as] = await Promise.all([side(matchEspnTeam(home, teams), home), side(matchEspnTeam(away, teams), away)]);
   return { home: hs, away: as, incomplete };

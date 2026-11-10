@@ -722,7 +722,7 @@ async function main() {
           const r = await playerHistoryCached(ev, league, names);
           abbr = [r.home.abbr, r.away.abbr];
           for (const [side, mine, rival] of [['home', r.home, r.away], ['away', r.away, r.home]]) {
-            for (const p of mine.players) players.push({ side, name: p.name, games: p.games.filter((g, i) => i < DATA_PLAYER_GAMES || (rival.abbr && g.opp === rival.abbr)).map((g) => ({ ...g })) });
+            for (const p of mine.players) players.push({ side, name: p.name, ...(p.pos ? { pos: p.pos } : {}), games: p.games.filter((g, i) => i < DATA_PLAYER_GAMES || (rival.abbr && g.opp === rival.abbr)).map((g) => ({ ...g })) });
           }
           await addFirstQuarter(players, league);
           if (players.length) dataPlayers++;

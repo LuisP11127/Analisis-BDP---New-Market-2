@@ -50,14 +50,21 @@ const compactMatches = (list = [], n = LAST_MATCHES) => list.slice(0, n).map((m)
 const expandMatches = (list = []) => list.map(([st, home, gf, ga, r]) => ({ start: st * 1000, home: Boolean(home), gf, ga, r }));
 
 // Últimos partidos de los jugadores de un equipo (básquet, ESPN): [partidos del
-// equipo, [[nombre, nombre corto, de baja, [[inicio, min, pts, ...], ...]], ...]].
+// equipo, [[nombre, nombre corto, de baja, [[inicio, min, pts, ...], ...], posición,
+// [titular, partidos]], ...]]. La posición ("G", "F", "C") y en cuántos de sus partidos
+// salió de titular van al final (null si no se saben): los archivos de antes no los tienen.
 const PLAYER_FIELDS = ['min', 'pts', 'reb', 'ast', 'tpm', 'stl', 'blk', 'tov', 'oreb', 'dreb', 'ftm', 'fgm', 'fga', 'tpa', 'fta'];
-const compactPlayers = (side) => [side?.teamGames || 0, (side?.players || []).map((p) => [p.name, p.short || null, p.out ? 1 : 0, (p.games || []).map((g) => [Math.round(g.start / 1000), ...PLAYER_FIELDS.map((f) => g[f] ?? null)])])];
+const compactPlayers = (side) => [
+  side?.teamGames || 0,
+  (side?.players || []).map((p) => [p.name, p.short || null, p.out ? 1 : 0, (p.games || []).map((g) => [Math.round(g.start / 1000), ...PLAYER_FIELDS.map((f) => g[f] ?? null)]), ...(p.starts ? [p.pos || null, p.starts] : p.pos ? [p.pos] : [])]),
+];
 const expandPlayers = (c) => ({
   teamGames: c?.[0] || 0,
-  players: (c?.[1] || []).map(([name, short, out, games]) => ({
+  players: (c?.[1] || []).map(([name, short, out, games, pos, starts]) => ({
     name,
     short,
+    ...(pos ? { pos } : {}),
+    ...(Array.isArray(starts) && starts[1] ? { starter: starts[0] * 2 >= starts[1], starts } : {}),
     out: Boolean(out),
     games: (games || []).map(([st, ...v]) => ({ start: st * 1000, ...Object.fromEntries(PLAYER_FIELDS.map((f, i) => [f, v[i] ?? null])) })),
   })),
@@ -215,7 +222,8 @@ const START_ROW = ['ip', 'h', 'er', 'bb', 'k', 'hr'];
 // d: { id, sport, generated, home: { name, last }, away: { name, last }, h2h, players, pitchers }
 //  last: [{ start, home, opp, gf, ga, league, stats }] (stats: [a favor, en contra])
 //  h2h: [{ start, home (el local de hoy fue local), gf, ga (del local de hoy), league, stats ([local de hoy, visita de hoy]) }]
-//  players: [{ side: 'home' | 'away', name, games: [{ start, opp, home, min, pts, ... }] }]
+//  players: [{ side: 'home' | 'away', name, pos?, games: [{ start, opp, home, min, pts, ... }] }]
+//    (pos: posición de ESPN en el básquet, "G", "F" o "C"; va al final de la fila)
 //    (fútbol: min, sh remates, sot tiros al arco, gl goles, xg)
 //  abbr: [sigla del local, sigla de la visita] (las de `opp` en los partidos de los jugadores)
 //  pitchers: { home: { name, starts: [{ start, opp, ip, h, er, bb, k, hr }] }, away }
@@ -237,7 +245,7 @@ export function compactMatchData(d) {
   const last = (list = []) => list.map((m) => [ts(m.start), m.home ? 1 : 0, m.opp || '', m.gf, m.ga, li(m.league), m.stats || 0]);
   const out = { v: 1, id: d.id, sp: d.sport, g: d.generated, n: [d.home?.name || '', d.away?.name || ''], h: last(d.home?.last), a: last(d.away?.last), hh: (d.h2h || []).map((m) => [ts(m.start), m.home ? 1 : 0, m.gf, m.ga, li(m.league), m.stats || 0]) };
   if (d.abbr) out.ab = d.abbr;
-  if (d.players?.length) out.pl = d.players.map((p) => [p.side === 'away' ? 'a' : 'h', p.name, p.games.map((g) => [ts(g.start), g.opp || '', g.home == null ? null : g.home ? 1 : 0, ...fields.map((f) => g[f] ?? null), ...(g.q1 ? [QUARTER_FIELDS.map((f) => g.q1[f] ?? null)] : [])])]);
+  if (d.players?.length) out.pl = d.players.map((p) => [p.side === 'away' ? 'a' : 'h', p.name, p.games.map((g) => [ts(g.start), g.opp || '', g.home == null ? null : g.home ? 1 : 0, ...fields.map((f) => g[f] ?? null), ...(g.q1 ? [QUARTER_FIELDS.map((f) => g.q1[f] ?? null)] : [])]), ...(p.pos ? [p.pos] : [])]);
   const pitcher = (p) => (p ? [p.name || '', (p.starts || []).map((g) => [ts(g.start), g.opp || '', ...START_ROW.map((f) => (f === 'ip' ? Math.round(g.ip * 1000) / 1000 : g[f] ?? null))])] : null);
   if (d.pitchers?.home || d.pitchers?.away) out.mp = { h: pitcher(d.pitchers.home), a: pitcher(d.pitchers.away) };
   // Datos de antes del partido (se publican cuando ya empezó o terminó), con las cuotas que tenía.
@@ -259,9 +267,10 @@ export function expandMatchData(c) {
     home: { name: c.n?.[0] || '', last: last(c.h) },
     away: { name: c.n?.[1] || '', last: last(c.a) },
     h2h: (c.hh || []).map(([st, home, gf, ga, l, stats]) => ({ start: st * 1000, home: Boolean(home), gf, ga, league: league(l), stats: expandMatchStats(stats || null) })),
-    players: (c.pl || []).map(([side, name, games]) => ({
+    players: (c.pl || []).map(([side, name, games, pos]) => ({
       side: side === 'a' ? 'away' : 'home',
       name,
+      ...(pos ? { pos } : {}),
       games: games.map(([st, opp, home, ...v]) => ({
         start: st * 1000,
         opp,

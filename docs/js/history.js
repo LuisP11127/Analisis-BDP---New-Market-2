@@ -67,6 +67,7 @@ function storedLeg(c, events) {
     sel: c.sel,
     line: c.line,
     label: c.label,
+    ...(c.pl ? { pl: c.pl } : {}),
     status: 'pending',
   };
 }
@@ -675,7 +676,7 @@ async function refreshIndex(days) {
 // data/historial/core/<mes>.json: una fila por apuesta y origen (picks de los dos
 // métodos, "Con valor" y errores de cuota con el lugar Todos), sin combinadas ni Random Bets.
 export const CORE_FROM = '2026-10-18';
-export const CORE_VERSION = 2; // 2: % de cada método en los picks
+export const CORE_VERSION = 4; // 2: % de cada método en los picks; 3: lado y posición de los jugadores; 4: titular o suplente
 export const corePath = (month) => `data/historial/core/${month}.json`;
 export const CORE_SPORTS = ['football', 'basketball', 'baseball'];
 export const CORE_ORIGINS = ['picks', 'valor', 'errores'];
@@ -687,13 +688,47 @@ const resolvedStatus = (s) => s !== 'pending';
 // Firma del resumen del día: si cambia (nuevas apuestas o resultados), la lista de Core se rehace.
 export const coreSig = (s = {}) => [s.pendingAll ?? 0, s.n ?? 0, s.byLevel?.baja?.n ?? 0, s.errores?.n ?? 0, s.byMarket ? Object.values(s.byMarket).reduce((n, x) => n + x.n, 0) : 0].join('|');
 
+// Jugador de cada apuesta de jugador del día ({ side, team, pos, starter, starts }), por partido y nombre:
+// el guardado con la apuesta (pl) y, en los días de antes, el equipo que dicen los
+// factores del pick ("AJ Dybantsa (Washington Wizards): ..."). Un jugador juega en el
+// mismo equipo en todos sus mercados, así que lo que dice una apuesta sirve para las demás
+// (los errores de cuota y "Con valor" no tienen factores). Sin nada: null.
+export function dayPlayers(day) {
+  const events = Object.assign({}, ...(day.analyses || []).map((a) => a.events || {}));
+  const found = new Map();
+  const keyOf = (b) => `${b.eventId}|${playerOf(b.market)}`;
+  const put = (b, pl) => {
+    const k = keyOf(b);
+    const old = found.get(k);
+    if (!old) found.set(k, { ...pl });
+    else if (!old.side || old.side === pl.side) {
+      if (!old.pos && pl.pos) old.pos = pl.pos;
+      if (old.starter == null && pl.starter != null) Object.assign(old, { starter: pl.starter, ...(pl.starts ? { starts: pl.starts } : {}) });
+    }
+  };
+  const all = [...(day.analyses || []).flatMap((a) => [...(a.picks || []), ...(a.valuePicks || [])]), ...(day.errores || []), ...(day.erroresGrid || [])].filter((b) => isPlayerMarket(b.market));
+  for (const b of all) if (b.pl?.side) put(b, b.pl);
+  for (const b of all) {
+    if (found.has(keyOf(b))) continue;
+    const ev = events[b.eventId];
+    const m = ev && /^.+? \((.+?)\): /.exec(b.factors?.[0] || '');
+    const side = m ? (m[1] === ev.home ? 'home' : m[1] === ev.away ? 'away' : null) : null;
+    if (side) put(b, { side, team: m[1] });
+  }
+  return (b) => (isPlayerMarket(b.market) ? found.get(keyOf(b)) || null : null);
+}
+
 // Lista de Core de un día: { v, sig, leagues: [[país, liga]], rows: [[origen, deporte, partido,
-// mercado, lado, línea, resultado, cuota, liga, veces en últimos 5/10/15, exigencias]] }.
-// Esos dos, solo en los errores de cuota de los días con todas las combinaciones
-// (desde el 23/10): en cuántos de los últimos 5, 10 y 15 salió y en cuántas exigencias.
-// En los picks, después de esos dos (en null), el % del estadístico y el de la red neuronal.
+// mercado, lado, línea, resultado, cuota, liga, veces en últimos 5/10/15, exigencias,
+// % del estadístico, % de la red, jugador local o visita ('h' / 'a'), posición, titular
+// o suplente ('t' / 's')]] }.
+// Las veces y las exigencias, solo en los errores de cuota de los días con todas las
+// combinaciones (desde el 23/10): en cuántos de los últimos 5, 10 y 15 salió y en cuántas
+// exigencias. Los %, solo en los picks. El lado del jugador, su posición ("G", "F", "C") y si suele ser titular,
+// solo en los Más/Menos de jugador (si se saben); lo que falta va en null.
 export function coreEntry(day, summary = daySummary(day)) {
   const events = Object.assign({}, ...(day.analyses || []).map((a) => a.events || {}));
+  const playerInfo = dayPlayers(day);
   const leagues = [];
   const leagueIdx = new Map();
   const leagueOf = (id) => {
@@ -715,7 +750,13 @@ export function coreEntry(day, summary = daySummary(day)) {
     for (const b of seen.values()) {
       const sport = CORE_SPORTS.indexOf(b.sport);
       if (sport < 0) continue;
-      rows.push([CORE_ORIGINS.indexOf(origin), sport, b.eventId, b.market, b.sel, b.line ?? null, CORE_STATUS[b.status] || 'p', Number.isFinite(b.odds) ? b.odds : null, leagueOf(b.eventId), ...extra(b)]);
+      const row = [CORE_ORIGINS.indexOf(origin), sport, b.eventId, b.market, b.sel, b.line ?? null, CORE_STATUS[b.status] || 'p', Number.isFinite(b.odds) ? b.odds : null, leagueOf(b.eventId), ...extra(b)];
+      const pl = playerInfo(b);
+      if (pl?.side) {
+        while (row.length < 13) row.push(null);
+        row.push(pl.side === 'away' ? 'a' : 'h', pl.pos || null, pl.starter == null ? null : pl.starter ? 't' : 's');
+      }
+      rows.push(row);
     }
   };
   const byMethod = latestByMethod(day);

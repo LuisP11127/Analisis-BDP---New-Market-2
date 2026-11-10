@@ -23,7 +23,8 @@ function rows(n, sport, market, seed = 3) {
   });
 }
 
-// Redes pedidas: una por mercado de la lista (16) y una por estadística de jugador (21).
+// Redes pedidas: una por mercado de la lista (18) y una por estadística de jugador con
+// cuotas reales (8). Las demás estadísticas de jugador no tienen red.
 const TEAM_NETS = {
   'football:OU': 'Football_Goals_Model',
   'football:BTTS': 'Football_BTTS_Model',
@@ -49,33 +50,20 @@ const PLAYER_NETS = {
   pl_reb: 'Basketball_PlayerRebounds_Model',
   pl_ast: 'Basketball_PlayerAssists_Model',
   pl_3pm: 'Basketball_PlayerThreesMade_Model',
-  pl_3pa: 'Basketball_PlayerThreesAttempted_Model',
-  pl_fgm: 'Basketball_PlayerFieldGoalsMade_Model',
-  pl_fga: 'Basketball_PlayerFieldGoalsAttempted_Model',
-  pl_2pm: 'Basketball_PlayerTwosMade_Model',
-  pl_2pa: 'Basketball_PlayerTwosAttempted_Model',
-  pl_ftm: 'Basketball_PlayerFreeThrowsMade_Model',
-  pl_fta: 'Basketball_PlayerFreeThrowsAttempted_Model',
-  pl_stl: 'Basketball_PlayerSteals_Model',
-  pl_blk: 'Basketball_PlayerBlocks_Model',
-  pl_tov: 'Basketball_PlayerTurnovers_Model',
-  pl_oreb: 'Basketball_PlayerOffensiveRebounds_Model',
-  pl_dreb: 'Basketball_PlayerDefensiveRebounds_Model',
   pl_pra: 'Basketball_PlayerPtsRebAst_Model',
   pl_pr: 'Basketball_PlayerPtsReb_Model',
   pl_pa: 'Basketball_PlayerPtsAst_Model',
   pl_ra: 'Basketball_PlayerRebAst_Model',
-  pl_sb: 'Basketball_PlayerStealsBlocks_Model',
 };
 
 test('una red por mercado y una por estadística de jugador, sin mezclar mercados', () => {
   const ids = NETWORKS.map((n) => n.id);
-  assert.equal(NETWORKS.length, 39);
+  assert.equal(NETWORKS.length, 26);
   assert.deepEqual(ids, [...Object.values(TEAM_NETS), ...Object.values(PLAYER_NETS)], 'las de mercado en el orden de MARKETS y después las de jugador');
   assert.equal(new Set(ids).size, ids.length);
   assert.ok(NETWORKS.every((n) => n.name && n.sport && ['Fútbol', 'Básquet', 'Básquet: jugadores', 'Béisbol'].includes(n.group) && n.markets.length === 1), 'cada red corrige un solo mercado');
   assert.deepEqual(Object.fromEntries(Object.entries(PLAYER_NETWORKS).map(([code, n]) => [code, n.id])), PLAYER_NETS);
-  assert.equal(NETWORKS.filter((n) => n.group === 'Básquet: jugadores').length, 21);
+  assert.equal(NETWORKS.filter((n) => n.group === 'Básquet: jugadores').length, 8);
   // Cada mercado de la lista con su red (el de jugador se reparte por estadística).
   for (const m of MARKETS) assert.equal(m.net ?? null, TEAM_NETS[m.id] ?? null, m.id);
   assert.equal(MARKETS.find((m) => m.id === 'basketball:OU.player').net ?? null, null);
@@ -95,9 +83,9 @@ test('una red por mercado y una por estadística de jugador, sin mezclar mercado
   assert.equal(networkOf('basketball', 'HCP@h1'), 'Basketball_HandicapH1_Model');
   assert.equal(networkOf('baseball', 'OU'), 'Baseball_Totals_Model');
   assert.equal(networkOf('basketball', 'OU.pl_pts#LeBron James'), 'Basketball_PlayerPoints_Model');
-  assert.equal(networkOf('basketball', 'OU.pl_fga#Nikola Jokic'), 'Basketball_PlayerFieldGoalsAttempted_Model');
+  assert.equal(networkOf('basketball', 'OU.pl_fga#Nikola Jokic'), null, 'red quitada: queda la probabilidad estadística');
   assert.equal(networkOf('basketball', 'OU.pl_pra#Nikola Jokic'), 'Basketball_PlayerPtsRebAst_Model');
-  assert.equal(networkOf('basketball', 'OU.pl_3pa#Stephen Curry'), 'Basketball_PlayerThreesAttempted_Model');
+  for (const code of ['pl_3pa', 'pl_fgm', 'pl_2pm', 'pl_2pa', 'pl_ftm', 'pl_fta', 'pl_stl', 'pl_blk', 'pl_tov', 'pl_oreb', 'pl_dreb', 'pl_sb']) assert.equal(networkOf('basketball', `OU.${code}#X`), null, code);
   for (const [code, id] of Object.entries(PLAYER_NETS)) assert.equal(networkOf('basketball', `OU.${code}#X`), id, code);
   assert.equal(networkOf('basketball', 'OU.pl_xyz#X'), null, 'estadística sin red: queda la probabilidad estadística');
   assert.equal(networkOf('football', 'OU.pl_pts#X'), null, 'no hay Más/Menos de jugador en fútbol');
@@ -153,20 +141,21 @@ test('mercados parecidos no comparten red: cada una aprende solo de su mercado',
   assert.equal(set.predict(c('football', 'OU.corners@h1')), 0.5, 'el primer tiempo queda con la estadística');
   assert.ok(set.predict(c('basketball', 'OU.pl_pts#LeBron James')) > 0.6, 'la de puntos corrige a cualquier jugador');
   assert.equal(set.predict(c('basketball', 'OU.pl_reb#LeBron James')), 0.5, 'la de rebotes todavía no');
-  assert.equal(set.summary().total, 39);
+  assert.equal(set.summary().total, 26);
 });
 
 test('pesos guardados: se ignoran las redes que ya no existen y las que mezclaban mercados', () => {
   const set = NetworkSet.train(rows(600, 'football', 'OU'));
   const trained = set.toJSON().nets.Football_Goals_Model;
-  const saved = (version) => ({ ...set.toJSON(), version, nets: { Football_Goals_Model: trained, Football_Corners_Model: trained, Basketball_PlayerProps_Model: trained } });
+  const saved = (version) => ({ ...set.toJSON(), version, nets: { Football_Goals_Model: trained, Football_Corners_Model: trained, Basketball_PlayerProps_Model: trained, Basketball_PlayerSteals_Model: trained } });
   const ok = (s) => s.status().filter((n) => n.trained).map((n) => n.id);
   // Versión 1: los córners aprendían junto con los del primer tiempo.
   assert.deepEqual(ok(NetworkSet.fromJSON(saved(1))), ['Football_Goals_Model']);
   assert.deepEqual(ok(NetworkSet.fromJSON(saved(2))), ['Football_Goals_Model', 'Football_Corners_Model']);
   const loaded = NetworkSet.fromJSON(saved(2));
   assert.equal(loaded.nets.Basketball_PlayerProps_Model, undefined, 'la red de todos los jugadores juntos ya no existe');
-  assert.equal(loaded.status().length, 39, 'las que faltan quedan sin entrenar');
+  assert.equal(loaded.nets.Basketball_PlayerSteals_Model, undefined, 'las redes quitadas (sin cuotas reales) no se cargan');
+  assert.equal(loaded.status().length, 26, 'las que faltan quedan sin entrenar');
   assert.equal(loaded.predict({ sport: 'basketball', market: 'OU.pl_pts#X', x: new Array(FEATURES.length).fill(0), pBase: 0.6 }), 0.6);
 });
 

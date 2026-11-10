@@ -1,0 +1,43 @@
+name: Posiciones de jugadores
+
+# Completa las apuestas de jugador ya guardadas en el historial con el equipo del
+# jugador (local o visita), su posición de ESPN (G, F o C) y si solía ser titular, y
+# rehace las listas de Core
+# (scripts/historico/posiciones.mjs). Las apuestas nuevas ya lo traen del análisis: esto
+# es para los días de antes. Corre solo al llegar el script a main y, si hace falta, a
+# mano (Actions → Posiciones de jugadores → Run workflow). Lo que ya tiene todo no se
+# toca.
+on:
+  push:
+    branches: [main]
+    paths:
+      - scripts/historico/posiciones.mjs
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: posiciones
+  cancel-in-progress: false
+
+jobs:
+  posiciones:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Configurar git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Completar equipo y posición
+        run: node scripts/historico/posiciones.mjs
+
+      - name: Guardar
+        run: 'scripts/historico/guardar.sh "Historial: equipo y posición de los jugadores" docs/data/historial'

@@ -54,6 +54,26 @@ export function statValue(row, code) {
   return v < 0 ? null : v;
 }
 
+// ---- Posición ----
+
+// Posiciones del básquet como las agrupa ESPN (y Sofascore): base/escolta (G),
+// alero/ala-pívot (F) y pívot (C). Las de cinco puestos (PG, SG, SF, PF) y las dobles
+// ("G-F", "F-C") van a la primera.
+export const POSITIONS = [
+  ['G', 'Base / escolta'],
+  ['F', 'Alero / ala-pívot'],
+  ['C', 'Pívot'],
+];
+export const POSITION_NAME = Object.fromEntries(POSITIONS);
+const POSITION_OF = { G: 'G', PG: 'G', SG: 'G', GUARD: 'G', F: 'F', SF: 'F', PF: 'F', FORWARD: 'F', C: 'C', CENTER: 'C' };
+export function positionOf(raw) {
+  const first = String(raw ?? '')
+    .trim()
+    .toUpperCase()
+    .split(/[-/\s]+/)[0];
+  return POSITION_OF[first] || null;
+}
+
 // ---- Nombres ----
 
 const SUFFIX = new Set(['jr', 'sr', 'ii', 'iii', 'iv']);

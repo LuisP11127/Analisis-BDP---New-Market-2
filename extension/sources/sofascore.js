@@ -469,7 +469,9 @@ export function playersFromLineups(lineups, side) {
     if (!name || seen.has(key)) continue;
     seen.add(key);
     const short = p.player.shortName && p.player.shortName !== name ? p.player.shortName : null;
-    out.push({ id: p.player.id ?? null, name, short, row: playerRow(p.statistics) });
+    const pos = p.player.position || p.position || null; // "G", "F", "C"
+    const starter = typeof p.substitute === 'boolean' ? !p.substitute : null; // titular en ese partido
+    out.push({ id: p.player.id ?? null, name, short, ...(pos ? { pos } : {}), ...(starter == null ? {} : { starter }), row: playerRow(p.statistics) });
   }
   return out;
 }
@@ -524,7 +526,10 @@ export function teamPlayerLogs(games, lineupsOf, { teamId = null, missing = [], 
     teamGames++;
     for (const p of list) {
       const key = p.id ?? nameKey(p.name);
-      if (!byKey.has(key)) byKey.set(key, { id: p.id, name: p.name, short: p.short, games: [] });
+      if (!byKey.has(key)) byKey.set(key, { id: p.id, name: p.name, short: p.short, pos: null, starts: 0, known: 0, games: [] });
+      const pl = byKey.get(key);
+      if (p.pos && !pl.pos) pl.pos = p.pos; // la del partido más reciente
+      if (!p.row.dnp && typeof p.starter === 'boolean') (pl.known++, p.starter && pl.starts++);
       if (!p.row.dnp) byKey.get(key).games.push({ start: g.start ?? null, ...p.row });
     }
   }
@@ -539,7 +544,8 @@ export function teamPlayerLogs(games, lineupsOf, { teamId = null, missing = [], 
   const players = [...byKey.values()]
     .filter((p) => p.games.length)
     .sort((a, b) => avgMin(b) - avgMin(a) || b.games.length - a.games.length)
-    .map((p) => ({ name: p.name, short: p.short, games: p.games, out: is(out, p), doubtful: !is(out, p) && is(doubt, p) }));
+    // Rol habitual: titular si salió de titular en al menos la mitad de los partidos que jugó.
+    .map((p) => ({ name: p.name, short: p.short, ...(p.pos ? { pos: p.pos } : {}), ...(p.known ? { starter: p.starts * 2 >= p.known, starts: [p.starts, p.known] } : {}), games: p.games, out: is(out, p), doubtful: !is(out, p) && is(doubt, p) }));
   return { teamGames, players };
 }
 

@@ -38,7 +38,7 @@ import { calibrate, predict } from './models.js';
 import { isMlb } from './baseball.js';
 import { acceptsOffer, BETANO_PAGES, BOOKMAKERS, buildCombos, DEFAULT_SETTINGS, isPlayerMarket, liveCalibration, selectPicks, valueBets } from './picks.js';
 import { networkOf } from './networks.js';
-import { basketballLeague, isPreseason, matchPlayer, playerProbability, statValue } from './players.js';
+import { basketballLeague, isPreseason, matchPlayer, playerProbability, positionOf, statValue } from './players.js';
 import { estimate, simParams } from './simulate.js';
 import { MIN_MATCHES, statProbability } from './stats.js';
 import { xgFromTeamStats } from './teamstats.js';
@@ -621,6 +621,13 @@ export function baseCandidates(ev, d, offers, { xg, simulations = SIMULATIONS } 
     cand.label = selectionLabel(cand, ev, cfg.unit);
     if (c.line != null && !isHalfLine(c.line) && wholeLinesOk(ev.sport, c.market)) cand.label += ' · justo en la línea se devuelve';
     cand.factors = c.player ? playerFactors(c, cand, chosen, ev) : factorsFor(ev, d, model, cand, chosen);
+    // Jugador: si es del local o de la visita, su equipo, su posición (G, F o C) y si
+    // suele ser titular (en cuántos de sus últimos partidos lo fue), si la fuente los da.
+    if (c.player) {
+      const pos = positionOf(c.player.pos);
+      const starts = Array.isArray(c.player.starts) && c.player.starts[1] ? c.player.starts : null;
+      cand.pl = { side: c.player.side, team: c.player.side === 'home' ? ev.home.name : ev.away.name, ...(pos ? { pos } : {}), ...(starts ? { starter: starts[0] * 2 >= starts[1], starts } : {}) };
+    }
     out.push(cand);
   }
   // Mercados de la lista con línea .5 en alguna casa pero sin datos para calcularlos
