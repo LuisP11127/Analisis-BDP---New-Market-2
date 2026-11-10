@@ -109,21 +109,25 @@ export function dayBets(day) {
     if (!isCurrentMarket(b)) return;
     const odds = b.odds ?? b.best?.price;
     const k = `${b.eventId}|${b.market}|${b.sel}|${b.line ?? ''}`;
-    const x = byKey.get(k) || byKey.set(k, { b, odds, status: b.status, pick: false, value: false, error: false, combos: null, level: null }).get(k);
+    const x = byKey.get(k) || byKey.set(k, { b, odds, status: b.status, pick: false, value: false, error: false, combos: null, level: null, pE: null, pR: null }).get(k);
     if (Number.isFinite(odds) && !(x.odds >= odds)) x.odds = odds;
     if (winOf(b.status) != null) x.status = b.status;
     Object.assign(x, patch(x));
   };
+  // Lo que le dio cada método a la apuesta (como pick o como "con valor").
+  const prob = (method, p) => (Number.isFinite(p.p) ? { [method === 'red_neuronal' ? 'pR' : 'pE']: p.p } : {});
   for (const [method, lists] of latestByMethod(day)) {
-    for (const p of lists.picks.values()) add(p, (x) => ({ pick: true, level: method === 'estadistico' || !x.level ? p.level : x.level }));
-    for (const p of lists.valuePicks.values()) add(p, () => ({ value: true }));
+    for (const p of lists.picks.values()) add(p, (x) => ({ pick: true, level: method === 'estadistico' || !x.level ? p.level : x.level, ...prob(method, p) }));
+    for (const p of lists.valuePicks.values()) add(p, () => ({ value: true, ...prob(method, p) }));
   }
   const grid = (day.erroresGrid || []).filter((e) => Object.keys(e.combos || {}).some((id) => id.startsWith('all|')));
   if (grid.length) for (const e of grid) add(e, (x) => ({ error: true, combos: { ...(x.combos || {}), ...e.combos } }));
   else for (const e of day.errores || []) if ((e.settings?.venue || 'all') === 'all') add(e, () => ({ error: true }));
+  const events = Object.assign({}, ...(day.analyses || []).map((a) => a.events || {}));
   return [...byKey.values()].map((x) => {
     const b = historyBet({ date: day.date, ev: x.b.eventId, sport: x.b.sport, market: x.b.market, side: x.b.sel, line: x.b.line, odds: x.odds, pick: x.pick, value: x.value, error: x.error, combos: x.combos, level: x.level });
-    return Object.assign(b, { win: winOf(x.status), ref: x.b });
+    const ev = events[x.b.eventId];
+    return Object.assign(b, { win: winOf(x.status), ref: x.b, pE: x.pE, pR: x.pR, lg: ev ? leagueKey(ev.country, ev.league) : null });
   });
 }
 

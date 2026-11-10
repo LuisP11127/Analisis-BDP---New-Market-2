@@ -2,9 +2,10 @@
 // en observación (docs/data/modelo/selector.json, del flujo "Archivo diario") y, debajo,
 // los patrones con su registro día a día, la simulación del selector, el modelo
 // combinado (casa + estadístico) y la base de cada mercado y lado.
+import { predict } from '../analysis/acierto.js';
 import { BANDS, bandOfRank, bestSides, dayContextBets, levelName, unpackContext } from '../analysis/contexto.js';
 import { wholeLinesOk } from '../analysis/engine.js';
-import { analysisBets, describe, isBaseline, marketName, selectBets, sourceName } from '../analysis/selector.js';
+import { analysisBets, dayBets, describe, isBaseline, marketName, selectBets, sourceName } from '../analysis/selector.js';
 import { BOOKMAKERS } from '../analysis/picks.js';
 import { ACTIVE_SPORTS, sportOf } from '../sports.js';
 import { fmtDay, fmtTime, h, pct } from '../util.js';
@@ -26,6 +27,157 @@ function table(head, rows) {
     'div',
     { class: 'table-wrap' },
     h('table', { class: 'core-table' }, h('thead', {}, h('tr', {}, head.map((x, i) => h('th', { class: i ? 'num' : '' }, x)))), h('tbody', {}, rows)),
+  );
+}
+
+// ---- Selección 70 % ----
+
+const ORIGIN = { P: 'pick', V: 'con valor', E: 'error de cuota' };
+const STATUS_MARK = { 1: ['Ganada', 'ok'], 0: ['Perdida', 'err'] };
+
+// Lo que lanzó el análisis del día elegido: los análisis recién hechos o, si no hay, el día guardado.
+function launchedDay(app) {
+  const { state } = app;
+  const fresh = [state.analyses.estadistico, state.analyses.red_neuronal].filter((a) => a && a.date === state.date);
+  if (fresh.length) return { date: state.date, analyses: fresh, erroresGrid: fresh.find((a) => a.erroresGrid)?.erroresGrid || [], errores: fresh.find((a) => a.errores)?.errores || [] };
+  if (!state.dayCache.has(state.date)) {
+    if (state.index?.days?.[state.date]) app.ensureDay(state.date);
+    return state.index?.days?.[state.date] ? undefined : null;
+  }
+  return state.dayCache.get(state.date);
+}
+
+function hitRow(x, events) {
+  const { bet: b, p } = x;
+  const ev = events[b.ev];
+  const match = b.ref?.match || (ev ? `${ev.home} vs ${ev.away}` : '');
+  const start = b.ref?.start ?? ev?.start;
+  const mark = STATUS_MARK[b.win];
+  const model = [b.pE != null ? `estadístico ${pct(b.pE)}` : null, b.pR != null && Math.abs(b.pR - (b.pE ?? -1)) > 0.005 ? `red ${pct(b.pR)}` : null].filter(Boolean);
+  return h(
+    'div',
+    { class: `mrow ${b.win === 0 ? 'baja' : 'alta'}` },
+    h('div', { class: 'mrow-head' }, h('span', {}, `${sportOf(b.sport).icon} ${match}${start ? ` · ${fmtTime(start)}` : ''}`), mark ? h('span', { class: `chip ${mark[1]}` }, mark[0]) : null),
+    h(
+      'div',
+      { class: 'mrow-pick' },
+      h('b', {}, b.ref?.label || `${b.market} ${b.side} ${b.line ?? ''}`),
+      h('span', { class: 'odds' }, b.odds.toFixed(2)),
+      h('span', { class: 'meta' }, BOOKMAKERS[b.ref?.best?.source || b.ref?.source] || ''),
+      h('span', { class: 'prob', title: 'Probabilidad de acierto que estima el selector cruzando la cuota, el modelo, el nivel, el mercado, la liga y el origen de la apuesta' }, `Acierto estimado ${pct(p)}`),
+    ),
+    h('div', { class: 'meter' }, h('span', { style: `width:${Math.round(p * 100)}%` })),
+    h('div', { class: 'meta' }, [b.or.split('').map((c) => ORIGIN[c]).join(' + '), ...model, `para no perder con esta cuota hace falta ${pct(1 / b.odds)}`].filter(Boolean).join(' · ')),
+  );
+}
+
+function hitPanel(app, sel) {
+  const hit = sel.hit;
+  if (!hit) return null;
+  const { state } = app;
+  const t = hit.walk.total;
+  const goal = Math.round(hit.target * 100);
+  const panel = h('div', { class: 'panel' }, h('h3', {}, `Selección ${goal} %`));
+  panel.append(
+    h(
+      'p',
+      { class: 'note' },
+      `De todo lo que lanza el análisis (picks, con valor y errores de cuota) se queda solo con las apuestas cuyo acierto estimado llega a ${pct(hit.threshold)} y pagan cuota ${(hit.minOdds ?? 1).toFixed(2)} o más. La estimación cruza la cuota, la probabilidad del estadístico y de la red, el nivel, el mercado y el lado, la liga y de dónde salió la apuesta; se reentrena cada día con los resultados nuevos y el umbral se mueve solo para sostener el ${goal} %.`,
+    ),
+    h(
+      'p',
+      { class: hit.ok && t.hit >= hit.target ? 'note ok' : 'note' },
+      t.n
+        ? `Comprobado día a día (cada día con los anteriores): ${t.w} de ${t.n} elegidas acertaron, ${(t.hit * 100).toFixed(1)} % (con margen, al menos ${(t.low * 100).toFixed(1)} %); ${t.daysOk} de ${t.daysWith} días con ${goal} % o más. Eligió ${t.n} de ${t.of} apuestas.`
+        : 'Todavía no hay días suficientes para comprobarlo.',
+    ),
+    t.n
+      ? h(
+          'p',
+          { class: 'note' },
+          `Cuota media de las elegidas: ${t.odds.toFixed(2)}. Con esa cuota hace falta acertar ${(t.need * 100).toFixed(1)} % para no perder; el resultado a 1 u por apuesta fue ${roiText(t.roi)}. Acertar mucho no es lo mismo que ganar: son apuestas de cuota baja.`,
+        )
+      : null,
+  );
+  const day = launchedDay(app);
+  if (day === undefined) {
+    panel.append(h('p', { class: 'note' }, 'Cargando el análisis guardado de ese día…'));
+    return panel;
+  }
+  if (!day || !(day.analyses || []).length) {
+    panel.append(h('p', { class: 'note' }, `No hay análisis del ${fmtDay(state.date).toLowerCase()}: lanza uno (estadístico, red neuronal o ambos) y aquí salen las apuestas elegidas.`));
+    return panel;
+  }
+  const events = Object.assign({}, ...day.analyses.map((a) => a.events || {}));
+  const all = dayBets(day).filter((b) => b.odds > 1);
+  const minOdds = hit.minOdds ?? 1;
+  const chosen = all
+    .filter((b) => b.odds >= minOdds)
+    .map((bet) => ({ bet, p: predict(hit.model, bet) }))
+    .filter((x) => x.p >= hit.threshold)
+    .sort((a, b) => b.p - a.p);
+  const done = chosen.filter((x) => x.bet.win === 0 || x.bet.win === 1);
+  const won = done.filter((x) => x.bet.win === 1).length;
+  panel.append(
+    h(
+      'p',
+      { class: 'note' },
+      `${fmtDay(state.date)}: ${chosen.length} elegidas de ${all.length} apuestas de ${Object.keys(events).length} partidos.`,
+      done.length ? ` Ya resueltas: ${won} de ${done.length} acertadas (${pct(won / done.length)}).` : '',
+    ),
+    chosen.length ? h('div', { class: 'sel-picked' }, chosen.map((x) => hitRow(x, events))) : h('p', { class: 'note' }, 'Ninguna apuesta de este análisis llega al umbral.'),
+  );
+  return panel;
+}
+
+function hitDetails(sel) {
+  const hit = sel.hit;
+  if (!hit?.walk?.days?.length) return null;
+  const goal = Math.round(hit.target * 100);
+  const [sport, mk, side] = [0, 1, 2];
+  return h(
+    'details',
+    { class: 'fold panel-fold' },
+    h('summary', {}, h('span', {}, h('b', {}, `Selección ${goal} %: registro y cómo se comprueba`)), h('span', { class: 'meta' }, `${hit.walk.total.w}/${hit.walk.total.n}`)),
+    h('p', { class: 'note' }, 'Cada día: el selector entrenado solo con los días anteriores, con el umbral que tenía ese día, y lo que les pasó a las apuestas que eligió. Los primeros días usa un umbral alto hasta tener con qué fijarlo.'),
+    table(
+      ['Día', 'Umbral', 'Elegidas', 'Acertadas', 'Acierto', 'Ganancia', 'De cuántas'],
+      hit.walk.days
+        .slice()
+        .reverse()
+        .map(([d, thr, n, w, pr, of]) => h('tr', {}, h('td', {}, fmtDay(d)), h('td', { class: 'num' }, pct(thr)), h('td', { class: 'num' }, n), h('td', { class: 'num' }, w), h('td', { class: `num ${n && w / n >= hit.target ? 'pos' : n ? 'neg' : ''}` }, n ? pct(w / n) : '–'), h('td', { class: 'num' }, n ? money(pr) : '–'), h('td', { class: 'num' }, of))),
+    ),
+    h('p', { class: 'note' }, 'Lo que estima frente a lo que pasó (todas las apuestas de los días de prueba, por tramo de acierto estimado):'),
+    table(
+      ['Acierto estimado', 'Apuestas', 'Acertaron', 'Cuota media', 'Hace falta', 'ROI'],
+      hit.bands.filter(([, x]) => x.n).map(([lo, x], i, list) => h('tr', {}, h('td', {}, i === list.length - 1 ? `${Math.round(lo * 100)} % o más` : `${Math.round(lo * 100)}–${Math.round(lo * 100) + 5} %`), h('td', { class: 'num' }, x.n), pctCell(x.hit), h('td', { class: 'num' }, x.odds.toFixed(2)), pctCell(x.need), roiCell(x.roi))),
+    ),
+    h('p', { class: 'note' }, 'De qué mercados salieron las elegidas:'),
+    table(
+      ['Mercado y lado', 'Elegidas', 'Acertadas', 'Acierto', 'Cuota media'],
+      hit.markets.map(([k, n, w, odds]) => {
+        const parts = k.split('~');
+        return h('tr', {}, h('td', {}, describe(`a~${parts[sport]}~${parts[mk]}~${parts[side]}`)), h('td', { class: 'num' }, n), h('td', { class: 'num' }, w), pctCell(w / n), h('td', { class: 'num' }, odds.toFixed(2)));
+      }),
+    ),
+    (hit.frontier || []).length
+      ? [
+          h('p', { class: 'note' }, `Hasta qué cuota se sostiene el ${goal} %: la misma simulación exigiendo una cuota mínima más alta. Mientras no haya un umbral que cumpla, no se puede ofrecer el ${goal} % con esas cuotas.`),
+          table(
+            ['Cuota mínima', 'Elegidas', 'Acertadas', 'Acierto', 'Con margen', 'Cuota media', 'ROI', `Sostiene el ${goal} %`],
+            [[hit.minOdds, { ...hit.walk.total, ok: hit.ok }], ...hit.frontier].map(([min, x]) =>
+              h('tr', {}, h('td', {}, min.toFixed(2)), h('td', { class: 'num' }, x.n), h('td', { class: 'num' }, x.w), pctCell(x.hit), pctCell(x.low), h('td', { class: 'num' }, x.odds ? x.odds.toFixed(2) : '–'), roiCell(x.roi), h('td', { class: `num ${x.ok ? 'pos' : 'neg'}` }, x.ok ? 'Sí' : 'Todavía no')),
+            ),
+          ),
+        ]
+      : null,
+    hit.evens?.top?.n
+      ? h(
+          'p',
+          { class: 'note' },
+          `Apuestas de cuota 1.60 o más (las que el modelo deja cerca de 50 %): acertaron ${pct(hit.evens.all.hit)} en total y ${pct(hit.evens.top.hit)} las ${hit.evens.top.n} que el cruce veía más probables. Entran en la selección cuando su acierto estimado llegue al umbral; con los datos de hoy ninguna combinación de datos las separa hasta ${goal} %.`,
+        )
+      : null,
   );
 }
 
@@ -378,8 +530,7 @@ export function renderSelector(root, app) {
       h(
         'p',
         { class: 'note' },
-        'Busca patrones que se repiten en las apuestas ya resueltas: un mercado y un lado más, como mucho, dos condiciones (probabilidad del estadístico, de la casa, la diferencia entre ambas, la cuota, la liga, el partido; en el historial, si fue pick, con valor o error de cuota y cuántas veces lo marcó el error). ',
-        'Las condiciones son siempre las mismas: no se buscan a la medida de los datos. Cada día se vuelve a revisar con los resultados nuevos.',
+        'Filtra lo que lanza el análisis. Tres partes: la selección por acierto estimado (las que tienen más probabilidad real de salir bien), las mejores líneas del día por contexto (dónde se pierde menos por el margen de la casa) y los patrones que se repiten. Todo se vuelve a calcular cada día con los resultados nuevos y cada parte muestra cómo le fue en días que no se usaron para ajustarla.',
       ),
       h(
         'p',
@@ -387,6 +538,8 @@ export function renderSelector(root, app) {
         `Datos hasta el ${fmtDay(sel.through).toLowerCase()}: archivo ${src.a?.bets ?? 0} apuestas de ${src.a?.events ?? 0} partidos en ${src.a?.days ?? 0} días; historial ${src.h?.bets ?? 0} apuestas en ${src.h?.days ?? 0} días.`,
       ),
     ),
+    hitPanel(app, sel),
+    hitDetails(sel),
     contextPanel(app, sel),
     levelsPanel(sel),
     selectionPanel(app, sel),

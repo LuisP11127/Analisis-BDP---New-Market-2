@@ -388,10 +388,10 @@ autorizadas).
   0.002 y sus apuestas con valor ganan) y la base de cada mercado y lado. El flujo
   *Archivo diario* lo vuelve a evaluar cada día (`docs/data/modelo/selector.json`,
   `scripts/historico/selector.mjs`).
-  Con los datos al 7/11 (archivo: 68 114 apuestas de 8 660 partidos en 20 días, cada
-  partido una vez; historial: 17 050 en 20 días) se probaron 882 patrones y **ninguno
-  está aprobado**; uno en observación (ambos anotan Sí con el estadístico y la casa en
-  45–50 %). La simulación día a día de lo que habría marcado: 137 de 262, ROI −1.0 %. Lo
+  Con los datos al 9/11 (archivo: 83 804 apuestas de 10 773 partidos en 22 días, cada
+  partido una vez; historial: 20 088 en 22 días) se probaron 971 patrones y **ninguno
+  está aprobado**; el único que estuvo en observación (ambos anotan Sí con el
+  estadístico y la casa en 45–50 %) perdió después de detectarlo y quedó descartado. Lo
   que se ve en la base:
   - En los Más/Menos de jugador el Menos acierta más (54 % de 4 892 líneas, el Más 46 %),
     pero con la cuota media de 1.79 hace falta 56 %: pierde 4 %. En puntos y rebotes +
@@ -402,6 +402,35 @@ autorizadas).
     tampoco mejoró a la casa (0.6758 contra 0.6755 en 42 972 apuestas).
   - La red neuronal da lo mismo que el estadístico en casi todos los mercados (de sus 39
     redes corrigen 3), así que "los dos dicen Menos" no agrega información.
+  **Selección 70 %** (lo primero de la pestaña): de todo lo que lanza el análisis
+  (picks de los dos métodos, con valor y errores de cuota) se queda solo con las
+  apuestas cuyo acierto estimado pasa un umbral y pagan cuota 1.10 o más. Sirve con el
+  análisis recién hecho o con el guardado del día elegido (ahí se ve cuáles ya
+  acertaron). `docs/js/analysis/acierto.js`:
+  - **Qué cruza**: la cuota (lo que cree la casa), la probabilidad del estadístico y la
+    de la red neuronal, su diferencia con la casa, el nivel, el mercado y el lado, la
+    liga, si fue pick, con valor o error de cuota y en cuántas combinaciones lo marcó el
+    error. Es una regresión logística que parte de la probabilidad de la cuota y aprende
+    cuánto corregirla con cada dato; un dato con menos de 25 apuestas no pesa.
+  - **Se mejora solo**: el flujo *Archivo diario* lo reentrena cada día con los
+    resultados nuevos y vuelve a fijar el umbral: el más bajo con el que, en los días ya
+    jugados (cada uno predicho solo con los anteriores), lo elegido acertó 70 % con
+    margen (límite inferior del intervalo, contando cada partido como una unidad) y
+    cuyo tramo más flojo no baja de 65 %. Si los resultados empeoran, el umbral sube; si
+    mejoran, baja y entran más apuestas.
+  - **Comprobado como se usa** (15 días de prueba al 9/11, umbral de hoy 68 %): 540 de
+    693 elegidas acertaron, **77.9 %** (con margen, al menos 75.9 %), y 14 de 15 días
+    con 70 % o más. Eligió 693 de 15 612 apuestas (unas 46 por día de análisis): ambos
+    anotan No en el 1.er tiempo (389 de 483), ganador del básquet (89 de 104) y Menos de
+    jugador de cuota baja (26 de 38), sobre todo.
+  - **Acertar mucho no es ganar**: la cuota media de las elegidas es 1.26; con esa cuota
+    hace falta 80.2 % para no perder y el resultado fue −3.0 % por apuesta.
+  - **Hasta qué cuota se sostiene el 70 %** (la pestaña lo recalcula cada día): con cuota
+    mínima 1.15, 75.9 % (444 de 585); con 1.20, 73.6 % (237 de 322); desde 1.25 todavía
+    no hay umbral que cumpla. Entre las apuestas de cuota 1.60 o más (las que el modelo
+    deja cerca de 50 %) el acierto es 50.7 %, y las 658 que el cruce veía más probables
+    acertaron 56.8 %: hoy ninguna combinación de datos las separa hasta 70 %. Si algún
+    dato empieza a separarlas, entran solas al pasar el umbral.
   **Mejores apuestas por contexto** (arriba en la pestaña; no necesita lanzar el
   análisis): ordena todas las líneas por jugar del día elegido (la más pareja de cada
   mercado en Apuesta Total, de todos los partidos con cuotas publicadas) solo por su
@@ -804,6 +833,7 @@ docs/                 página web (Cloudflare Workers)
     news.js           señales de las noticias para la red neuronal
     selector.js       selector de apuestas: catálogo de patrones, estadística y estados
     contexto.js       selector: puntaje de contexto (niveles, ajuste y orden de las líneas del día)
+    acierto.js        selector: acierto estimado de cada apuesta y umbral de la selección 70 %
   js/flashscore-link.js  partidos de Sofascore + datos de Flashscore (con la extensión)
   js/provider.js      lee los datos automáticos (data/fuente/)
   js/data-format.js   formato compacto de esos datos

@@ -527,7 +527,7 @@ async function loadDay(date) {
     app.state.dayCache.set(date, null);
     toast(e.message);
   }
-  if (app.state.tab === 'historial') render();
+  if (app.state.tab === 'historial' || app.state.tab === 'selector') render();
 }
 
 // Lee el día (una vez) aunque no esté abierto: Random Bets sortea entre sus apuestas.

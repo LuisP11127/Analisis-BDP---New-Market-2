@@ -250,6 +250,19 @@ async function withoutExtension(browser, errors) {
     baseline: [{ id: 'a~football~OU~over', n: 200, hit: 0.55, odds: 1.9, roi: 0.045, z: 1.7, events: 190 }],
     walk: { days: [[DAY, 5, 3, 0.7, 2, 1, -0.1]], all: { n: 5, w: 3, profit: 0.7, roi: 0.14, daysUp: 1, daysWith: 1 }, approved: { n: 2, w: 1, profit: -0.1, roi: -0.05, daysUp: 0, daysWith: 1 } },
     model: { 'football:OU': { n: 500, house: 0.681, model: 0.682, gain: -0.001, coef: [1, 0.05, 0], ev: { n: 3, w: 1, roi: -0.2, daysUp: 0, days: 2 }, approved: false } },
+    // Selección 70 %: parte de la cuota y sube a todos (para que en la prueba pasen el umbral los de cuota más baja).
+    hit: {
+      target: 0.7,
+      minOdds: 1.1,
+      threshold: 0.7,
+      ok: true,
+      frontier: [[1.2, { n: 4, w: 3, hit: 0.75, low: 0.6, odds: 1.3, need: 0.77, roi: -0.02, ok: false, threshold: 0.8 }]],
+      model: { cats: {}, nums: [1, 0, 0, 0], bias: 0.75, n: 1000 },
+      walk: { days: [[DAY, 0.7, 10, 8, 0.4, 100]], total: { n: 10, w: 8, hit: 0.8, low: 0.72, odds: 1.25, need: 0.8, roi: -0.02, daysOk: 1, daysWith: 1, of: 100 } },
+      bands: [[0.7, { n: 10, w: 8, hit: 0.8, low: 0.72, odds: 1.25, need: 0.8, roi: -0.02 }]],
+      markets: [['football~BTTS~no', 10, 8, 1.25]],
+      evens: { all: { n: 90, w: 46, hit: 0.51 }, top: { n: 5, w: 3, hit: 0.6 } },
+    },
     // Puntaje de contexto: el Más de goles y el No de ambos anotan rinden más.
     context: {
       bets: 2000,
@@ -356,6 +369,15 @@ async function withoutExtension(browser, errors) {
       selBets.some((b) => b.approved && /Aprobado/.test(b.text)) &&
       selBets.some((b) => /En observación/.test(b.text) && /Goles totales/.test(b.text)),
     `${selBets.length} apuestas · ${selHeads.join(' | ')}`,
+  );
+  // Selección 70 %: de lo que lanzó el análisis, solo las que pasan el umbral de acierto estimado.
+  const hitText = await page.textContent('#tab-selector .panel:has(h3:has-text("Selección 70 %"))');
+  const hitRows = await page.$$eval('#tab-selector .sel-picked .mrow', (els) => els.map((e) => e.textContent));
+  const estimates = hitRows.map((t) => Number((t.match(/Acierto estimado (\d+)%/) || [])[1]));
+  check(
+    'Selector: la selección 70 % deja solo las apuestas del análisis con acierto estimado sobre el umbral',
+    /8 de 10 elegidas acertaron/.test(hitText) && hitRows.length > 0 && estimates.every((x) => x >= 70) && estimates.every((x, i) => i === 0 || x <= estimates[i - 1]) && /elegidas de \d+ apuestas/.test(hitText) && /hace falta/.test(hitRows[0]),
+    `${hitRows.length} elegidas · ${estimates.join(', ')} · ${(hitText.match(/\d+ elegidas de \d+ apuestas de \d+ partidos/) || [''])[0]}`,
   );
   // Mejores apuestas por contexto: todas las líneas por jugar del día, sin depender del análisis.
   await page.waitForSelector('#tab-selector .sel-context .mrow', { timeout: 15000 });

@@ -17,6 +17,7 @@
 // Uso: node scripts/historico/selector.mjs [--sin-simulacion]
 import fs from 'node:fs';
 import path from 'node:path';
+import { hitStats, MIN_ODDS, pickThreshold, predict, START_THRESHOLD, TARGET, train } from '../../docs/js/analysis/acierto.js';
 import { BANDS, BASE_LEVEL, bestSides, contextBet, fitContext, LEVELS, levelGains, moveOf, packContext, topShare, tracked } from '../../docs/js/analysis/contexto.js';
 import { wholeLinesOk } from '../../docs/js/analysis/engine.js';
 import { mainLine, settle } from '../../docs/js/analysis/markets.js';
@@ -259,6 +260,78 @@ export function contextWalk(bets, { days = WALK_DAYS } = {}) {
   };
 }
 
+const HIT_START = 7; // días de entrenamiento antes del primer día de prueba
+const HIT_DAYS = 5; // días de prueba antes de mover el umbral
+const HIT_BANDS = [0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 1.01];
+
+// Selector 70 %, simulado como se usa: cada día se entrena con los días anteriores, el
+// umbral se fija con lo que pasó en los días de prueba ya jugados y se anotan las
+// apuestas de ese día que habría elegido (con cuota de MIN_ODDS o más). Devuelve el
+// modelo final (con todos los días), el umbral de hoy, la simulación y la frontera: lo
+// mismo exigiendo cuotas mínimas más altas, para ver hasta qué cuota se sostiene el objetivo.
+const FRONTIER = [1.15, 1.2, 1.25, 1.3, 1.4, 1.5];
+export function hitWalk(bets, { target = TARGET, minOdds = MIN_ODDS } = {}) {
+  const done = bets.filter((b) => b.src === 'h' && (b.win === 0 || b.win === 1) && b.odds > 1);
+  const dates = [...new Set(done.map((b) => b.date))].sort();
+  const test = dates.slice(HIT_START);
+  // Cada apuesta de los días de prueba, predicha con los días anteriores.
+  const all = [];
+  for (const d of test) {
+    const model = train(done.filter((b) => b.date < d));
+    for (const bet of done) if (bet.date === d) all.push({ p: predict(model, bet), bet });
+  }
+  const r3 = (x) => (Number.isFinite(x) ? Math.round(x * 1000) / 1000 : null);
+  const sum = (list) => {
+    const st = hitStats(list);
+    const n = list.length;
+    return { n, w: st.w, hit: r3(st.hit), low: r3(st.low), odds: n ? r3(list.reduce((s, b) => s + b.odds, 0) / n) : null, need: n ? r3(list.reduce((s, b) => s + 1 / b.odds, 0) / n) : null, roi: n ? r3(list.reduce((s, b) => s + profitOfBet(b), 0) / n) : null };
+  };
+  // El umbral de cada día sale solo de los días de prueba anteriores.
+  const simulate = (min) => {
+    const pool = all.filter((x) => x.bet.odds >= min);
+    const scored = [];
+    const picked = [];
+    const rows = [];
+    for (const [i, d] of test.entries()) {
+      const { threshold } = i >= HIT_DAYS ? pickThreshold(scored, target) : { threshold: START_THRESHOLD };
+      const today = pool.filter((x) => x.bet.date === d);
+      const chosen = today.filter((x) => x.p >= threshold).map((x) => x.bet);
+      picked.push(...chosen);
+      rows.push([d, threshold, chosen.length, chosen.reduce((s, b) => s + b.win, 0), Math.round(chosen.reduce((s, b) => s + profitOfBet(b), 0) * 100) / 100, today.length]);
+      scored.push(...today);
+    }
+    const final = test.length >= HIT_DAYS ? pickThreshold(scored, target) : { threshold: START_THRESHOLD, ok: false };
+    const withBets = rows.filter((x) => x[2] >= 3);
+    return { final, rows, picked, pool, total: { ...sum(picked), daysOk: withBets.filter((x) => x[3] / x[2] >= target).length, daysWith: withBets.length, of: pool.length } };
+  };
+  const main = simulate(minOdds);
+  // Lo estimado frente a lo que pasó, por tramos (días de prueba, todas las cuotas).
+  const bands = [];
+  for (let i = 0; i < HIT_BANDS.length - 1; i++) bands.push([HIT_BANDS[i], sum(all.filter((x) => x.p >= HIT_BANDS[i] && x.p < HIT_BANDS[i + 1]).map((x) => x.bet))]);
+  const byMarket = new Map();
+  for (const b of main.picked) {
+    const k = `${b.sport}~${/^OU\.pl_/.test(b.base) ? 'OU.pl' : b.base}~${b.side}`;
+    (byMarket.get(k) || byMarket.set(k, []).get(k)).push(b);
+  }
+  // Las de cuota 1.60 o más que el cruce ve más probables (el 5 % de mayor estimación).
+  const evens = all.filter((x) => x.bet.odds >= 1.6).sort((a, b) => b.p - a.p);
+  return {
+    target,
+    minOdds,
+    threshold: main.final.threshold,
+    ok: main.final.ok,
+    model: train(done),
+    walk: { days: main.rows, total: main.total },
+    bands,
+    markets: [...byMarket].map(([k, list]) => [k, list.length, list.reduce((s, b) => s + b.win, 0), r3(list.reduce((s, b) => s + b.odds, 0) / list.length)]).sort((a, b) => b[1] - a[1]),
+    frontier: FRONTIER.map((min) => {
+      const x = simulate(min);
+      return [min, { ok: x.final.ok, threshold: x.final.threshold, ...x.total }];
+    }),
+    evens: { all: sum(evens.map((x) => x.bet)), top: sum(evens.slice(0, Math.ceil(evens.length * 0.05)).map((x) => x.bet)) },
+  };
+}
+
 const bce = (p, y) => -(y * Math.log(Math.min(1 - 1e-6, Math.max(1e-6, p))) + (1 - y) * Math.log(Math.min(1 - 1e-6, Math.max(1e-6, 1 - p))));
 
 // Modelo combinado de cada mercado, validado en el tiempo: cada día se predice con lo
@@ -339,12 +412,16 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(im
   const result = evaluate(bets, { old, today });
   const walk = process.argv.includes('--sin-simulacion') ? old?.walk || null : walkForward(bets);
   const model = stackCheck(bets);
+  const hit = hitWalk(bets);
   const context = { bets: ctxBets.length, events: new Set(ctxBets.map((b) => b.ev)).size, days: new Set(ctxBets.map((b) => b.date)).size, ...contextWalk(ctxBets) };
   const sources = { a: counts(bets.filter((b) => b.src === 'a')), h: counts(bets.filter((b) => b.src === 'h')) };
-  const json = { generated: new Date().toISOString(), rules: RULES, through: today, sources, context, ...result, walk, model };
+  const json = { generated: new Date().toISOString(), rules: RULES, through: today, sources, hit, context, ...result, walk, model };
   const by = (s) => result.patterns.filter((p) => p.status === s).length;
   log(`Apuestas: archivo ${sources.a.bets} (${sources.a.days} días), historial ${sources.h.bets} (${sources.h.days} días)`);
   log(`Patrones probados: ${result.tested} · aprobados ${by('aprobado')} · en observación ${by('observacion')} · descartados ${result.discarded.length}`);
+  const ht = hit.walk.total;
+  log(`Selector ${hit.target * 100} %: umbral ${hit.threshold}${hit.ok ? '' : ' (sin umbral que cumpla todavía)'} · elegidas ${ht.w}/${ht.n} de ${ht.of} (${ht.hit}, límite inferior ${ht.low}) · cuota media ${ht.odds} · ROI ${ht.roi} · días con el objetivo ${ht.daysOk}/${ht.daysWith}`);
+  log(`  cuota 1.60 o más: todas ${hit.evens.all.hit} · el 5 % que el cruce ve más probable ${hit.evens.top.hit} (${hit.evens.top.n})`);
   log(`Contexto: ${context.bets} apuestas de ${context.events} partidos · niveles en el puntaje: ${context.levels.filter((l) => l.on).map((l) => l.id).join(', ')}`);
   for (const [f, t] of context.walk.bands) log(`  mejor ${f * 100} %: ${t.w}/${t.n} · hace falta ${t.need} · ROI ${t.roi} ± ${t.se}`);
   log(`  todas: ${context.walk.all.w}/${context.walk.all.n} · ROI ${context.walk.all.roi} · la mejor de cada partido: ROI ${context.walk.match.roi}`);
