@@ -600,7 +600,14 @@ async function withoutExtension(browser, errors) {
   await page.click('#tab-core .core-sections button:has-text("Jugadores")');
   const playerDivs = await page.$$eval('#tab-core .core-divisions button', (els) => els.map((e) => e.textContent));
   const playerOrigins = await page.$$eval('#tab-core .core-body .toolbar .segmented button', (els) => els.map((e) => e.textContent));
-  check('Core: sección Jugadores por posición y por local / visita', playerDivs.join() === 'Por posición,Local / visita,Titular / suplente,Posición y local / visita,Posición y titular / suplente,Titular / suplente y local / visita' && playerOrigins.join() === 'Todos,Picks,Con valor,Errores de cuota', `${playerDivs.join()} · ${playerOrigins.join()}`);
+  const playerHead = await page.$$eval('#tab-core .core-body > .table-wrap .core-table th', (els) => els.map((e) => e.textContent).join('|')).catch(() => '');
+  check(
+    'Core: sección Jugadores por posición, local / visita y titular, con Más y Menos',
+    playerDivs.join() === 'Por posición,Local / visita,Titular / suplente,Posición y local / visita,Posición y titular / suplente,Titular / suplente y local / visita' &&
+      playerOrigins.join() === 'Todos,Picks,Con valor,Errores de cuota,Más / Menos,Totales' &&
+      (!playerHead || /^Posición\|Más\|%\|ROI\|Menos\|%\|ROI\|Total\|%\|ROI\|Pendientes$/.test(playerHead)),
+    `${playerDivs.join()} · ${playerOrigins.join()} · ${playerHead}`,
+  );
   check(
     'Core: guarda la lista del día y suma picks, con valor y errores de cuota',
     coreRows.length > 0 && coreRows.every((r) => r[6] !== 'p') && /^Total ?\d+/.test(coreTotal.trim()) && coreSections.join() === 'Aciertos por tipo de mercado,Errores de cuota,Con valor,Por liga,% de la apuesta,Jugadores' && /^% del modelo\|Resueltas\|Acertadas\|Falladas\|% del modelo\|% real\|Diferencia\|Pendientes$/.test(pctHead) && pctDots > 0 && /^Liga\|Apuestas\|Acertadas\|Falladas\|%\|Cuota media\|Ganancia\|ROI\|Pendientes$/.test(coreLeagueHead) && /Liga 1/.test(coreLeagueRow) && coreLeagueMarkets > 0 && coreDivs.join() === 'Por mercado y liga,Por lado (Más/Menos, Sí/No…),Por línea,Repetidos en últimos 5, 10 y 15,Repetidos en Alta, Media y Baja' && globalDivs.join() === 'Por tipo de mercado,Por mercado y liga,Por lado (Más/Menos, Sí/No…),Por línea' && /^Liga \/ línea\|(Más\|%\|Menos|Sí\|%\|No|Local\|%\|Visita)\|%\|Total/.test(sideHeadText),
