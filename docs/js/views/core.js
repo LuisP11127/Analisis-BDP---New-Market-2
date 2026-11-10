@@ -527,10 +527,27 @@ const PLAYER_DIVS = {
   'titular-local': [byStarter, byPlayerSide],
 };
 const PLAYER_FIRST = { posicion: 'Posición', local: 'Equipo del jugador', titular: 'Rol', ambos: 'Posición', 'pos-titular': 'Posición', 'titular-local': 'Rol' };
-function playerRows(bets, d) {
+function playerRows(bets, d, line = row) {
   const [outer, inner] = PLAYER_DIVS[d] || PLAYER_DIVS.posicion;
-  if (!inner) return outer(bets).map((g) => row(g.name, g.bets));
-  return outer(bets).flatMap((g) => [row(g.name, g.bets, 'liga'), ...inner(g.bets).map((x) => row(x.name, x.bets, 'linea'))]);
+  if (!inner) return outer(bets).map((g) => line(g.name, g.bets));
+  return outer(bets).flatMap((g) => [line(g.name, g.bets, 'liga'), ...inner(g.bets).map((x) => line(x.name, x.bets, 'linea'))]);
+}
+
+// Columnas de "Jugadores": Más y Menos lado a lado (acertadas/resueltas, % y ROI de
+// cada uno, y el total) o los totales (cuota media y ganancia).
+const PLAYER_COLS = [
+  ['lados', 'Más / Menos'],
+  ['total', 'Totales'],
+];
+const OU = ['over', 'under'];
+const ouHead = [...[...OU.map(sideName), 'Total'].flatMap((name) => [[name, 'vsep'], ['%', ''], ['ROI', '']]), ['Pendientes', 'vsep hide-sm']];
+function ouRow(name, bets, cls = '') {
+  const s = coreStats(bets);
+  const cells = (list) => {
+    const x = coreStats(list);
+    return [h('td', { class: 'num vsep' }, resolvedOf(x) ? `${x.won}/${resolvedOf(x)}` : '–'), pctCell(hitOf(x)), roiCell(roiOf(x))];
+  };
+  return h('tr', { class: `${cls}${lowClass(s, cls)}`.trim() }, h('td', {}, name), OU.map((sel) => cells(ofSide(bets, sel))), cells(bets), h('td', { class: 'num vsep hide-sm' }, `${s.pending}`));
 }
 
 function playerSection(app, all) {
@@ -540,17 +557,21 @@ function playerSection(app, all) {
   const bets = playerBets(origin === 'todos' ? all : all.filter((b) => b.origin === origin));
   const first = PLAYER_FIRST[d] || 'Posición';
   const known = bets.filter((b) => b.pos).length;
+  const cols = c.plCols || 'lados';
+  const line = cols === 'lados' ? ouRow : row;
+  const tableOf = (list) => table(first, [...playerRows(list, d, line), line('Total', list, 'total')], cols === 'lados' ? ouHead : HEAD);
   return [
-    h('div', { class: 'toolbar' }, segmented('Origen', PLAYER_ORIGINS, origin, (id) => app.setCore({ plOrigin: id }))),
+    h('div', { class: 'toolbar' }, segmented('Origen', PLAYER_ORIGINS, origin, (id) => app.setCore({ plOrigin: id })), segmented('Columnas', PLAYER_COLS, cols, (id) => app.setCore({ plCols: id }))),
     bets.length
       ? h('p', { class: 'note' }, `${bets.length} apuestas de jugador; ${known} con posición, ${bets.filter((b) => b.pSide).length} con local o visita y ${bets.filter((b) => b.starter != null).length} con titular o suplente.`, origin === 'todos' ? ' Con "Todos", una apuesta que salió en dos orígenes cuenta en cada uno.' : '')
       : h('p', { class: 'note' }, 'No hay apuestas de jugador con lo elegido.'),
     ...(bets.length
       ? [
-          table(first, [...playerRows(bets, d), row('Total', bets, 'total')]),
+          cols === 'lados' ? h('p', { class: 'note' }, 'Cada lado: acertadas/resueltas, % y ROI de las apuestas a Más y a Menos de la línea.') : null,
+          tableOf(bets),
           h('h4', {}, 'En cada tipo de mercado'),
           foldAllBar(),
-          ...byType(bets).map((t) => fold(app, `core|jugadores|${d}|${origin}|${t.key}`, typeName(t), t.bets, table(first, [...playerRows(t.bets, d), row('Total', t.bets, 'total')]))),
+          ...byType(bets).map((t) => fold(app, `core|jugadores|${d}|${origin}|${t.key}`, typeName(t), t.bets, tableOf(t.bets))),
         ]
       : []),
   ];
