@@ -12,7 +12,7 @@
 // error y al menos la mitad pasó la línea hacia ese lado.
 import * as D from './datos.js';
 import { parseMarketId } from './analysis/catalog.js';
-import { matchPlayer } from './analysis/players.js';
+import { matchPlayer, positionOf } from './analysis/players.js';
 
 // Estadística de la pestaña Datos de cada mercado (total del partido o hándicap).
 const TEAM_STAT = {
@@ -46,7 +46,7 @@ export function sampleOf(data, sport, market, { n = 10, venue = 'all' } = {}) {
   if (spec.t === 'OU' && /^pl_/.test(spec.stat)) {
     const player = matchPlayer(String(spec.n ?? ''), data.players || []);
     if (!player) return null;
-    return { kind: 'total', values: D.playerSeries(D.playerGames(player, { n }), spec.stat).map((x) => x.value), stat: spec.stat, player: player.name, side: player.side };
+    return { kind: 'total', values: D.playerSeries(D.playerGames(player, { n }), spec.stat).map((x) => x.value), stat: spec.stat, player: player.name, side: player.side, pos: positionOf(player.pos) };
   }
   const statId = TEAM_STAT[sport]?.[market];
   if (!statId || (spec.t !== 'OU' && spec.t !== 'HCP')) return null;
@@ -138,7 +138,7 @@ export function findErrors(analysis, dataOf, { n = 10, venue = 'all', level = 'm
       const pick = g.sides[sel];
       const other = g.sides[sel === up ? down : up] || null;
       const h2h = vs ? { n: vs.n, avg: vs.avg, hits: sel === up ? vs.upN : vs.downN } : null;
-      const e = { eventId, ev, market: g.market, line: g.line, sel, label: pick.label, price: pick.price, source: pick.source, other, kind: s.kind, stat: s.stat, player: s.player || null, side: s.side || null, ...r, hits: sel === up ? r.upN : r.downN, h2h, strength: Math.abs(r.z) };
+      const e = { eventId, ev, market: g.market, line: g.line, sel, label: pick.label, price: pick.price, source: pick.source, other, kind: s.kind, stat: s.stat, player: s.player || null, side: s.side || null, pos: s.pos || null, ...r, hits: sel === up ? r.upN : r.downN, h2h, strength: Math.abs(r.z) };
       if (!best.has(g.market) || e.strength > best.get(g.market).strength) best.set(g.market, e);
     }
     out.push(...best.values());
@@ -165,6 +165,8 @@ export function trackedErrors(errors, { n, venue, level, run, created } = {}) {
     sel: e.sel,
     line: e.line,
     label: e.label,
+    // Jugador: local o visita, su equipo y su posición (si la hay).
+    ...(e.player && e.side ? { pl: { side: e.side, team: e.side === 'home' ? e.ev.home : e.ev.away, ...(e.pos ? { pos: e.pos } : {}) } } : {}),
     status: 'pending',
     odds: e.price,
     source: e.source,

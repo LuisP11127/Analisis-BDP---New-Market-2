@@ -347,7 +347,7 @@ test('jugadores: el nombre de la casa se busca en los datos y la línea más par
   const games = (vals) => vals.map((pts, i) => ({ start: Date.parse('2026-10-01T00:00:00Z') - i * 2 * 864e5, min: 34, pts, reb: 7, ast: 8, tpm: 2, stl: 1, blk: 1, tov: 3, oreb: 1, dreb: 6, ftm: 5, fgm: 11 }));
   const players = {
     source: 'espn',
-    home: { teamGames: 10, players: [{ name: 'LeBron James', short: 'L. James', out: false, games: games([31, 28, 35, 27, 30, 33, 29, 26, 32, 30]) }, { name: 'Anthony Davis', short: 'A. Davis', out: true, games: games([24, 22, 26, 25, 21, 23, 27, 22, 20, 25]) }] },
+    home: { teamGames: 10, players: [{ name: 'LeBron James', short: 'L. James', pos: 'SF', out: false, games: games([31, 28, 35, 27, 30, 33, 29, 26, 32, 30]) }, { name: 'Anthony Davis', short: 'A. Davis', out: true, games: games([24, 22, 26, 25, 21, 23, 27, 22, 20, 25]) }] },
     away: { teamGames: 10, players: [{ name: 'Jayson Tatum', short: 'J. Tatum', out: false, games: games([25, 27]) }] },
   };
   const betano = [
@@ -368,6 +368,9 @@ test('jugadores: el nombre de la casa se busca en los datos y la línea más par
   assert.ok(over.p > 0.7, `promedia 30 puntos: ${over.p}`);
   assert.equal(over.label, 'LeBron James: Más de 24.5 puntos');
   assert.ok(over.factors.some((f) => f.startsWith('LeBron James (Lakers): ')));
+  // Su equipo (local o visita) y su posición (SF → F), para el Historial y el Core.
+  assert.deepEqual(over.pl, { side: 'home', team: 'Lakers', pos: 'F' });
+  assert.equal(candidates.find((c) => c.market === 'OU')?.pl, undefined, 'los de equipo no lo llevan');
   // Baja anunciada (Davis), pocos partidos (Tatum: 2) o sin datos (Durant): no se analizan.
   assert.ok(!keys.some((k) => /Davis|Tatum|Durant/.test(k)));
 });
@@ -378,7 +381,7 @@ test('jugadores de Apuesta Total: cada jugador por separado, con su nombre busca
   const games = (pts, ast) => Array.from({ length: 10 }, (_, i) => ({ start: Date.parse('2026-10-01T00:00:00Z') - i * 2 * 864e5, min: 34, pts, reb: 7, ast, tpm: 2, stl: 1, blk: 1, tov: 3, oreb: 1, dreb: 6, ftm: 5, fgm: 11 }));
   const players = {
     source: 'espn',
-    home: { teamGames: 10, players: [{ name: 'LeBron James', short: 'L. James', out: false, games: games(30, 8) }] },
+    home: { teamGames: 10, players: [{ name: 'LeBron James', short: 'L. James', pos: 'SF', out: false, games: games(30, 8) }] },
     away: { teamGames: 10, players: [{ name: 'Jayson Tatum', short: 'J. Tatum', out: false, games: games(27, 5) }] },
   };
   const sel = (who, side, line, price) => ({ name: `${who} ${side} ${line}`, price, line: (side === 'Más de' ? 100 : -100) * line });

@@ -37,29 +37,19 @@ export const PLAYER_GROUP = 'Básquet: jugadores';
 
 // Más/Menos de jugador (OU.pl_<código>#Nombre): una red por estadística. No
 // depende de players.PLAYER_STATS: un código sin red se analiza igual, con la
-// probabilidad estadística.
+// probabilidad estadística. Las de los intentos, tiros de campo, de 2 y libres,
+// robos, tapones, pérdidas, rebotes ofensivos y defensivos y robos + tapones se
+// quitaron (10/11/2026): la casa no ofrece esas líneas con cuotas reales (0 de 200
+// para el examen), así que nunca podían aprobar.
 export const PLAYER_NETWORKS = {
   pl_pts: { id: 'Basketball_PlayerPoints_Model', name: 'Jugador: puntos' },
   pl_reb: { id: 'Basketball_PlayerRebounds_Model', name: 'Jugador: rebotes' },
   pl_ast: { id: 'Basketball_PlayerAssists_Model', name: 'Jugador: asistencias' },
   pl_3pm: { id: 'Basketball_PlayerThreesMade_Model', name: 'Jugador: triples anotados' },
-  pl_3pa: { id: 'Basketball_PlayerThreesAttempted_Model', name: 'Jugador: triples intentados' },
-  pl_fgm: { id: 'Basketball_PlayerFieldGoalsMade_Model', name: 'Jugador: tiros de campo anotados' },
-  pl_fga: { id: 'Basketball_PlayerFieldGoalsAttempted_Model', name: 'Jugador: tiros de campo intentados' },
-  pl_2pm: { id: 'Basketball_PlayerTwosMade_Model', name: 'Jugador: tiros de 2 anotados' },
-  pl_2pa: { id: 'Basketball_PlayerTwosAttempted_Model', name: 'Jugador: tiros de 2 intentados' },
-  pl_ftm: { id: 'Basketball_PlayerFreeThrowsMade_Model', name: 'Jugador: tiros libres anotados' },
-  pl_fta: { id: 'Basketball_PlayerFreeThrowsAttempted_Model', name: 'Jugador: tiros libres intentados' },
-  pl_stl: { id: 'Basketball_PlayerSteals_Model', name: 'Jugador: robos' },
-  pl_blk: { id: 'Basketball_PlayerBlocks_Model', name: 'Jugador: tapones' },
-  pl_tov: { id: 'Basketball_PlayerTurnovers_Model', name: 'Jugador: pérdidas' },
-  pl_oreb: { id: 'Basketball_PlayerOffensiveRebounds_Model', name: 'Jugador: rebotes ofensivos' },
-  pl_dreb: { id: 'Basketball_PlayerDefensiveRebounds_Model', name: 'Jugador: rebotes defensivos' },
   pl_pra: { id: 'Basketball_PlayerPtsRebAst_Model', name: 'Jugador: puntos + rebotes + asistencias' },
   pl_pr: { id: 'Basketball_PlayerPtsReb_Model', name: 'Jugador: puntos + rebotes' },
   pl_pa: { id: 'Basketball_PlayerPtsAst_Model', name: 'Jugador: puntos + asistencias' },
   pl_ra: { id: 'Basketball_PlayerRebAst_Model', name: 'Jugador: rebotes + asistencias' },
-  pl_sb: { id: 'Basketball_PlayerStealsBlocks_Model', name: 'Jugador: robos + tapones' },
 };
 
 // [{ id, name, sport, group, markets: [nombres de los mercados que corrige] }]: las de

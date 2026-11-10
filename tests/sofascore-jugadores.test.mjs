@@ -147,8 +147,8 @@ test('playersFromLineups: jugadores de cada lado con su fila', () => {
     [pl('Luka Dončić', 'L. Dončić', 2, stats({ secondsPlayed: 2400, points: 35 }))],
   );
   assert.deepEqual(playersFromLineups(lu, 'home'), [
-    { id: 817181, name: 'LeBron James', short: 'L. James', row: ROW },
-    { id: 1, name: 'Bronny James', short: 'B. James', row: DNP },
+    { id: 817181, name: 'LeBron James', short: 'L. James', pos: 'F', row: ROW },
+    { id: 1, name: 'Bronny James', short: 'B. James', pos: 'F', row: DNP },
   ]);
   const away = playersFromLineups(lu, 'away');
   assert.equal(away.length, 1);

@@ -7,8 +7,9 @@
 // por jugador), filtrado por nivel y por resultado.
 import { MIN_REAL_TEST, MIN_SAMPLES } from '../analysis/neural.js';
 import { archiveResults, BOOKMAKERS, CALIBRATION_RESULTS, isCalibrated, isPlayerMarket, LEVELS, MAIN_LEVELS } from '../analysis/picks.js';
-import { addSides, betFilter, byMarketType, compareBets, CURRENT_VERSION, dayBets, DRAW_KINDS, DRAW_LEVELS, drawKind, drawLabel, emptyMethodStats, hitRate, isCurrentMarket, latestByMethod, LEVEL_FILTERS, marketBets, playerOf, RANDOM_ORIGINS, randomPool, roi, sideOf, SIDES, sideStats, sidesOf, sortedMarketTypes, statsOf, STATUS_FILTERS, totals, versionOf } from '../history.js';
+import { addSides, betFilter, byMarketType, compareBets, CURRENT_VERSION, dayBets, DRAW_KINDS, DRAW_LEVELS, drawKind, drawLabel, dayPlayers, emptyMethodStats, hitRate, isCurrentMarket, latestByMethod, LEVEL_FILTERS, marketBets, playerOf, RANDOM_ORIGINS, randomPool, roi, sideOf, SIDES, sideStats, sidesOf, sortedMarketTypes, statsOf, STATUS_FILTERS, totals, versionOf } from '../history.js';
 import { fatigueText } from '../analysis/cansancio.js';
+import { POSITION_NAME } from '../analysis/players.js';
 import { ACTIVE_SPORTS, sportOf } from '../sports.js';
 import { fmtDateTime, fmtDay, fmtTime, groupBy, h, pct } from '../util.js';
 import { bySportAndLeague } from './grupos.js';
@@ -773,7 +774,7 @@ function networkPanel(app) {
     h(
       'p',
       { class: 'note' },
-      `Una red por mercado y, en los Más/Menos de jugador, una por estadística (puntos, rebotes, asistencias, triples, tiros de campo intentados...): ninguna aprende de otro mercado. Cada una empieza a corregir con ${MIN_SAMPLES} resultados de su mercado y solo si mejora en los partidos más recientes, que no usó para entrenar, con cuotas reales de la casa (al menos ${MIN_REAL_TEST} apuestas: ganarle a una línea simulada no cuenta); mientras tanto, su mercado usa la probabilidad estadística. Se reentrenan los lunes, miércoles y viernes en GitHub Actions con los resultados de tus análisis y los partidos históricos.`,
+      `Una red por mercado y, en los Más/Menos de jugador, una por estadística con cuotas reales de la casa (puntos, rebotes, asistencias, triples y los combinados; las demás estadísticas de jugador usan la probabilidad estadística): ninguna aprende de otro mercado. Cada una empieza a corregir con ${MIN_SAMPLES} resultados de su mercado y solo si mejora en los partidos más recientes, que no usó para entrenar, con cuotas reales de la casa (al menos ${MIN_REAL_TEST} apuestas: ganarle a una línea simulada no cuenta); mientras tanto, su mercado usa la probabilidad estadística. Se reentrenan los lunes, miércoles y viernes en GitHub Actions con los resultados de tus análisis y los partidos históricos.`,
       origin,
       list.length ? ` Corrigen ${on} de ${list.length}.` : '',
     ),
@@ -858,12 +859,26 @@ function betLine(b, name = '', ambos = false) {
   );
 }
 
-// Datos de cada partido guardados con los análisis del día (liga, país, equipos).
-const dayEvents = (day) => Object.assign({}, ...(day.analyses || []).map((a) => a.events || {}));
+// Datos de cada partido guardados con los análisis del día (liga, país, equipos). Con
+// ellos queda el equipo y la posición de cada jugador del día (history.dayPlayers), que
+// se muestran en su bloque.
+const PLAYERS = new WeakMap();
+const dayEvents = (day) => {
+  const events = Object.assign({}, ...(day.analyses || []).map((a) => a.events || {}));
+  PLAYERS.set(events, dayPlayers(day));
+  return events;
+};
+
+// " · Washington Wizards (visita) · Base / escolta (G)"; sin posición, "· sin posición".
+function playerNote(info) {
+  if (!info?.team) return null;
+  const pos = info.pos ? ` · ${POSITION_NAME[info.pos] || info.pos} (${info.pos})` : ' · sin posición';
+  return h('span', { class: 'note hist-player-info' }, ` · ${info.team} (${info.side === 'away' ? 'visita' : 'local'})${pos}`);
+}
 
 // Un partido: sus apuestas o, en el básquet, las de equipo y un bloque por jugador.
 // Abierto de fábrica si tiene pocas y ninguna de jugador.
-function matchFold(app, id, ev, bets, line) {
+function matchFold(app, id, ev, bets, line, infoOf = () => null) {
   const team = bets.filter((b) => !isPlayerMarket(b.market)).sort(compareBets);
   const players = [...groupBy(bets.filter((b) => isPlayerMarket(b.market)), (b) => playerOf(b.market)).entries()].sort((a, b) => a[0].localeCompare(b[0], 'es'));
   const teamList = h('ul', { class: 'leg-list' }, team.map((b) => line(b)));
@@ -871,7 +886,7 @@ function matchFold(app, id, ev, bets, line) {
     ? [
         team.length ? [h('div', { class: 'fold-sub' }, 'Equipo'), teamList] : null,
         h('div', { class: 'fold-sub' }, `Jugadores (${players.length})`),
-        players.map(([name, list]) => fold(app, `${id}|${name}`, false, foldHead(h('span', { class: 'fold-name' }, name), list), h('ul', { class: 'leg-list' }, list.sort(compareBets).map((b) => line(b, name))), 'hist-player')),
+        players.map(([name, list]) => fold(app, `${id}|${name}`, false, foldHead(h('span', { class: 'fold-name' }, name, playerNote(infoOf(list[0]))), list), h('ul', { class: 'leg-list' }, list.sort(compareBets).map((b) => line(b, name))), 'hist-player')),
       ]
     : teamList;
   const head = h('span', { class: 'fold-name' }, h('b', {}, `${ev.home} vs ${ev.away}`), h('span', { class: 'note' }, ` ${fmtTime(ev.start)}${scoreOf(bets)}`));
@@ -902,7 +917,7 @@ function betTree(app, scope, bets, events, line) {
           `${scope}|${g.sport}|${l.name}`,
           false,
           foldHead(h('span', { class: 'grp-league' }, l.name), of(l.events), plural(l.events.length, 'partido', 'partidos')),
-          l.events.map((ev) => matchFold(app, `${scope}|${ev.id}`, ev, byEvent.get(ev.id), line)),
+          l.events.map((ev) => matchFold(app, `${scope}|${ev.id}`, ev, byEvent.get(ev.id), line, PLAYERS.get(events))),
           'hist-league',
         ),
       ),
