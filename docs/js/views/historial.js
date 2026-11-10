@@ -869,11 +869,14 @@ const dayEvents = (day) => {
   return events;
 };
 
-// " · Washington Wizards (visita) · Base / escolta (G)"; sin posición, "· sin posición".
+// " · Washington Wizards (visita) · Base / escolta (G) · Titular (8 de 10)"; sin posición,
+// "· sin posición"; sin dato de titular, nada.
 function playerNote(info) {
   if (!info?.team) return null;
   const pos = info.pos ? ` · ${POSITION_NAME[info.pos] || info.pos} (${info.pos})` : ' · sin posición';
-  return h('span', { class: 'note hist-player-info' }, ` · ${info.team} (${info.side === 'away' ? 'visita' : 'local'})${pos}`);
+  const starts = info.starts ? ` (${info.starts[0]} de ${info.starts[1]})` : '';
+  const role = info.starter == null ? '' : ` · ${info.starter ? 'Titular' : 'Suplente'}${starts}`;
+  return h('span', { class: 'note hist-player-info' }, ` · ${info.team} (${info.side === 'away' ? 'visita' : 'local'})${pos}${role}`);
 }
 
 // Un partido: sus apuestas o, en el básquet, las de equipo y un bloque por jugador.

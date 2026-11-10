@@ -150,8 +150,8 @@ function athleteRow(a, cols) {
   return row;
 }
 
-// Box score del resumen de un partido: { [teamId]: [{ id, name, short, pos, row }] }
-// (pos: posición de ESPN, "G", "F" o "C").
+// Box score del resumen de un partido: { [teamId]: [{ id, name, short, pos, starter, row }] }
+// (pos: posición de ESPN, "G", "F" o "C"; starter: si fue titular, null si no lo dice).
 export function boxFromSummary(summary) {
   const out = {};
   for (const team of summary?.boxscore?.players || []) {
@@ -164,7 +164,7 @@ export function boxFromSummary(summary) {
         const name = a.athlete?.displayName || a.athlete?.fullName || a.athlete?.shortName;
         if (!name || seen.has(name)) continue;
         seen.add(name);
-        list.push({ id: a.athlete?.id != null ? String(a.athlete.id) : null, name, short: a.athlete?.shortName || null, pos: a.athlete?.position?.abbreviation || null, row: athleteRow(a, cols) });
+        list.push({ id: a.athlete?.id != null ? String(a.athlete.id) : null, name, short: a.athlete?.shortName || null, pos: a.athlete?.position?.abbreviation || null, starter: typeof a.starter === 'boolean' ? a.starter : null, row: athleteRow(a, cols) });
       }
     }
   }
@@ -354,6 +354,10 @@ export function finishedGames(schedule, before = Infinity) {
 // partidos (games: [{ start, box }], box = boxFromSummary). `out`: bajas [{ id, name }].
 // → { teamGames, players: [{ name, short, games, out }] } con games solo los partidos
 // jugados (más recientes primero) y los jugadores por minutos promedio del equipo.
+// Rol habitual: titular si salió de titular en al menos la mitad de los partidos que
+// jugó (de los que el box score lo dice); { starter, starts: [titular, partidos] } o {}.
+const starterOf = (p) => (p.known ? { starter: p.starts * 2 >= p.known, starts: [p.starts, p.known] } : {});
+
 export function teamLogs(games, teamId, out = []) {
   const byPlayer = new Map();
   let teamGames = 0;
@@ -363,10 +367,13 @@ export function teamLogs(games, teamId, out = []) {
     teamGames++;
     for (const p of list) {
       const key = p.id || `n:${p.name}`;
-      if (!byPlayer.has(key)) byPlayer.set(key, { id: p.id, name: p.name, short: p.short, pos: null, games: [] });
+      if (!byPlayer.has(key)) byPlayer.set(key, { id: p.id, name: p.name, short: p.short, pos: null, starts: 0, known: 0, games: [] });
+      const pl = byPlayer.get(key);
       // Posición: la del partido más reciente que la trae.
-      if (p.pos && !byPlayer.get(key).pos) byPlayer.get(key).pos = p.pos;
-      if (!p.row.dnp && p.row.min > 0) byPlayer.get(key).games.push({ start: g.start, ...Object.fromEntries(PLAYER_FIELDS.map((f) => [f, p.row[f] ?? null])) });
+      if (p.pos && !pl.pos) pl.pos = p.pos;
+      // Titular: en cuántos de los partidos que jugó salió de titular.
+      if (!p.row.dnp && p.row.min > 0 && typeof p.starter === 'boolean') (pl.known++, p.starter && pl.starts++);
+      if (!p.row.dnp && p.row.min > 0) pl.games.push({ start: g.start, ...Object.fromEntries(PLAYER_FIELDS.map((f) => [f, p.row[f] ?? null])) });
     }
   }
   const outIds = new Set(out.map((o) => o.id).filter(Boolean));
@@ -374,7 +381,7 @@ export function teamLogs(games, teamId, out = []) {
   const minutes = (p) => p.games.reduce((s, x) => s + x.min, 0) / (teamGames || 1);
   const players = [...byPlayer.values()]
     .filter((p) => p.games.length)
-    .map((p) => ({ name: p.name, short: p.short, ...(p.pos ? { pos: p.pos } : {}), games: p.games, out: Boolean((p.id && outIds.has(p.id)) || outNames.has(teamNorm(p.name))), m: minutes(p) }))
+    .map((p) => ({ name: p.name, short: p.short, ...(p.pos ? { pos: p.pos } : {}), ...starterOf(p), games: p.games, out: Boolean((p.id && outIds.has(p.id)) || outNames.has(teamNorm(p.name))), m: minutes(p) }))
     .sort((a, b) => b.m - a.m)
     .map(({ m, ...p }) => p);
   return { teamGames, players };

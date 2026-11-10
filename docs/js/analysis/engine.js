@@ -621,10 +621,12 @@ export function baseCandidates(ev, d, offers, { xg, simulations = SIMULATIONS } 
     cand.label = selectionLabel(cand, ev, cfg.unit);
     if (c.line != null && !isHalfLine(c.line) && wholeLinesOk(ev.sport, c.market)) cand.label += ' · justo en la línea se devuelve';
     cand.factors = c.player ? playerFactors(c, cand, chosen, ev) : factorsFor(ev, d, model, cand, chosen);
-    // Jugador: si es del local o de la visita, su equipo y su posición (G, F o C, si la fuente la da).
+    // Jugador: si es del local o de la visita, su equipo, su posición (G, F o C) y si
+    // suele ser titular (en cuántos de sus últimos partidos lo fue), si la fuente los da.
     if (c.player) {
       const pos = positionOf(c.player.pos);
-      cand.pl = { side: c.player.side, team: c.player.side === 'home' ? ev.home.name : ev.away.name, ...(pos ? { pos } : {}) };
+      const starts = Array.isArray(c.player.starts) && c.player.starts[1] ? c.player.starts : null;
+      cand.pl = { side: c.player.side, team: c.player.side === 'home' ? ev.home.name : ev.away.name, ...(pos ? { pos } : {}), ...(starts ? { starter: starts[0] * 2 >= starts[1], starts } : {}) };
     }
     out.push(cand);
   }

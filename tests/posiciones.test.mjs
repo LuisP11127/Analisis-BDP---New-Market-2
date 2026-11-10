@@ -6,7 +6,7 @@ import test from 'node:test';
 import { boxFromSummary, teamLogs } from '../extension/sources/espn.js';
 import { compactDetails, compactMatchData, expandDetails, expandMatchData } from '../docs/js/data-format.js';
 import { positionOf } from '../docs/js/analysis/players.js';
-import { byPlayerSide, byPosition, coreBets, coreStats, playerBets } from '../docs/js/core.js';
+import { byPlayerSide, byPosition, byStarter, coreBets, coreStats, playerBets } from '../docs/js/core.js';
 import { coreEntry, dayPlayers } from '../docs/js/history.js';
 import { trackedErrors } from '../docs/js/errores.js';
 
@@ -75,7 +75,7 @@ const day = {
       events: { 'fs:1': ev },
       picks: [
         // Nuevo: con el jugador guardado.
-        bet('OU.pl_pts#Cade Cunningham', 'over', 25.5, 'won', { level: 'alta', p: 0.6, pl: { side: 'home', team: 'Detroit Pistons', pos: 'G' } }),
+        bet('OU.pl_pts#Cade Cunningham', 'over', 25.5, 'won', { level: 'alta', p: 0.6, pl: { side: 'home', team: 'Detroit Pistons', pos: 'G', starter: true, starts: [9, 10] } }),
         // De antes: solo los factores dicen su equipo.
         bet('OU.pl_reb#Alex Sarr', 'under', 8.5, 'lost', { level: 'baja', p: 0.55, factors: ['Alex Sarr (Washington Wizards): 7.1 rebotes por partido en sus últimos 10 (desvío 2.1) · 30 min'] }),
         bet('OU', 'over', 220.5, 'won', { level: 'baja', p: 0.55 }),
@@ -92,7 +92,7 @@ const day = {
 
 test('dayPlayers: lo guardado con la apuesta, los factores de antes y otra apuesta del mismo jugador', () => {
   const of = dayPlayers(day);
-  assert.deepEqual(of(bet('OU.pl_ast#Cade Cunningham', 'over', 8.5, 'pending')), { side: 'home', team: 'Detroit Pistons', pos: 'G' });
+  assert.deepEqual(of(bet('OU.pl_ast#Cade Cunningham', 'over', 8.5, 'pending')), { side: 'home', team: 'Detroit Pistons', pos: 'G', starter: true, starts: [9, 10] });
   assert.deepEqual(of(bet('OU.pl_pts#Alex Sarr', 'over', 15.5, 'pending')), { side: 'away', team: 'Washington Wizards' });
   assert.equal(of(bet('OU.pl_pts#Otro Jugador', 'over', 5.5, 'pending')), null);
   assert.equal(of(bet('OU', 'over', 220.5, 'pending')), null, 'los de equipo no tienen jugador');
@@ -101,9 +101,9 @@ test('dayPlayers: lo guardado con la apuesta, los factores de antes y otra apues
 test('Core: lado y posición en las filas de jugador; por posición y por local / visita', () => {
   const entry = coreEntry(day);
   const rowOf = (market) => entry.rows.find((r) => r[3] === market);
-  assert.deepEqual(rowOf('OU.pl_pts#Cade Cunningham').slice(13), ['h', 'G']);
-  assert.deepEqual(rowOf('OU.pl_reb#Alex Sarr').slice(13), ['a', null]);
-  assert.deepEqual(rowOf('OU.pl_ast#Cade Cunningham').slice(9), [null, null, null, null, 'h', 'G'], '"Con valor" con relleno hasta el lado');
+  assert.deepEqual(rowOf('OU.pl_pts#Cade Cunningham').slice(13), ['h', 'G', 't']);
+  assert.deepEqual(rowOf('OU.pl_reb#Alex Sarr').slice(13), ['a', null, null]);
+  assert.deepEqual(rowOf('OU.pl_ast#Cade Cunningham').slice(9), [null, null, null, null, 'h', 'G', 't'], '"Con valor" con relleno hasta el lado');
   assert.equal(rowOf('OU').length, 13, 'las de equipo quedan como antes');
   assert.equal(rowOf('OU.pl_3pm#Otro Jugador').length, 11, 'sin dato del jugador, la fila queda como antes');
 
@@ -111,7 +111,14 @@ test('Core: lado y posición en las filas de jugador; por posición y por local 
   const players = playerBets(bets);
   assert.equal(players.length, 4);
   const cade = players.find((b) => b.market === 'OU.pl_pts#Cade Cunningham');
-  assert.deepEqual([cade.player, cade.pSide, cade.pos], ['Cade Cunningham', 'home', 'G']);
+  assert.deepEqual([cade.player, cade.pSide, cade.pos, cade.starter], ['Cade Cunningham', 'home', 'G', true]);
+  assert.deepEqual(
+    byStarter(players).map((g) => [g.name, g.bets.length]),
+    [
+      ['Titular', 2],
+      ['Sin dato de titular', 2],
+    ],
+  );
   assert.deepEqual(
     byPosition(players).map((g) => [g.key, g.bets.length, coreStats(g.bets).won]),
     [
@@ -125,7 +132,7 @@ test('Core: lado y posición en las filas de jugador; por posición y por local 
     [
       ['Jugador local', 2],
       ['Jugador visitante', 1],
-      ['Sin dato', 1],
+      ['Sin dato de local o visita', 1],
     ],
   );
 });
@@ -134,4 +141,32 @@ test('errores de cuota de jugador: se guardan con su lado, equipo y posición', 
   const e = { eventId: 'fs:1', ev: { sport: 'basketball', start: 1, home: 'Detroit Pistons', away: 'Washington Wizards' }, market: 'OU.pl_pts#Alex Sarr', sel: 'over', line: 15.5, label: '', price: 1.9, source: 'apuestatotal', kind: 'total', avg: 18, hits: 7, n: 10, z: 0.8, player: 'Alex Sarr', side: 'away', pos: 'C' };
   assert.deepEqual(trackedErrors([e])[0].pl, { side: 'away', team: 'Washington Wizards', pos: 'C' });
   assert.equal(trackedErrors([{ ...e, market: 'OU', player: null, side: null, pos: null }])[0].pl, undefined);
+});
+
+test('titular o suplente: rol habitual de sus últimos partidos (ESPN y Sofascore) y se publica', () => {
+  const athlete = (id, name, starter) => ({ athlete: { id, displayName: name, shortName: name }, starter, stats: ['30', '20'] });
+  const summary = { boxscore: { players: [{ team: { id: '6' }, statistics: [{ names: ['MIN', 'PTS'], labels: ['MIN', 'PTS'], athletes: [athlete('1', 'A Uno', true), athlete('2', 'B Dos', false), athlete('3', 'C Tres')] }] }] } };
+  assert.deepEqual(
+    boxFromSummary(summary)[6].map((p) => p.starter),
+    [true, false, null],
+  );
+  const row = { min: 30, pts: 20 };
+  const game = (start, s1, s2) => ({ start, box: { 6: [{ id: '1', name: 'A Uno', starter: s1, row }, { id: '2', name: 'B Dos', starter: s2, row }, { id: '3', name: 'C Tres', starter: null, row }] } });
+  const r = teamLogs([game(300, true, false), game(200, false, true), game(100, true, false)], '6');
+  assert.deepEqual(
+    r.players.map((p) => [p.name, p.starter ?? null, p.starts ?? null]),
+    [
+      ['A Uno', true, [2, 3]],
+      ['B Dos', false, [1, 3]],
+      ['C Tres', null, null],
+    ],
+    'titular en al menos la mitad de los que jugó; sin dato, nada',
+  );
+  // Formato publicado: [..., posición o null, [titular, partidos]].
+  const players = { source: 'espn', home: { teamGames: 3, players: [{ name: 'A Uno', short: null, starter: true, starts: [2, 3], out: false, games: [] }, { name: 'B Dos', short: null, pos: 'C', out: false, games: [] }] }, away: { teamGames: 0, players: [] } };
+  const back = expandDetails(JSON.parse(JSON.stringify(compactDetails({ lastHome: [], lastAway: [], players }, 'basketball'))));
+  assert.deepEqual(back.players.home.players.map((p) => [p.pos ?? null, p.starter ?? null, p.starts ?? null]), [
+    [null, true, [2, 3]],
+    ['C', null, null],
+  ]);
 });

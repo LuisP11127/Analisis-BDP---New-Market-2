@@ -21,7 +21,7 @@ export function coreBets(days = {}, { date = 'todos', sport = 'todos', origin = 
   const out = new Map();
   for (const d of dates) {
     const { leagues = [], rows = [] } = days[d] || {};
-    for (const [o, s, eventId, market, sel, line, st, odds, g, rn, rl, pE, pR, ps, pos] of rows) {
+    for (const [o, s, eventId, market, sel, line, st, odds, g, rn, rl, pE, pR, ps, pos, role] of rows) {
       const from = CORE_ORIGINS[o];
       const sp = CORE_SPORTS[s];
       if (origin && from !== origin) continue;
@@ -31,7 +31,7 @@ export function coreBets(days = {}, { date = 'todos', sport = 'todos', origin = 
       const status = CORE_STATUS_OF[st] || 'pending';
       if (old && (old.status !== 'pending' || status === 'pending')) continue;
       const [country, league] = leagues[g] || ['', ''];
-      const ext = ps ? { player: playerOf(market), pSide: ps === 'a' ? 'away' : 'home', pos: pos ?? null } : {};
+      const ext = ps ? { player: playerOf(market), pSide: ps === 'a' ? 'away' : 'home', pos: pos ?? null, starter: role === 't' ? true : role === 's' ? false : null } : {};
       out.set(key, { date: d, origin: from, sport: sp, eventId, market, sel, line, status, odds, country, league, rn: rn ?? null, rl: rl ?? null, pE: pE ?? null, pR: pR ?? null, ...ext });
     }
   }
@@ -323,8 +323,20 @@ export function byPlayerSide(bets) {
   const groups = [
     { key: 'home', name: 'Jugador local', bets: [] },
     { key: 'away', name: 'Jugador visitante', bets: [] },
-    { key: 'none', name: 'Sin dato', bets: [] },
+    { key: 'none', name: 'Sin dato de local o visita', bets: [] },
   ];
   for (const b of bets) (groups.find((g) => g.key === b.pSide) || groups[2]).bets.push(b);
+  return groups.filter((g) => g.bets.length);
+}
+
+// Por su rol habitual: titular (lo fue en al menos la mitad de sus últimos partidos) o
+// suplente, y aparte los que no se sabe.
+export function byStarter(bets) {
+  const groups = [
+    { key: 'titular', name: 'Titular', bets: [] },
+    { key: 'suplente', name: 'Suplente', bets: [] },
+    { key: 'none', name: 'Sin dato de titular', bets: [] },
+  ];
+  for (const b of bets) groups[b.starter === true ? 0 : b.starter === false ? 1 : 2].bets.push(b);
   return groups.filter((g) => g.bets.length);
 }

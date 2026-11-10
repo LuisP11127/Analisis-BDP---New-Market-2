@@ -50,19 +50,21 @@ const compactMatches = (list = [], n = LAST_MATCHES) => list.slice(0, n).map((m)
 const expandMatches = (list = []) => list.map(([st, home, gf, ga, r]) => ({ start: st * 1000, home: Boolean(home), gf, ga, r }));
 
 // Últimos partidos de los jugadores de un equipo (básquet, ESPN): [partidos del
-// equipo, [[nombre, nombre corto, de baja, [[inicio, min, pts, ...], ...], posición], ...]].
-// La posición ("G", "F", "C") va al final: los archivos de antes no la tienen.
+// equipo, [[nombre, nombre corto, de baja, [[inicio, min, pts, ...], ...], posición,
+// [titular, partidos]], ...]]. La posición ("G", "F", "C") y en cuántos de sus partidos
+// salió de titular van al final (null si no se saben): los archivos de antes no los tienen.
 const PLAYER_FIELDS = ['min', 'pts', 'reb', 'ast', 'tpm', 'stl', 'blk', 'tov', 'oreb', 'dreb', 'ftm', 'fgm', 'fga', 'tpa', 'fta'];
 const compactPlayers = (side) => [
   side?.teamGames || 0,
-  (side?.players || []).map((p) => [p.name, p.short || null, p.out ? 1 : 0, (p.games || []).map((g) => [Math.round(g.start / 1000), ...PLAYER_FIELDS.map((f) => g[f] ?? null)]), ...(p.pos ? [p.pos] : [])]),
+  (side?.players || []).map((p) => [p.name, p.short || null, p.out ? 1 : 0, (p.games || []).map((g) => [Math.round(g.start / 1000), ...PLAYER_FIELDS.map((f) => g[f] ?? null)]), ...(p.starts ? [p.pos || null, p.starts] : p.pos ? [p.pos] : [])]),
 ];
 const expandPlayers = (c) => ({
   teamGames: c?.[0] || 0,
-  players: (c?.[1] || []).map(([name, short, out, games, pos]) => ({
+  players: (c?.[1] || []).map(([name, short, out, games, pos, starts]) => ({
     name,
     short,
     ...(pos ? { pos } : {}),
+    ...(Array.isArray(starts) && starts[1] ? { starter: starts[0] * 2 >= starts[1], starts } : {}),
     out: Boolean(out),
     games: (games || []).map(([st, ...v]) => ({ start: st * 1000, ...Object.fromEntries(PLAYER_FIELDS.map((f, i) => [f, v[i] ?? null])) })),
   })),

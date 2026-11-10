@@ -327,12 +327,16 @@ autorizadas).
   deporte, cada liga y cada partido (los botones **Desplegar todo** y **Plegar
   todo** de cada día los abren o cierran de una vez); en el básquet, dentro de cada partido, las
   apuestas de equipo y un bloque por **jugador**, con su equipo, si es local o
-  visita y su **posición** (base/escolta G, alero/ala-pívot F o pívot C, la de
-  ESPN en la NBA y la WNBA y la de Sofascore en las demás ligas). La posición y el
-  equipo se guardan con cada apuesta de jugador (`pl: { side, team, pos }`); las
-  apuestas de antes del 10/11 se completaron con el flujo *Posiciones de jugadores*
-  (`scripts/historico/posiciones.mjs`: el equipo, de los factores del pick, y la
-  posición, del plantel de ESPN). En *Ambos* cada apuesta va una
+  visita, su **posición** (base/escolta G, alero/ala-pívot F o pívot C, la de
+  ESPN en la NBA y la WNBA y la de Sofascore en las demás ligas) y si es
+  **titular o suplente** (su rol habitual antes del partido: titular si lo fue en
+  al menos la mitad de los que jugó de los últimos 10 de su equipo, del box score
+  de ESPN o la alineación de Sofascore; p. ej. "Titular (9 de 10)"). Se guardan con
+  cada apuesta de jugador (`pl: { side, team, pos, starter, starts }`); las
+  apuestas de antes del 10/11 se completan con el flujo *Posiciones de jugadores*
+  (`scripts/historico/posiciones.mjs`: el equipo, de los factores del pick; la
+  posición, del plantel de ESPN; titular o suplente, de los box scores de ESPN de
+  los 10 partidos anteriores de su equipo). En *Ambos* cada apuesta va una
   vez (la última de cada mercado de cada partido, la que cuenta en los
   resultados), con el nivel de cada método si no coinciden ("solo Est." o "solo
   Red" si la mandó uno). Arriba se filtra por **nivel** (de entrada *Sin Baja*;
@@ -354,8 +358,9 @@ autorizadas).
   puntos el modelo le da más o menos que la casa) y *Jugadores* (solo los
   Más/Menos de jugador, de todos los orígenes o solo picks, con valor o errores de
   cuota: *Por posición* —G, F, C y sin posición—, *Local / visita* —el equipo del
-  jugador en ese partido— y *Posición y local / visita*; arriba, el total, y debajo,
-  lo mismo en cada estadística). Las tres primeras tienen *Por mercado y liga*, *Por lado* (los
+  jugador en ese partido—, *Titular / suplente* y las combinaciones *Posición y local
+  / visita*, *Posición y titular / suplente* y *Titular / suplente y local / visita*;
+  arriba, el total, y debajo, lo mismo en cada estadística). Las tres primeras tienen *Por mercado y liga*, *Por lado* (los
   dos lados de cada mercado en columnas: Más/Menos, Sí/No, Local/Visita; cada liga
   con sus líneas debajo, en rangos si tiene más de 8, con un botón para separarlas)
   y *Por línea*; la global, además, *Por tipo de mercado*. Los errores de cuota
