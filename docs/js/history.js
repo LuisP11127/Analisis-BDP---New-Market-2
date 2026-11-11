@@ -7,15 +7,15 @@
 //   data/historial/AAAA-MM-DD.json    análisis del día con sus picks y combinadas, los
 //                                     errores de cuota (aparte: son los mismos en los dos métodos)
 //                                     y los sorteos de Random Bets, y las cuotas de las dos
-//                                     casas en las mismas líneas (casas: mergeHouses) y las
-//                                     apuestas de cansancio de la NBA (cansancio: analysis/cansancio.js)
+//                                     casas en las mismas líneas (casas: mergeHouses). Los días
+//                                     de antes del 11/11 pueden tener cansancio (NBA), que ya no se usa
 //   data/entrenamiento/AAAA-MM.json   selecciones analizadas + resultado real (para la red)
 //   data/modelo/redes.json            pesos de las redes especializadas (una por mercado y por estadística de jugador)
 import * as ext from './ext.js';
 import * as provider from './provider.js';
 import * as store from './storage.js';
 import { addDays, groupBy, limaDateOf, limaToday } from './util.js';
-import { FEATURE_VERSION } from './analysis/features.js';
+import { FEATURE_VERSION, upgradeRow } from './analysis/features.js';
 import { BETTABLE, recordFromResult, settle } from './analysis/markets.js';
 import { parseMarketId, scopeLabel, STAT_NAME, TYPES } from './analysis/catalog.js';
 import { profitOf } from './analysis/outcomes.js';
@@ -199,9 +199,10 @@ export function dropReplaced(oldRows = [], newRows = []) {
 
 // Una fila por clave: la del último análisis mientras no tenga resultado (la
 // selección o la línea pueden cambiar); con resultado ya no se toca.
-// Filas de otra versión de las variables: la red no las usa (upgradeFeatures) y no
-// se pueden convertir (no guardan los datos del partido); se quitan al guardar.
-export const currentRows = (rows = []) => rows.filter((r) => r.fv === FEATURE_VERSION);
+// Filas de otra versión de las variables: las que se pueden convertir (la 5, sin las
+// noticias: features.upgradeRow) pasan a la actual; las demás la red no las usa y no
+// se pueden rehacer (no guardan los datos del partido): se quitan al guardar.
+export const currentRows = (rows = []) => rows.map(upgradeRow).filter(Boolean);
 
 export function mergeRows(oldRows = [], newRows = []) {
   const map = new Map(oldRows.map((r) => [r.key, r]));
@@ -253,9 +254,6 @@ export async function saveAnalysis(input) {
       const next = old || { date, analyses: [] };
       next.analyses = next.analyses.filter((a) => !ids.has(a.id)).concat(stored);
       if (withErrors) next.errores = mergeTracked(next.errores, withErrors.errores, Object.keys(withErrors.events || {}));
-      // Cansancio (NBA): las dos apuestas de cada partido marcado, como los errores de cuota.
-      const withFatigue = results.find((r) => Array.isArray(r.cansancio));
-      if (withFatigue && (withFatigue.cansancio.length || next.cansancio?.length)) next.cansancio = mergeTracked(next.cansancio, withFatigue.cansancio, Object.keys(withFatigue.events || {}));
       const casas = mergeHouses(next.casas, results.find((r) => r.houses));
       if (casas) next.casas = casas;
       if (withErrors?.erroresGrid?.length) next.erroresGrid = mergeTracked(next.erroresGrid, withErrors.erroresGrid, Object.keys(withErrors.events || {}));
@@ -619,15 +617,6 @@ export function daySummary(day) {
       }
     }
   }
-  // Cansancio (NBA): aparte de todo lo demás, por apuesta (Más del total y hándicap de la
-  // visita). Los días de antes no tienen: sus resúmenes no hace falta recalcularlos.
-  if (day.cansancio?.length) {
-    out.cansancio = { ...emptyStats(), byMarket: {} };
-    for (const e of day.cansancio) {
-      addResult(out.cansancio, e.status, e.odds);
-      addResult((out.cansancio.byMarket[e.market] ||= emptyStats()), e.status, e.odds);
-    }
-  }
   // Random Bets: las apuestas de todos los sorteos del día, también por deporte y por
   // tipo de sorteo (el general o el de cada vista del detalle).
   if (day.random?.length) {
@@ -654,7 +643,7 @@ export function daySummary(day) {
   }
   const valorPending = Object.values(out.methods).reduce((n, m) => n + m.valor.pending + m.valorCombos.pending, 0);
   const gridPending = (day.erroresGrid || []).filter((e) => e.status === 'pending').length;
-  out.pendingAll = out.pending + out.combos.pending + (out.byLevel.baja?.pending || 0) + (out.errores?.pending || 0) + (out.cansancio?.pending || 0) + (out.random?.pending || 0) + valorPending + gridPending;
+  out.pendingAll = out.pending + out.combos.pending + (out.byLevel.baja?.pending || 0) + (out.errores?.pending || 0) + (out.random?.pending || 0) + valorPending + gridPending;
   return out;
 }
 
@@ -846,7 +835,7 @@ export async function saveCore(entries) {
 // niveles y combinadas), en conjunto, errores de cuota (también los de cada
 // combinación de lugar, partidos y exigencia), Random Bets y tipo de mercado.
 export function totals(index, { from = null } = {}) {
-  const out = { all: emptyStats(), byLevel: {}, byMethod: {}, combos: emptyStats(), methods: {}, errores: { ...emptyStats(), bySport: {} }, erroresGrid: {}, cansancio: { ...emptyStats(), byMarket: {} }, random: { ...emptyStats(), bySport: {}, byKind: {} }, byMarket: {}, byMarketErrores: {} };
+  const out = { all: emptyStats(), byLevel: {}, byMethod: {}, combos: emptyStats(), methods: {}, errores: { ...emptyStats(), bySport: {} }, erroresGrid: {}, random: { ...emptyStats(), bySport: {}, byKind: {} }, byMarket: {}, byMarketErrores: {} };
   const add = (a, b) => {
     for (const k of Object.keys(emptyStats())) a[k] += b[k] || 0;
   };
@@ -861,8 +850,6 @@ export function totals(index, { from = null } = {}) {
       add(t, c);
       for (const [k, v] of Object.entries(c.bySport || {})) add((t.bySport[k] ||= emptyStats()), v);
     }
-    add(out.cansancio, s.cansancio || {});
-    for (const [k, v] of Object.entries(s.cansancio?.byMarket || {})) add((out.cansancio.byMarket[k] ||= emptyStats()), v);
     add(out.random, s.random || {});
     for (const [k, v] of Object.entries(s.random?.bySport || {})) add((out.random.bySport[k] ||= emptyStats()), v);
     // Resúmenes de antes de los sorteos por vista: todos son del general.
@@ -954,7 +941,7 @@ function settleDay(day, results, now) {
       }
     }
   }
-  for (const e of [...(day.errores || []), ...(day.erroresGrid || []), ...(day.cansancio || [])]) if (resolveLeg(e, results, now)) (resolved++, (changed = true));
+  for (const e of [...(day.errores || []), ...(day.erroresGrid || [])]) if (resolveLeg(e, results, now)) (resolved++, (changed = true));
   for (const b of randomBetsOf(day)) if (resolveLeg(b, results, now)) (resolved++, (changed = true));
   return { resolved, changed };
 }
@@ -989,12 +976,11 @@ const monthsBack = (n) => {
 };
 
 // Apuestas de un día: picks y patas de combinadas de cada análisis, los errores de
-// cuota (los elegidos y los de las 18 combinaciones), las de cansancio y las de los sorteos de Random Bets.
+// cuota (los elegidos y los de las 18 combinaciones) y las de los sorteos de Random Bets.
 const legsOfDay = (day) => [
   ...day.analyses.flatMap((a) => [...a.picks, ...(a.combos || []).flatMap((k) => k.legs), ...(a.valuePicks || []), ...(a.valueCombos || []).flatMap((k) => k.legs)]),
   ...(day.errores || []),
   ...(day.erroresGrid || []),
-  ...(day.cansancio || []),
   ...randomBetsOf(day),
 ];
 

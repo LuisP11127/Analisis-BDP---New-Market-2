@@ -2,7 +2,7 @@
 // (Node 22). Solo sirve para las fuentes que responden desde servidores;
 // Sofascore y Betano necesitan el navegador con conexión desde Perú.
 // Uso: node scripts/test-sources.mjs [fuente ...]
-const SERVER_SOURCES = ['flashscore', 'fotmob', 'espn', 'understat', 'apuestatotal'];
+const SERVER_SOURCES = ['flashscore', 'espn', 'understat', 'apuestatotal'];
 const ids = process.argv.slice(2).length ? process.argv.slice(2) : SERVER_SOURCES;
 
 const fmt = (iso) => (iso ? new Date(iso).toLocaleString('es-PE', { timeZone: 'America/Lima' }) : '');

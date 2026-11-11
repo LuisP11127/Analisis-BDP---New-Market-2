@@ -385,48 +385,12 @@ export function h2hData(sections, homeId, awayId) {
   return { lastHome: last(homeId), lastAway: last(awayId), h2h, h2hGames: h2hGames.slice(0, 10), h2hList };
 }
 
-export async function getNews() {
-  const { data: text, mode } = await feed('nl_1_59');
-  let data;
-  try {
-    data = JSON.parse(text);
-  } catch {
-    data = null;
-  }
-  const items = [];
-  for (const section of data?.data?.sections || []) {
-    for (const a of section.articles || []) {
-      items.push({
-        source: 'flashscore',
-        title: a.title || a.name || '',
-        summary: a.perex || a.description || '',
-        published: toIso(a.published || a.publishedAt || a.date),
-        url: a.url ? new URL(a.url, PAGE).href : null,
-        image: a.image?.url || a.images?.[0]?.url || null,
-        section: section.name,
-      });
-    }
-  }
-  return { mode, items };
-}
-
 export default {
   id: 'flashscore',
   name: 'Flashscore',
-  role: 'Partidos y resultados del día, noticias',
+  role: 'Partidos y resultados del día',
   async diagnose() {
     const matches = await getMatches();
-    let news;
-    try {
-      news = await getNews();
-    } catch (e) {
-      news = { error: e.message };
-    }
-    return {
-      mode: matches.mode,
-      count: matches.items.length,
-      sample: matches.items.slice(0, 5),
-      details: { news: news.error ? news : { count: news.items.length, sample: news.items.slice(0, 3) } },
-    };
+    return { mode: matches.mode, count: matches.items.length, sample: matches.items.slice(0, 5) };
   },
 };

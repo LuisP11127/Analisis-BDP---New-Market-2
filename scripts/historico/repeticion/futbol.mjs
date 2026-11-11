@@ -228,7 +228,6 @@ export function* footballCases({ from = 0, to = Infinity, lastCount = 30 } = {})
       votes: null,
       odds: null,
       teamStats,
-      news: { home: { n: 0, injuries: 0, pos: 0, neg: 0 }, away: { n: 0, injuries: 0, pos: 0, neg: 0 }, total: 1 },
     };
     let xg;
     if (UNDERSTAT[m.code]) {

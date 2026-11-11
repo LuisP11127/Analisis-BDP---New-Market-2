@@ -52,6 +52,29 @@ test('Con valor: la opción con más valor de cada mercado, aunque sea la menos 
   assert.equal(selectValuePicks(candidates, { ...DEFAULT_SETTINGS, marketsOff: ['football:OU'] }).length, 1);
 });
 
+test('Con valor: nada con cuota mayor a 3 (si el otro lado tiene valor, sale ese)', () => {
+  assert.equal(DEFAULT_SETTINGS.valueMaxOdds, 3);
+  const list = [
+    // Batacazo: Sí a 30 % y 4.50 (+35 %) frente a No a 70 % y 1.50 (+5 %).
+    cand('e4', 'BTTS', 'yes', null, 0.3, 4.5),
+    cand('e4', 'BTTS', 'no', null, 0.7, 1.5),
+    // Justo en 3.00: entra.
+    cand('e5', 'OU', 'under', 2.5, 0.36, 3, {}),
+    cand('e5', 'OU', 'over', 2.5, 0.64, 1.4, {}),
+  ];
+  const value = selectValuePicks(list);
+  assert.deepEqual(
+    value.map((p) => [p.eventId, p.sel, p.best.price]),
+    [
+      ['e4', 'no', 1.5],
+      ['e5', 'under', 3],
+    ],
+  );
+  // Ajustes guardados antes (sin valueMaxOdds): se usa el de fábrica.
+  const { valueMaxOdds: _x, ...old } = DEFAULT_SETTINGS;
+  assert.deepEqual(selectValuePicks(list, old).map((p) => p.sel), ['no', 'under']);
+});
+
 test('Con valor: combinadas solo con apuestas que tienen valor en esa casa', () => {
   const value = selectValuePicks(candidates);
   const combos = buildCombos(value, { ...DEFAULT_SETTINGS, comboTargets: [5] }, ['apuestatotal', 'betano'], { valueMin: 0.03 });

@@ -313,3 +313,23 @@ test('entrenamiento: las filas de otra versión de las variables se quitan al gu
   ];
   assert.deepEqual(currentRows(rows).map((r) => r.key), ['b']);
 });
+
+test('entrenamiento: las filas de la versión 5 se convierten quitando las 5 variables de noticias', async () => {
+  const { FEATURE_VERSION, upgradeFeatures, upgradeRow } = await import('../docs/js/analysis/features.js');
+  assert.equal(FEATURE_VERSION, 6);
+  assert.equal(FEATURES.length, 18);
+  // Versión 5: 23 variables; las de noticias en las posiciones 17 a 21 (valor 9 aquí).
+  const v5 = [...Array.from({ length: 17 }, (_, i) => i), 9, 9, 9, 9, 9, 0.5];
+  const x = upgradeFeatures(v5, 5);
+  assert.deepEqual(x, [...Array.from({ length: 17 }, (_, i) => i), 0.5], 'sin las noticias y viaSim al final');
+  assert.equal(x.length, FEATURES.length);
+  assert.equal(upgradeFeatures(v5.slice(1), 5), null, 'largo distinto: no se convierte');
+  assert.equal(upgradeFeatures(v5, 4), null, 'versiones anteriores: no');
+  const row = upgradeRow({ key: 'k', fv: 5, x: v5, y: 1 });
+  assert.deepEqual([row.fv, row.x.length, row.key, row.y], [6, 18, 'k', 1]);
+  // Al guardar: la de la 5 pasa a la 6; la de la 4, se quita.
+  assert.deepEqual(
+    currentRows([{ key: 'a', fv: 5, x: v5, y: 0 }, { key: 'b', fv: 4, x: v5, y: 1 }]).map((r) => [r.key, r.fv, r.x.length]),
+    [['a', 6, 18]],
+  );
+});

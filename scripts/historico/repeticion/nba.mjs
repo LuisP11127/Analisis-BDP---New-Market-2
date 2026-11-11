@@ -61,7 +61,6 @@ export function* replayNba({ from = 0, to = Infinity, players: withProps = true,
       lastAway: A.map((x) => view(x, g.a.id)),
       h2h: meet.length ? { homeWins: meet.filter((x) => view(x, g.h.id).r === 'W').length, draws: 0, awayWins: meet.filter((x) => view(x, g.h.id).r === 'L').length } : null,
       missing: null,
-      news: { home: { n: 0, injuries: 0, pos: 0, neg: 0 }, away: { n: 0, injuries: 0, pos: 0, neg: 0 }, total: 1 },
     };
     // Jugadores: los que jugaron en los últimos 10 del equipo con 20+ minutos de media
     // (los que suele ofrecer la casa), con sus últimos 10 partidos jugados.

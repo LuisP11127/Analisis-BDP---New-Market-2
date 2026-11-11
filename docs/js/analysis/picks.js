@@ -97,6 +97,9 @@ export const DEFAULT_SETTINGS = {
   comboMinProb: 0.7, // probabilidad mínima de cada selección de una combinada
   comboMaxLegs: 8,
   valueMin: 0.03, // "Con valor": valor mínimo (probabilidad × cuota − 1) de cada apuesta
+  // "Con valor": cuota máxima. Del 18/10 al 11/11 las de más de 3 acertaron 33 de 209
+  // (ROI −25 %; las de más de 4, −46 %): casi siempre batacazos que no salen.
+  valueMaxOdds: 3,
   marketsOff: [], // mercados de la lista que no salen en picks ni combinadas
   betanoAllMarkets: true, // abrir la página de cada partido en Betano (todos los mercados; más lento)
 };
@@ -139,12 +142,14 @@ export function selectPicks(candidates, s = DEFAULT_SETTINGS) {
 // valor (probabilidad × mejor cuota − 1), si llega al mínimo de los ajustes. Puede ser
 // el lado menos probable (p. ej. 45 % a cuota 2.50). Se siguen aparte de los picks.
 // Solo mercados calibrados: en los demás la probabilidad puede estar inflada y el
-// valor también.
+// valor también. Las opciones con cuota mayor a valueMaxOdds no entran (si el otro lado
+// del mercado tiene valor, sale ese).
 export function selectValuePicks(candidates, s = DEFAULT_SETTINGS) {
   const min = s.valueMin ?? DEFAULT_SETTINGS.valueMin;
+  const maxOdds = s.valueMaxOdds ?? DEFAULT_SETTINGS.valueMaxOdds;
   const out = [];
   for (const list of groupBy(
-    candidates.filter((c) => c.best && allowedMarket(c, s) && isCalibrated(c.sport, c.market) && Number.isFinite(c.ev)),
+    candidates.filter((c) => c.best && c.best.price <= maxOdds && allowedMarket(c, s) && isCalibrated(c.sport, c.market) && Number.isFinite(c.ev)),
     (c) => `${c.eventId}|${c.market}`,
   ).values()) {
     const best = list.reduce((a, b) => (b.ev > a.ev ? b : a));

@@ -63,7 +63,6 @@ export function* replayMlb({ from = 0, to = Infinity } = {}) {
       h2h: meet.length ? { homeWins: meet.filter((x) => view(x, g.h[0]).r === 'W').length, draws: 0, awayWins: meet.filter((x) => view(x, g.h[0]).r === 'L').length } : null,
       h2hGames: meet.map((x) => ({ start: x.t, gf: view(x, g.h[0]).gf, ga: view(x, g.h[0]).ga, home: x.h[0] === g.h[0] })),
       mlb: { source: 'mlb', gamePk: String(g.pk), venue: g.v, weather: g.w, series: null, park, home: side(0), away: side(1) },
-      news: { home: { n: 0, injuries: 0, pos: 0, neg: 0 }, away: { n: 0, injuries: 0, pos: 0, neg: 0 }, total: 1 },
     };
     const total = mean([...H.slice(0, 20).map((x) => x.g[0] + x.g[1]), ...A.slice(0, 20).map((x) => x.g[0] + x.g[1])]);
     const plan = [
