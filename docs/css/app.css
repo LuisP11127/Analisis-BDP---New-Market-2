@@ -122,8 +122,12 @@ main { max-width: 1100px; margin: 0 auto; padding: 16px 16px 64px; }
 .segmented button { border: 0; background: transparent; border-radius: 8px; padding: 6px 14px; cursor: pointer; font-weight: 600; color: var(--muted); }
 .segmented button.active { background: var(--accent); color: var(--accent-text); }
 .segmented button:disabled { opacity: 0.45; cursor: default; }
-.segmented.wide { display: flex; margin: 0 0 14px; }
+.segmented.wide { display: flex; flex-wrap: wrap; margin: 0 0 14px; }
 .segmented.wide button { flex: 1; }
+/* En el celular, los tres métodos (y otras opciones anchas) caben sin salirse. */
+@media (max-width: 640px) {
+  .segmented.wide button { padding: 6px 8px; min-width: 0; }
+}
 .segmented .n { font-weight: 400; font-size: 13px; opacity: 0.85; }
 /* Filtro por nivel: cinco botones; en el celular pasan a una segunda fila. */
 .segmented.levels { display: flex; flex-wrap: wrap; max-width: 100%; gap: 2px; }

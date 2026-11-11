@@ -1118,7 +1118,11 @@ async function betanoTabs(browser) {
     await page.$eval('#tab-analisis .league-group', (el) => el.scrollIntoView());
     await page.screenshot({ path: path.join(OUT, '4e-celular-partido.png'), fullPage: false });
     const analysisOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
-    check('sin desplazamiento horizontal en el análisis (celular)', !analysisOverflow);
+    // Lo que se sale, si algo se sale (para saber qué arreglar).
+    const wide = await page.evaluate(() => [...document.querySelectorAll('#tab-analisis *, .topbar *')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1).slice(0, 3).map((e) => `${e.tagName.toLowerCase()}.${e.className}`).join(', '));
+    check('sin desplazamiento horizontal en el análisis (celular)', !analysisOverflow, wide);
+    const switchFit = await page.$eval('#tab-analisis .segmented.wide', (el) => el.getBoundingClientRect().right <= window.innerWidth + 1 && el.scrollWidth <= el.clientWidth + 1);
+    check('los tres métodos caben en el celular', switchFit);
     await page.click('.tabs button[data-tab="historial"]');
     await page.waitForSelector('.nets-table');
     await (await page.$('.nets-panel')).screenshot({ path: path.join(OUT, '4c-celular-redes.png') });
