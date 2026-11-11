@@ -50,18 +50,33 @@ test('cuotas: se pisan en cada corrida mientras el partido está por jugarse', a
   await saveOdds('2026-10-18', [['fs:a', offers.slice(0, 2).map((x) => ({ ...x, price: x.sel === 'over' ? 1.91 : 1.97 }))]], Date.UTC(2026, 9, 18, 17));
   const saved = await readOdds('2026-10-18');
   // Los mercados que faltaron en esa lectura (córners, ambos anotan) se quedan con la cuota anterior y su hora.
-  assert.deepEqual(saved['fs:a'], [
+  assert.deepEqual(saved['fs:a'].slice(0, 4), [
     Date.UTC(2026, 9, 18, 17) / 1000,
     { OU: [[2.5, 1.91, 1.97]], 'HCP.corners': [[0.5, 1.76, 1.72]], BTTS: [[null, 1.69, 2.05]] },
     { 'HCP.corners': Date.UTC(2026, 9, 18, 15) / 1000, BTTS: Date.UTC(2026, 9, 18, 15) / 1000 },
+    null,
   ]);
+  // La primera cuota de cada línea queda (la de las 15:00), aunque después cambie.
+  assert.deepEqual(saved['fs:a'][4], { a: Date.UTC(2026, 9, 18, 15) / 1000, k: { OU: [[1.5, 1.25, 3.39], [2.5, 1.81, 1.87]], 'HCP.corners': [[0.5, 1.76, 1.72]], BTTS: [[null, 1.69, 2.05]] } });
   assert.deepEqual(saved['fs:b'][1], { BTTS: [[null, 1.69, 2.05]] });
   assert.deepEqual(await readOdds('2026-10-19'), {});
   // Si vuelven, vale la nueva y deja de estar en kt.
   await saveOdds('2026-10-18', [['fs:a', offers.slice(8, 10)]], Date.UTC(2026, 9, 18, 18));
   const again = (await readOdds('2026-10-18'))['fs:a'];
   assert.deepEqual(again[2], { OU: Date.UTC(2026, 9, 18, 17) / 1000, 'HCP.corners': Date.UTC(2026, 9, 18, 15) / 1000 });
-  assert.equal(archiveMatch(ev('football'), { per: [[1, 0], [1, 1]], odds: again }).kt['HCP.corners'], Date.UTC(2026, 9, 18, 15) / 1000);
+  const m = archiveMatch(ev('football'), { per: [[1, 0], [1, 1]], odds: again });
+  assert.equal(m.kt['HCP.corners'], Date.UTC(2026, 9, 18, 15) / 1000);
+  // En el archivo, la primera cuota solo de las líneas que se movieron (el Más/Menos).
+  assert.deepEqual([m.k0, m.ka0], [{ OU: [[2.5, 1.81, 1.87]] }, Date.UTC(2026, 9, 18, 15) / 1000]);
+});
+
+test('cuotas: primera cuota de cada línea y las que se movieron', async () => {
+  const { openingK, movedK } = await import('../scripts/historico/archivo.mjs');
+  const o1 = openingK(null, { OU: [[2.5, 1.9, 1.9]] }, 100);
+  const o2 = openingK(o1, { OU: [[2.5, 1.8, 2.0], [3.5, 2.5, 1.5]] }, 200);
+  assert.deepEqual(o2, { a: 100, k: { OU: [[2.5, 1.9, 1.9], [3.5, 2.5, 1.5]] } }, 'la 2.5 queda con la de las 100; la 3.5 es nueva');
+  assert.deepEqual(movedK(o2.k, { OU: [[2.5, 1.8, 2.0], [3.5, 2.5, 1.5]] }), { OU: [[2.5, 1.9, 1.9]] });
+  assert.equal(movedK(o2.k, { OU: [[2.5, 1.9, 1.9]] }), null);
 });
 
 const ev = (sport, extra = {}) => ({
@@ -161,6 +176,6 @@ test('probabilidades del análisis: el lado 1 de cada línea, junto a la cuota d
   // La corrida siguiente vuelve a leer la cuota: la probabilidad vieja no queda (era de otra lectura).
   await saveOdds('2026-10-20', [['fs:x', offers.slice(0, 2)]], Date.UTC(2026, 9, 20, 16));
   const next = (await readOdds('2026-10-20'))['fs:x'];
-  assert.equal(next[3], undefined);
+  assert.equal(next[3], null);
   assert.ok(next[2]['HCP.corners'], 'los mercados que faltaron quedan con su hora (con kt null antes)');
 });
