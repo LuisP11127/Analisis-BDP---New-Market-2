@@ -20,7 +20,7 @@ test('todos los mercados de cada partido, cada uno con su nivel (también Baja)'
     cand(1, 'OU.corners|under|9.5', 0.26, 1.88),
     cand(1, 'BTTS|yes|', 0.45, 1.9),
     cand(1, 'BTTS|no|', 0.55, 1.9),
-    cand(1, 'OU.cards|over|0.5', 0.97, 1.02), // cuota muy baja: sale igual (cada mercado tiene su apuesta)
+    cand(1, 'OU.cards|over|0.5', 0.97, 1.02), // cuota muy baja: sale igual (cada mercado tiene su apuesta), sin nivel
     cand(1, 'OU.cards|under|0.5', 0.03, 12),
     cand(2, 'HCP|home|-4.5', 0.62, 1.7, undefined, 'basketball'),
     cand(2, 'HCP|away|-4.5', 0.38, 2.1, undefined, 'basketball'),
@@ -34,7 +34,7 @@ test('todos los mercados de cada partido, cada uno con su nivel (también Baja)'
     [1, 'BTTS|no|', 'baja'],
     [2, 'HCP|home|-4.5', 'moderada'],
     [2, 'OU.pl_pts#LeBron James|over|24.5', 'moderada_alta'],
-    [1, 'OU.cards|over|0.5', 'alta'],
+    [1, 'OU.cards|over|0.5', 'sin_nivel'],
   ])
     assert.ok(got.some((g) => g.join() === x.join()), `falta ${x.join()}`);
   assert.equal(picks.length, 6, 'un pick en cada uno de los 6 mercados, también sin valor');
@@ -76,8 +76,8 @@ test('la combinada óptima coincide con la búsqueda exhaustiva', () => {
 test('combinadas por casa, cuota objetivo y sin repetir partido', () => {
   const candidates = [];
   for (let e = 0; e < 8; e++) {
-    candidates.push(cand(e, 'OU.corners|over|8.5', 0.86, 1.3, { apuestatotal: 1.3, betano: 1.28 }));
-    candidates.push(cand(e, 'OU|over|1.5', 0.78, 1.45, { apuestatotal: 1.45 }));
+    candidates.push(cand(e, 'OU.corners|over|8.5', 0.86, 1.55, { apuestatotal: 1.55, betano: 1.52 }));
+    candidates.push(cand(e, 'OU|over|1.5', 0.78, 1.65, { apuestatotal: 1.65 }));
   }
   const combos = buildCombos(candidates, DEFAULT_SETTINGS);
   assert.ok(combos.length >= 2);

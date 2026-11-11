@@ -6,7 +6,7 @@
 // día va en bloques plegables (deporte → liga → partido y, en el básquet, un bloque
 // por jugador), filtrado por nivel y por resultado.
 import { MIN_REAL_TEST, MIN_SAMPLES } from '../analysis/neural.js';
-import { archiveResults, BOOKMAKERS, CALIBRATION_RESULTS, isCalibrated, isPlayerMarket, LEVELS, MAIN_LEVELS } from '../analysis/picks.js';
+import { archiveResults, BOOKMAKERS, CALIBRATION_RESULTS, isCalibrated, isPlayerMarket, LEVELS, lowOdds, MAIN_LEVELS, MIN_LEVEL_ODDS, NO_LEVEL } from '../analysis/picks.js';
 import { addSides, betFilter, byMarketType, compareBets, CURRENT_VERSION, dayBets, DRAW_KINDS, DRAW_LEVELS, drawKind, betAverage, drawLabel, dayPlayers, emptyMethodStats, hitRate, isCurrentMarket, latestByMethod, LEVEL_FILTERS, marketBets, playerOf, RANDOM_ORIGINS, randomPool, roi, sideOf, SIDES, sideStats, sidesOf, sortedMarketTypes, statsOf, STATUS_FILTERS, totals, versionOf } from '../history.js';
 import { POSITION_NAME } from '../analysis/players.js';
 import { ACTIVE_SPORTS, sportOf } from '../sports.js';
@@ -15,7 +15,7 @@ import { bySportAndLeague } from './grupos.js';
 import { GRID, GRID_LEVELS, GRID_NS, GRID_VENUES, LEVELS as ERROR_LEVELS, VENUE_NAMES } from '../errores.js';
 
 const STATUS = { won: 'Ganada', lost: 'Perdida', void: 'Nula', pending: 'Pendiente', half_won: 'Medio ganada', half_lost: 'Medio perdida' };
-const LEVEL_NAME = Object.fromEntries(LEVELS.map((l) => [l.id, l.name]));
+const LEVEL_NAME = Object.fromEntries([...LEVELS, NO_LEVEL].map((l) => [l.id, l.name]));
 const METHODS = [
   ['estadistico', 'Análisis estadístico', 'Estadístico'],
   ['red_neuronal', 'Análisis con red neuronal', 'Red neuronal'],
@@ -37,7 +37,9 @@ const VS_SPORTS = ['football', 'basketball']; // por tipo de mercado
 const ZERO = { won: 0, lost: 0, pending: 0, staked: 0, profit: 0 };
 
 const LEVEL_SHORT = { alta: 'Alta', moderada_alta: 'Mod-alta', moderada: 'Moderada', baja: 'Baja' };
-const LEVEL_COLOR = { alta: 'alta', moderada_alta: 'modalta', moderada: 'mod', baja: 'baja' };
+const LEVEL_COLOR = { alta: 'alta', moderada_alta: 'modalta', moderada: 'mod', baja: 'baja', sin_nivel: 'muted' };
+// Cuota menor a 1.5: se ve, sin nivel, y no cuenta en las estadísticas.
+const lowNote = (b) => (lowOdds(b) ? h('span', { class: 'note', title: `Cuota menor a ${MIN_LEVEL_ODDS}: sin nivel de confianza y no cuenta en las estadísticas` }, ` · no cuenta (cuota < ${MIN_LEVEL_ODDS})`) : null);
 
 // Suma de dos resúmenes (lo de los tres niveles principales más lo de Baja).
 const plus = (a = ZERO, b = ZERO) => Object.fromEntries(['n', 'won', 'lost', 'void', 'pending', 'profit', 'staked'].map((k) => [k, (a[k] || 0) + (b[k] || 0)]));
@@ -185,6 +187,7 @@ function errorLine(e) {
     pill(e.status),
     h('b', {}, withPos(e)),
     h('span', { class: 'note' }, ` @ ${e.odds.toFixed(2)} ${BOOKMAKERS[e.source] || e.source}${clNote(e)}${errorProb(e)} · ${data} · ${e.hits} de ${e.of}${h2h}`),
+    lowNote(e),
     e.noData ? h('span', { class: 'note' }, ' · sin datos para liquidarla') : null,
   );
 }
@@ -799,6 +802,7 @@ function legLine(l, extra = [], after = []) {
     h('span', {}, `${sport.icon} ${l.match} (${fmtTime(l.start)}): `),
     h('b', {}, withPos(l)),
     h('span', { class: 'note' }, `${clNote(l)}${avgNote(l)}${score}`),
+    lowNote(l),
     ...after,
     l.noData ? h('span', { class: 'note' }, ' · sin datos para liquidarla') : null,
   );
@@ -861,6 +865,7 @@ function betLine(b, name = '', ambos = false) {
     h('span', { class: 'note' }, `@ ${b.odds.toFixed(2)} ${BOOKMAKERS[b.source] || b.source || ''}${clNote(b)}${avgNote(b)}`),
     opinions,
     b.noData ? h('span', { class: 'note' }, ' · sin datos para liquidarla') : null,
+    lowNote(b),
     isCurrentMarket(b) ? null : h('span', { class: 'note' }, ' · mercado que ya no se analiza: no cuenta en los resultados'),
   );
 }

@@ -240,14 +240,20 @@ autorizadas).
 - **Todos los mercados de cada partido con su nivel de confianza**: alta
   (≥ 80 %), moderada-alta (70–80 %), moderada (60–70 %) y **baja** (menos de
   60 %), con la mejor cuota entre Apuesta Total y Betano. Cada mercado tiene su
-  apuesta aunque no tenga valor o su cuota sea muy baja; si no se pudo apostar,
+  apuesta aunque no tenga valor o su cuota sea muy baja. **Con cuota menor a 1.5**
+  la apuesta se muestra y se guarda **sin nivel** ("Sin nivel"), y no cuenta en
+  ninguna estadística (niveles, resúmenes del Historial, Core, errores de cuota,
+  Con valor y Random Bets), también las ya guardadas: aciertan mucho pero no ganan
+  y suben los porcentajes (del 18/10 al 11/11, los picks de menos de 1.5 acertaron
+  el 72.8 % con ROI −6 %). Si un mercado como el ganador o ambos anotan en el 1.er
+  tiempo sale a 1.5 o más, lleva nivel y cuenta como cualquiera. Si no se pudo apostar,
   el partido lo muestra igual con el motivo (ninguna casa tiene línea .5, o
   faltan datos de los equipos). La pestaña Análisis muestra los partidos **por
   deporte y, dentro, por liga** (los de jugador aparte en su partido), con un
   filtro por nivel y otro por deporte; el detalle de cada día del Historial va
   en el mismo orden y también se filtra por deporte.
 - **Combinadas** de cuota 5 o más (y 10 o más) en una misma casa, con la mayor
-  probabilidad estimada posible.
+  probabilidad estimada posible y selecciones de cuota 1.5 o más.
 - **Mercados sin calibrar**: hándicap de goles, ganador del básquet, hándicap de córners, córners del 1.er tiempo,
   remates, tiros al arco, los Más/Menos de jugador y el run line de la MLB solo se
   probaron con líneas simuladas (la media reciente: más fáciles de ganar que las

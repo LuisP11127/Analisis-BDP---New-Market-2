@@ -11,7 +11,7 @@ const match = {
   k: {
     OU: [
       [2.5, 1.9, 1.9],
-      [3.5, 2.6, 1.5],
+      [3.5, 2.6, 1.6],
     ],
     HCP: [[-4.5, 1.85, 1.95]],
     BTTS: [[null, 1.7, 2.1]],
@@ -22,7 +22,7 @@ const bet = (market, sel, line, odds, extra = {}) => ({ key: `${market}|${sel}|$
 
 test('closingOdds: la misma línea y lado; jugadores por nombre; sin línea o de Betano, nada', () => {
   assert.equal(closingOdds(bet('OU', 'over', 2.5, 2.0), match), 1.9);
-  assert.equal(closingOdds(bet('OU', 'under', 3.5, 1.6), match), 1.5);
+  assert.equal(closingOdds(bet('OU', 'under', 3.5, 1.6), match), 1.6);
   assert.equal(closingOdds(bet('HCP', 'away', -4.5, 2.0), match), 1.95, 'hándicap: la línea del local');
   assert.equal(closingOdds(bet('BTTS', 'no', null, 2.0), match), 2.1);
   assert.equal(closingOdds(bet('OU.pl_pts#Nikola Jokic', 'over', 27.5, 1.9), match), 1.8, 'el nombre con o sin tilde');
@@ -47,14 +47,14 @@ test('addClosing: picks, patas de combinadas y errores; lo que ya tiene cl no se
         valuePicks: [],
       },
     ],
-    errores: [bet('OU', 'under', 3.5, 1.4)],
+    errores: [bet('OU', 'under', 3.5, 1.55)],
   };
   const archive = new Map([['fs:abc', match]]);
   assert.equal(addClosing(day, archive), 3);
   assert.equal(day.analyses[0].picks[0].cl, 1.9);
   assert.equal(day.analyses[0].picks[1].cl, 1.7, 'ya tenía: no se toca');
   assert.equal(day.analyses[0].combos[0].legs[0].cl, 1.7);
-  assert.equal(day.errores[0].cl, 1.5);
+  assert.equal(day.errores[0].cl, 1.6);
   assert.equal(addClosing(day, archive), 0, 'otra vez: nada nuevo');
   // Core: la cuota final va al final de la fila; CLV medio y cuántas le ganaron.
   const bets = coreBets({ [day.date]: coreEntry(day) });
@@ -65,6 +65,6 @@ test('addClosing: picks, patas de combinadas y errores; lo que ya tiene cl no se
   assert.ok(Math.abs(coreClv(s) - (2 / 1.9 - 1 + 1.8 / 1.7 - 1) / 2) < 1e-9);
   assert.equal(clvBeatOf(s), 1);
   const err = coreStats(bets.filter((b) => b.origin === 'errores'));
-  assert.ok(coreClv(err) < 0, '1.40 frente a 1.50: peor que la cuota final');
+  assert.ok(coreClv(err) < 0, '1.55 frente a 1.60: peor que la cuota final');
   assert.equal(clvBeatOf(err), 0);
 });

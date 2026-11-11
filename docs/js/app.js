@@ -132,8 +132,9 @@ function chip(cls, text, title) {
 }
 
 // Versión de la extensión con todos los mercados de Betano y Flashscore.
-const EXT_LATEST = '0.5.9';
-// Compara mayor, menor y parche (0.5.8 < 0.5.9: la 0.5.9 pide ambos anotan en el 1.er tiempo a Apuesta Total y abre la pestaña Todo de Betano).
+const EXT_LATEST = '0.6.0';
+// Compara mayor, menor y parche (0.5.8 < 0.5.9: la 0.5.9 pide ambos anotan en el 1.er tiempo a Apuesta Total y abre la pestaña Todo de Betano;
+// la 0.6.0 trae la posición y si es titular o suplente de cada jugador de básquet, y ya no pide noticias ni FotMob).
 const extOutdated = (v) => Boolean(v) && !/prueba/.test(v) && versionBefore(v, EXT_LATEST);
 
 function renderHeader() {
@@ -153,7 +154,7 @@ function renderHeader() {
           ),
       app.extOk
         ? extOutdated(app.extVersion)
-          ? chip('warn', 'Extensión: actualizar', `Conector v${app.extVersion}: actualízalo (versión ${EXT_LATEST}) para leer todos los mercados de Betano, los disparos y los jugadores de básquet de Apuesta Total, las estadísticas de Flashscore y las de los jugadores (ESPN y Sofascore). Ver extension/README.md`)
+          ? chip('warn', 'Extensión: actualizar', `Conector v${app.extVersion}: actualízalo (versión ${EXT_LATEST}) para leer todos los mercados de Betano, los disparos y los jugadores de básquet de Apuesta Total, las estadísticas de Flashscore y las de los jugadores (ESPN y Sofascore), con su posición y si son titulares o suplentes. Copia la carpeta extension actualizada y toca ↻ en chrome://extensions. Ver extension/README.md`)
           : chip('ok', 'Extensión ✓', `Análisis BDP - Conector v${app.extVersion}: suma Sofascore y Betano`)
         : null,
     ].filter(Boolean),

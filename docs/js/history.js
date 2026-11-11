@@ -22,7 +22,7 @@ import { profitOf } from './analysis/outcomes.js';
 import { mergeRecords, recordFromSofascore } from './analysis/records.js';
 import { flashscoreRecords } from './flashscore-link.js';
 import { NetworkSet, networkOf } from './analysis/networks.js';
-import { isPlayerMarket, LEVELS, MARKETS, marketInfo, setCalibration } from './analysis/picks.js';
+import { isPlayerMarket, LEVELS, lowOdds, MARKETS, marketInfo, NO_LEVEL, setCalibration } from './analysis/picks.js';
 import { LEVELS as ERROR_LEVELS, mergeTracked, VENUE_NAMES } from './errores.js';
 import { sportOf } from './sports.js';
 import { basketballLeague, PLAYER_STATS } from './analysis/players.js';
@@ -34,7 +34,7 @@ export const dayPath = (date) => `data/historial/${date}.json`;
 export const rowsPath = (month) => `data/entrenamiento/${month}.json`;
 
 const METHOD_NAME = { estadistico: 'estadístico', red_neuronal: 'red neuronal' };
-const SUMMARY_VERSION = 7; // 7: errores de cuota por tipo de mercado; 3: nivel Baja fuera de los totales; 4: por tipo de mercado; 5: sin los mercados que ya no se analizan; 6: lados de cada tipo de mercado (vs) (los anteriores se recalculan)
+const SUMMARY_VERSION = 8; // 8: sin las apuestas de cuota menor a 1.5; 7: errores de cuota por tipo de mercado; 3: nivel Baja fuera de los totales; 4: por tipo de mercado; 5: sin los mercados que ya no se analizan; 6: lados de cada tipo de mercado (vs) (los anteriores se recalculan)
 
 // Versiones del análisis: los resultados de una no dicen nada de otra (otras líneas,
 // otro modelo), así que el Historial cuenta por defecto desde la actual. `from`: primer
@@ -373,6 +373,12 @@ const compareTypes = (a, b) => a.order[0] - b.order[0] || a.order[1] - b.order[1
 // analizan (versiones anteriores: resultado, hándicap con empate...) se ven en su día
 // pero no cuentan en los resultados.
 export const isCurrentMarket = (b) => Boolean(marketInfo(b.sport, b.market));
+// ¿Cuenta en las estadísticas? Un mercado que se sigue analizando y con cuota de al menos
+// 1.5 (picks.MIN_LEVEL_ODDS). Las de menos se muestran "sin nivel" y no cuentan.
+export const countsInStats = (b) => isCurrentMarket(b) && !lowOdds(b);
+// Nivel con que se muestra una apuesta guardada: "sin nivel" si su cuota es menor a 1.5
+// (también las guardadas antes con nivel).
+export const shownLevel = (b) => (lowOdds(b) ? NO_LEVEL.id : b?.level);
 
 // Apuestas del día para verlas por tipo de mercado: los picks de los dos métodos (lo
 // último de cada mercado, de todos los niveles) y los errores de cuota, una vez cada
@@ -420,7 +426,7 @@ export function dayBets(day, method = 'ambos', kind = 'picks') {
     if (method !== 'ambos' && m !== method) continue;
     for (const [k, p] of lists[kind]) {
       if (!out.has(k)) out.set(k, { ...p, by: {} });
-      out.get(k).by[m] = { level: p.level, p: p.p };
+      out.get(k).by[m] = { level: shownLevel(p), p: p.p };
     }
   }
   return [...out.values()];
@@ -519,7 +525,7 @@ export function sideStats(bets = []) {
   const out = {};
   for (const b of bets) {
     const side = sideOf(b);
-    if (!side || !isCurrentMarket(b)) continue;
+    if (!side || !countsInStats(b)) continue;
     addResult(((out[marketTypeOf(b.sport, b.market).key] ||= {})[side] ||= emptyStats()), b.status, b.odds);
   }
   return out;
@@ -577,7 +583,7 @@ export function daySummary(day) {
   for (const [method, { picks, combos, valuePicks, valueCombos }] of latestByMethod(day)) {
     const m = (out.methods[method] = methodStats());
     for (const p of picks.values()) {
-      if (!isCurrentMarket(p)) continue;
+      if (!countsInStats(p)) continue;
       addResult((m.byLevel[p.level] ||= emptyStats()), p.status, p.odds);
       addResult((out.byLevel[p.level] ||= emptyStats()), p.status, p.odds);
       if (p.level === 'baja') continue;
@@ -590,7 +596,7 @@ export function daySummary(day) {
       addResult(out.combos, k.status, k.odds);
     }
     // "Con valor": aparte de los picks y de sus totales.
-    for (const p of valuePicks.values()) if (isCurrentMarket(p)) addResult(m.valor, p.status, p.odds);
+    for (const p of valuePicks.values()) if (countsInStats(p)) addResult(m.valor, p.status, p.odds);
     for (const k of valueCombos.values()) if (k.legs.every(isCurrentMarket)) addResult(m.valorCombos, k.status, k.odds);
     // "vs": por lado de cada tipo de mercado, aparte los de nivel Baja.
     const list = [...picks.values()];
@@ -601,7 +607,7 @@ export function daySummary(day) {
   // Errores de cuota: aparte de los métodos y de los totales de picks, también por deporte.
   if (day.errores?.length) {
     out.errores = { ...emptyStats(), bySport: {} };
-    for (const e of day.errores) {
+    for (const e of day.errores.filter((x) => !lowOdds(x))) {
       addResult(out.errores, e.status, e.odds);
       addResult((out.errores.bySport[e.sport] ||= emptyStats()), e.status, e.odds);
     }
@@ -609,7 +615,7 @@ export function daySummary(day) {
   // Errores de cuota de cada combinación de lugar, partidos y exigencia (errores.GRID), también por deporte.
   if (day.erroresGrid?.length) {
     out.erroresGrid = {};
-    for (const e of day.erroresGrid) {
+    for (const e of day.erroresGrid.filter((x) => !lowOdds(x))) {
       for (const id of Object.keys(e.combos || {})) {
         const c = (out.erroresGrid[id] ||= { ...emptyStats(), bySport: {} });
         addResult(c, e.status, e.odds);
@@ -622,7 +628,7 @@ export function daySummary(day) {
   if (day.random?.length) {
     out.random = { ...emptyStats(), bySport: {}, byKind: {}, draws: day.random.length };
     for (const r of day.random) {
-      for (const b of r.bets) {
+      for (const b of r.bets.filter((x) => !lowOdds(x))) {
         addResult(out.random, b.status, b.odds);
         addResult((out.random.bySport[b.sport] ||= emptyStats()), b.status, b.odds);
         addResult((out.random.byKind[drawKind(r)] ||= emptyStats()), b.status, b.odds);
@@ -630,7 +636,7 @@ export function daySummary(day) {
     }
   }
   // Por tipo de mercado: cada apuesta del día una vez (de cualquier método o error de cuota).
-  const bets = marketBets(day).filter(isCurrentMarket);
+  const bets = marketBets(day).filter(countsInStats);
   if (bets.length) {
     out.byMarket = {};
     for (const b of bets) addResult((out.byMarket[marketTypeOf(b.sport, b.market).key] ||= emptyStats()), b.status, b.odds);
@@ -706,7 +712,7 @@ async function refreshIndex(days) {
 // data/historial/core/<mes>.json: una fila por apuesta y origen (picks de los dos
 // métodos, "Con valor" y errores de cuota con el lugar Todos), sin combinadas ni Random Bets.
 export const CORE_FROM = '2026-10-18';
-export const CORE_VERSION = 5; // 2: % de cada método en los picks; 3: lado y posición de los jugadores; 4: titular o suplente; 5: cuota final
+export const CORE_VERSION = 6; // 6: sin las de cuota menor a 1.5; 2: % de cada método en los picks; 3: lado y posición de los jugadores; 4: titular o suplente; 5: cuota final
 export const corePath = (month) => `data/historial/core/${month}.json`;
 export const CORE_SPORTS = ['football', 'basketball', 'baseball'];
 export const CORE_ORIGINS = ['picks', 'valor', 'errores'];
@@ -776,7 +782,7 @@ export function coreEntry(day, summary = daySummary(day)) {
   const add = (origin, list, extra = () => []) => {
     const seen = new Map();
     for (const b of list) {
-      if (!isCurrentMarket(b)) continue;
+      if (!countsInStats(b)) continue; // cuota menor a 1.5 o mercado que ya no se analiza
       const k = `${b.eventId}|${b.market}|${b.sel}|${b.line}`;
       const old = seen.get(k);
       if (old && (resolvedStatus(old.status) || !resolvedStatus(b.status))) continue;
@@ -1231,7 +1237,8 @@ export function randomPool(day, now = Date.now(), scope = null) {
   const sport = scope?.sport || 'todos';
   const pool = new Map();
   const add = (b, from) => {
-    if (!b || b.status !== 'pending' || !(b.start > now) || !(b.odds > 1)) return;
+    // Sin las de cuota menor a 1.5 (no cuentan en las estadísticas).
+    if (!b || b.status !== 'pending' || !(b.start > now) || !(b.odds > 1) || lowOdds(b)) return;
     if (sport !== 'todos' && b.sport !== sport) return;
     const key = `${b.eventId}|${b.market}|${b.sel}|${b.line}`;
     const old = pool.get(key);

@@ -5,14 +5,15 @@
 // después, las combinadas.
 import { MIN_SAMPLES } from '../analysis/neural.js';
 import { NETWORKS } from '../analysis/networks.js';
-import { BETANO_PAGES, BOOKMAKERS, DEFAULT_SETTINGS, isCalibrated, isPlayerMarket, LEVELS, marketInfo, MARKETS } from '../analysis/picks.js';
+import { BETANO_PAGES, BOOKMAKERS, DEFAULT_SETTINGS, isCalibrated, isPlayerMarket, LEVELS, marketInfo, MARKETS, MIN_LEVEL_ODDS, NO_LEVEL } from '../analysis/picks.js';
 import { sportOf } from '../sports.js';
 import { fmtDateTime, fmtTime, groupBy, h, pct } from '../util.js';
 import { bySportAndLeague } from './grupos.js';
 
 const SOURCE_NAMES = { sofascore: 'Sofascore', flashscore: 'Flashscore', apuestatotal: 'Apuesta Total', betano: 'Betano', understat: 'Understat', jugadores: 'Jugadores', mlb: 'MLB', simulacion: 'Simulación' };
 const UNITS = { simulacion: 'selecciones' };
-const LEVEL_NAME = Object.fromEntries(LEVELS.map((l) => [l.id, l.name]));
+const LEVEL_NAME = Object.fromEntries([...LEVELS, NO_LEVEL].map((l) => [l.id, l.name]));
+const NO_LEVEL_TITLE = `Cuota menor a ${MIN_LEVEL_ODDS}: se muestra para saberlo, pero no tiene nivel de confianza ni cuenta en las estadísticas.`;
 const TITLES = {
   simulacion: 'Primer tiempo del básquet: estimado simulando el partido con lo esperado del modelo',
   jugadores: 'Últimos partidos de cada jugador (ESPN en la NBA y la WNBA; Sofascore en las demás ligas) para los Más/Menos de jugador',
@@ -44,7 +45,13 @@ function sourceChip(id, s) {
   );
   if (bySport.length) title += `${title ? '\n' : ''}${bySport.join('\n')}`;
   if (s.partial?.length) title += `${title ? '\n' : ''}Con error: ${s.partial.join(' | ')}`;
-  return h('span', { class: 'chip ok', title }, `${SOURCE_NAMES[id]}${extra}${s.published ? ' (publicadas)' : ''}`);
+  // Jugadores: cuántos llegaron con titular/suplente y con posición (si faltan en más de
+  // la mitad, en amarillo: p. ej. una extensión desactualizada sin datos publicados).
+  const info = id === 'jugadores' && s.info?.n ? s.info : null;
+  const infoText = info ? ` · rol ${info.starts}/${info.n}` : '';
+  if (info) title += `${title ? '\n' : ''}Jugadores con titular o suplente: ${info.starts} de ${info.n}; con posición: ${info.pos} de ${info.n}.`;
+  const warn = info && (info.starts * 2 < info.n || info.pos * 2 < info.n);
+  return h('span', { class: `chip ${warn ? 'warn' : 'ok'}`, title }, `${SOURCE_NAMES[id]}${extra}${infoText}${s.published ? ' (publicadas)' : ''}`);
 }
 
 const UNCALIBRATED_TITLE =
@@ -70,7 +77,7 @@ function marketRow(p, method, { value = false } = {}) {
       { class: 'mrow-head' },
       h('span', {}, name),
       isCalibrated(p.sport, p.market) ? null : h('span', { class: 'uncal', title: UNCALIBRATED_TITLE }, 'sin calibrar'),
-      h('span', { class: `lvl-badge ${p.level}` }, LEVEL_NAME[p.level]),
+      h('span', { class: `lvl-badge ${p.level}`, title: p.level === NO_LEVEL.id ? NO_LEVEL_TITLE : null }, LEVEL_NAME[p.level]),
     ),
     h(
       'div',
@@ -326,6 +333,7 @@ function levelFilter(app, a) {
     { class: 'segmented levels', role: 'group', 'aria-label': 'Nivel de confianza a mostrar' },
     btn('todos', 'Todos', picks.length, 'Todos los mercados'),
     LEVELS.map((l) => btn(l.id, l.name, picks.filter((p) => p.level === l.id).length, `Confianza ${l.name.toLowerCase()}: ${ranges[l.id]}`)),
+    picks.some((p) => p.level === NO_LEVEL.id) ? btn(NO_LEVEL.id, NO_LEVEL.name, picks.filter((p) => p.level === NO_LEVEL.id).length, NO_LEVEL_TITLE) : null,
     a.valuePicks ? btn('valor', 'Con valor', a.valuePicks.filter((p) => sport === 'todos' || p.sport === sport).length, `La opción con más valor de cada mercado, si llega a ${pct(valueMin)} (probabilidad × cuota − 1)`) : null,
   );
 }
