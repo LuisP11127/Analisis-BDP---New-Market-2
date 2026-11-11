@@ -151,11 +151,14 @@ export class Corrector {
   // siguiente, que no vio. La corrección se aplica si en esos bloques juntos (el
   // 60 % más reciente) baja el error al menos un 1 % y la mejora no se explica
   // por azar. El modelo final se entrena con todo.
-  train(rows, { epochs = 300, lr = 0.01, l2 = 0.003, patience = 40 } = {}) {
+  // cap: filas más recientes que usa (15 000 en las redes de cada mercado). onTest(fila,
+  // pBase, pRed): cada apuesta de cuotas reales del examen con lo que dijo la red ajustada
+  // con lo anterior, apruebe o no (para simular la red aplicada siempre).
+  train(rows, { epochs = 300, lr = 0.01, l2 = 0.003, patience = 40, cap = 15000, onTest = null } = {}) {
     const data = rows
       .filter((r) => isResult(r.y) && r.x?.length === this.inputs && r.pBase > 0 && r.pBase < 1)
       .sort((a, b) => (a.start || 0) - (b.start || 0))
-      .slice(-15000);
+      .slice(-cap);
     if (data.length < MIN_SAMPLES) {
       this.trained = false;
       this.scale = 0;
@@ -174,12 +177,12 @@ export class Corrector {
       const fold = this.fitPast(data.slice(0, cuts[i]), opts);
       folds.push(fold);
       // El examen, solo con las apuestas de cuotas reales del bloque.
-      for (const r of data
-        .slice(cuts[i], cuts[i + 1])
-        .filter((x) => x.real !== false)
-        .map((x) => this.prep(x))) {
+      for (const row of data.slice(cuts[i], cuts[i + 1]).filter((x) => x.real !== false)) {
+        const r = this.prep(row);
         const pb = sigmoid(r.b);
         const pn = sigmoid(r.b + fold.scale * this.forward(r.xn).out);
+        // Sin la escala elegida (1): lo que diría la red corrigiendo siempre.
+        if (onTest) onTest(row, pb, sigmoid(r.b + this.forward(r.xn).out));
         diffs.push(bce(pb, r.y) - bce(pn, r.y));
         baseSum += bce(pb, r.y);
         nnSum += bce(pn, r.y);

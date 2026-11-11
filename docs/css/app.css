@@ -8,6 +8,7 @@
   --accent: #1f5fbf;
   --accent-text: #ffffff;
   --nn: #6a3fc1;
+  --ru: #b45309; /* RN All */
   --ok: #1a7f37;
   --ok-bg: #e5f4e9;
   --err: #b42318;
@@ -35,6 +36,7 @@
     --accent: #6ea8ff;
     --accent-text: #0b1220;
     --nn: #b493ff;
+    --ru: #f0a24b;
     --ok: #5bd17a;
     --ok-bg: #15301e;
     --err: #ff8a7a;
@@ -64,7 +66,8 @@ button, input, select { font: inherit; color: inherit; }
 .btn:disabled { opacity: 0.5; cursor: default; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
 .btn.nn { background: var(--nn); border-color: var(--nn); color: #fff; font-weight: 600; }
-.btn.both { background: linear-gradient(90deg, var(--accent), var(--nn)); border-color: transparent; color: #fff; font-weight: 600; }
+.btn.ru { background: var(--ru); border-color: var(--ru); color: #fff; font-weight: 600; }
+.btn.both { background: linear-gradient(90deg, var(--accent), var(--nn), var(--ru)); border-color: transparent; color: #fff; font-weight: 600; }
 .btn .short { display: none; }
 .btn.small { padding: 4px 10px; font-size: 13px; }
 .btn.ghost { background: transparent; }
@@ -225,6 +228,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .day-table h4 { margin: 4px 0 6px; }
 .method-tag { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 1px 8px; color: #fff; background: var(--accent); }
 .method-tag.red_neuronal { background: var(--nn); }
+.method-tag.red_unica { background: var(--ru); }
 .method-tag.errores { background: var(--text); color: var(--surface); }
 .method-tag.random { background: var(--rand); color: var(--rand-text); }
 /* Posición del jugador (G, F, C) al lado de su nombre en el Historial. */
@@ -232,6 +236,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .origin-tag { font-size: 11px; font-weight: 700; border-radius: 999px; padding: 0 7px; border: 1px solid currentColor; white-space: nowrap; }
 .origin-tag.o-estadistico { color: var(--accent); }
 .origin-tag.o-red_neuronal { color: var(--nn); }
+.origin-tag.o-red_unica { color: var(--ru); }
 .origin-tag.o-errores { color: var(--text); }
 .random-panel { margin-bottom: 16px; display: grid; gap: 8px; }
 .random-panel h3, .random-panel p { margin: 0; }

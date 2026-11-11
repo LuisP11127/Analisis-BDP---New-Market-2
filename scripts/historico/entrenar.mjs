@@ -11,6 +11,8 @@ import path from 'node:path';
 import { upgradeRow } from '../../docs/js/analysis/features.js';
 import { isResult } from '../../docs/js/analysis/neural.js';
 import { NetworkSet, networkOf } from '../../docs/js/analysis/networks.js';
+import { UNIQUE_ID, UniqueNet, uniqueX } from '../../docs/js/analysis/red-unica.js';
+import { FEATURES } from '../../docs/js/analysis/features.js';
 import { replayFootball } from './repeticion/futbol.mjs';
 import { replayNba } from './repeticion/nba.mjs';
 import { replayMlb } from './repeticion/mlb.mjs';
@@ -18,6 +20,12 @@ import { log } from './repeticion/comun.mjs';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
 const out = process.argv.find((a) => a.startsWith('--salida='))?.slice(9) || path.join(ROOT, 'docs/data/modelo/redes.json');
+// RN All (red única para todos los mercados): docs/data/modelo/red-unica.json.
+const outUnique = process.argv.find((a) => a.startsWith('--salida-unica='))?.slice(15) || path.join(ROOT, 'docs/data/modelo/red-unica.json');
+const onlyUnique = process.argv.includes('--solo-unica'); // solo RN All (no reescribe redes.json)
+// --simulacion=archivo: las apuestas de cuotas reales del examen de RN All con lo que dijo
+// (para simular sus aciertos aplicándola siempre: scripts/historico/simulacion-rn-all.mjs).
+const simFile = process.argv.find((a) => a.startsWith('--simulacion='))?.slice(13) || null;
 const CAP = 15000; // filas por red (Corrector.train usa las 15 000 más recientes)
 
 // Resultados de los análisis guardados: una fila por clave, la del mes más reciente.
@@ -52,7 +60,8 @@ for (const [sport, gen, keep = () => true] of [
   for (const { rows } of gen) {
     for (const r of rows) {
       if (!isResult(r.y) || !keep(r)) continue;
-      const id = networkOf(r.sport, r.market);
+      // Las de jugador sin red propia (robos, tapones...) también: las usa RN All.
+      const id = networkOf(r.sport, r.market) || (uniqueX(r) ? `${UNIQUE_ID}:${String(r.market).split('#')[0]}` : null);
       if (!id) continue;
       const list = buffers.get(id) || buffers.set(id, []).get(id);
       // realOdds: 0 si la cuota era simulada (la red aprende con esas filas, pero no las usa para aprobar).
@@ -68,10 +77,26 @@ for (const [sport, gen, keep = () => true] of [
 
 const rows = [...[...buffers.values()].flat(), ...real];
 log(`entrenando con ${rows.length} filas (${real.length} propias)`);
+const info = (used) => ({ trainedAt: new Date().toISOString(), source: process.env.GITHUB_ACTIONS ? 'GitHub Actions' : 'local', rows: { real: real.length, used, imported, bySport }, cutoff: new Date(cutoff).toISOString() });
+
+// RN All: una red para todos los mercados.
+const simRows = [];
+const lnOdds = FEATURES.indexOf('lnOdds');
+const unique = UniqueNet.train(rows, simFile ? { onTest: (r, pBase, pNet) => simRows.push({ sport: r.sport, market: r.market, start: r.start, odds: Math.round(Math.exp(r.x[lnOdds]) * 100) / 100, y: r.y, pBase: Math.round(pBase * 1e4) / 1e4, pNet: Math.round(pNet * 1e4) / 1e4 }) } : {});
+if (simFile) fs.writeFileSync(simFile, JSON.stringify(simRows));
+unique.info = info(unique.status().samples);
+fs.mkdirSync(path.dirname(outUnique), { recursive: true });
+fs.writeFileSync(outUnique, JSON.stringify(unique.toJSON()));
+{
+  const m = unique.status().meta;
+  log(`${UNIQUE_ID.padEnd(46)} ${unique.trained ? 'corrige' : 'no     '} · ${String(m.samples || 0).padStart(5)} filas${m.baseLoss ? ` · error ${m.baseLoss.toFixed(4)} → ${(m.testLoss ?? m.baseLoss).toFixed(4)} · examen con ${m.realTest} cuotas reales` : ''}${m.reason ? ` · ${m.reason}` : ''} · ${outUnique}`);
+}
+if (onlyUnique) process.exit(0);
+
 const set = NetworkSet.train(rows);
 // Filas que usó cada red (las 15 000 más recientes de su mercado), propias e históricas.
 const used = set.status().reduce((s, n) => s + n.samples, 0);
-set.info = { trainedAt: new Date().toISOString(), source: process.env.GITHUB_ACTIONS ? 'GitHub Actions' : 'local', rows: { real: real.length, used, imported, bySport }, cutoff: new Date(cutoff).toISOString() };
+set.info = info(used);
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, JSON.stringify(set.toJSON()));
 const s = set.summary();

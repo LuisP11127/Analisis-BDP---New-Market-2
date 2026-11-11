@@ -22,10 +22,13 @@ const TITLES = {
 const MODE = { 'direct-api': 'directo', direct: 'directo', tab: 'pestaña', navigate: 'navegando' };
 const PRICE_SHORT = { apuestatotal: 'AT', betano: 'Betano', sofascore: 'Sofascore' };
 
-export const methodTitle = (m) => (m === 'red_neuronal' ? 'Análisis con red neuronal' : 'Análisis estadístico');
+const TITLES_BY_METHOD = { estadistico: 'Análisis estadístico', red_neuronal: 'Análisis con red neuronal', red_unica: 'Análisis con RN All' };
+export const methodTitle = (m) => TITLES_BY_METHOD[m] || TITLES_BY_METHOD.estadistico;
+const BUTTON_OF = { estadistico: 'Análisis estadístico', red_neuronal: 'Análisis red neuronal', red_unica: 'Análisis RN All' };
 const METHODS = [
   ['estadistico', 'Estadístico'],
   ['red_neuronal', 'Red neuronal'],
+  ['red_unica', 'RN All'],
 ];
 
 function sourceChip(id, s) {
@@ -68,7 +71,7 @@ function marketRow(p, method, { value = false } = {}) {
     .filter(([src]) => src !== p.best.source)
     .map(([src, price]) => `${PRICE_SHORT[src] || src} ${price.toFixed(2)}`);
   const name = isPlayerMarket(p.market) ? 'Jugador' : marketInfo(p.sport, p.market)?.name || p.market;
-  const nn = method === 'red_neuronal' && Math.abs(p.p - p.pBase) >= 0.005;
+  const nn = (method === 'red_neuronal' || method === 'red_unica') && Math.abs(p.p - p.pBase) >= 0.005;
   return h(
     'div',
     { class: `mrow ${p.level}` },
@@ -220,18 +223,20 @@ export function analysisText(a, filter = 'todos', sport = 'todos') {
   return lines.join('\n');
 }
 
-// Cuántos picks de cada nivel y combinadas dio cada método, y cuántos coinciden.
+// Cuántos picks de cada nivel y combinadas dio cada método hecho (dos o los tres), y
+// cuántos coinciden.
 function comparison(app) {
-  const { estadistico: est, red_neuronal: rn } = app.state.analyses;
-  if (!est || !rn) return null;
+  const list = METHODS.map(([id, name]) => ({ id, name, a: app.state.analyses[id] })).filter((x) => x.a);
+  if (list.length < 2) return null;
   const count = (a, level) => a.picks.filter((p) => p.level === level).length;
   const keys = (a) => new Set(a.picks.map((p) => `${p.eventId}|${p.key}`));
-  const ke = keys(est);
-  const kr = keys(rn);
-  const both = [...ke].filter((k) => kr.has(k)).length;
-  const row = (name, a, b) => h('tr', {}, h('td', {}, name), h('td', { class: 'num' }, a), h('td', { class: 'num' }, b));
-  const sameRun = est.run && est.run === rn.run;
-  const net = rn.network;
+  const sets = list.map((x) => keys(x.a));
+  const all = [...sets[0]].filter((k) => sets.every((s) => s.has(k))).length;
+  const row = (name, f) => h('tr', {}, h('td', {}, name), list.map((x) => h('td', { class: 'num' }, f(x.a))));
+  const sameRun = list.every((x) => x.a.run && x.a.run === list[0].a.run);
+  const only = list.map((x, i) => `${[...sets[i]].filter((k) => sets.every((s, j) => j === i || !s.has(k))).length} solo en ${x.name.toLowerCase() === 'rn all' ? 'RN All' : `el ${x.name.toLowerCase()}`}`);
+  const rn = app.state.analyses.red_neuronal?.network;
+  const ru = app.state.analyses.red_unica?.network;
   return h(
     'div',
     { class: 'panel compare' },
@@ -242,14 +247,14 @@ function comparison(app) {
       h(
         'table',
         {},
-        h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', { class: 'num' }, 'Estadístico'), h('th', { class: 'num' }, 'Red neuronal'))),
+        h('thead', {}, h('tr', {}, h('th', {}, ''), list.map((x) => h('th', { class: 'num' }, x.name)))),
         h(
           'tbody',
           {},
-          LEVELS.map((l) => row(l.name, count(est, l.id), count(rn, l.id))),
-          row('Combinadas', est.combos.length, rn.combos.length),
-          est.valuePicks && rn.valuePicks ? row('Con valor', est.valuePicks.length, rn.valuePicks.length) : null,
-          row('Partidos', Object.keys(est.events).length, Object.keys(rn.events).length),
+          LEVELS.map((l) => row(l.name, (a) => count(a, l.id))),
+          row('Combinadas', (a) => a.combos.length),
+          list.every((x) => x.a.valuePicks) ? row('Con valor', (a) => a.valuePicks.length) : null,
+          row('Partidos', (a) => Object.keys(a.events).length),
         ),
       ),
     ),
@@ -257,9 +262,10 @@ function comparison(app) {
       'p',
       { class: 'note' },
       sameRun
-        ? `Mismos partidos (${fmtDateTime(Date.parse(est.created))}). Coinciden ${both} picks; ${ke.size - both} solo en el estadístico y ${kr.size - both} solo en la red neuronal.`
-        : `Hechos por separado: estadístico ${fmtDateTime(Date.parse(est.created))}, red neuronal ${fmtDateTime(Date.parse(rn.created))}.`,
-      net ? ` Redes especializadas que corrigen: ${net.trained || 0} de ${net.total || NETWORKS.length}; en los demás mercados la red neuronal da lo mismo que el estadístico.` : '',
+        ? `Mismos partidos (${fmtDateTime(Date.parse(list[0].a.created))}). Coinciden ${all} picks en ${list.length === 2 ? 'los dos' : 'los tres'}; ${only.join('; ')}.`
+        : `Hechos por separado: ${list.map((x) => `${x.name.toLowerCase() === 'rn all' ? 'RN All' : x.name.toLowerCase()} ${fmtDateTime(Date.parse(x.a.created))}`).join(', ')}.`,
+      rn ? ` Redes especializadas que corrigen: ${rn.trained || 0} de ${rn.total || NETWORKS.length}; en los demás mercados la red neuronal da lo mismo que el estadístico.` : '',
+      ru ? (ru.trained ? ' RN All corrige todos los mercados.' : ' RN All todavía no aprobó el examen: da lo mismo que el estadístico.') : '',
     ),
   );
 }
@@ -283,7 +289,7 @@ function methodSwitch(app) {
 export function renderAnalisis(root, app) {
   const { analyses, analysisView } = app.state;
   root.replaceChildren();
-  if (!analyses.estadistico && !analyses.red_neuronal) {
+  if (!analyses.estadistico && !analyses.red_neuronal && !analyses.red_unica) {
     root.append(
       h(
         'div',
@@ -292,8 +298,10 @@ export function renderAnalisis(root, app) {
         h('b', {}, 'Análisis estadístico'),
         ', ',
         h('b', {}, 'Análisis red neuronal'),
+        ', ',
+        h('b', {}, 'Análisis RN All'),
         ' o ',
-        h('b', {}, 'Ambos análisis'),
+        h('b', {}, 'Triple Análisis'),
         '. Cada uno se guarda por separado en el historial.',
       ),
     );
@@ -307,9 +315,9 @@ export function renderAnalisis(root, app) {
         'div',
         { class: 'empty' },
         `Todavía no hiciste el ${methodTitle(analysisView).toLowerCase()} con estos partidos. Pulsa `,
-        h('b', {}, analysisView === 'red_neuronal' ? 'Análisis red neuronal' : 'Análisis estadístico'),
+        h('b', {}, BUTTON_OF[analysisView] || BUTTON_OF.estadistico),
         ' o ',
-        h('b', {}, 'Ambos análisis'),
+        h('b', {}, 'Triple Análisis'),
         '.',
       ),
     );
@@ -371,6 +379,14 @@ function networksBanner(net) {
   );
 }
 
+// RN All: si su red aprobó el examen (corrige todos los mercados) o no (da lo del estadístico).
+function uniqueBanner(net) {
+  if (!net) return h('div', { class: 'banner warn' }, 'RN All sin cargar: las probabilidades son las del análisis estadístico.');
+  return net.trained
+    ? h('div', { class: 'banner nets-banner' }, 'RN All: una sola red neuronal para todos los mercados; aprobó el examen y corrige la probabilidad estadística.')
+    : h('div', { class: 'banner warn' }, `RN All todavía no aprobó el examen (mejorar con al menos ${MIN_SAMPLES} apuestas de cuotas reales en partidos que no usó para entrenar): por ahora da las probabilidades del análisis estadístico.`);
+}
+
 function renderMethod(root, app, a) {
   const analyzed = Object.keys(a.events).length;
   const net = a.network;
@@ -387,7 +403,7 @@ function renderMethod(root, app, a) {
     h('div', { class: 'row' }, ['sofascore', 'flashscore', 'apuestatotal', 'betano', 'understat', 'jugadores', 'mlb', 'simulacion'].map((id) => sourceChip(id, a.sources[id]))),
     levelFilter(app, a),
     sportFilter(app, a),
-    a.method === 'red_neuronal' ? networksBanner(net) : null,
+    a.method === 'red_neuronal' ? networksBanner(net) : a.method === 'red_unica' ? uniqueBanner(net) : null,
     h(
       'div',
       { class: 'row' },

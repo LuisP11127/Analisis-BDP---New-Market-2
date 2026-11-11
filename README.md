@@ -282,9 +282,20 @@ autorizadas).
   en el Historial, cada método tiene las filas "Con valor (aparte)" y "Combinadas
   con valor", y cada día su lista, para ver si rinde mejor que los picks antes de
   cambiar cómo se eligen.
-- **Ambos análisis**: hace el estadístico y el de red neuronal con los mismos
-  partidos (los datos se piden una sola vez). La pestaña Análisis los compara
-  (picks por nivel, cuántos coinciden) y deja ver el detalle de cada uno.
+- **Análisis RN All** (desde el 12/11/2026): el tercer método. **Una sola red
+  neuronal para todos los mercados y deportes** (`docs/js/analysis/red-unica.js`),
+  con la misma línea de cada mercado, la misma probabilidad estadística de base y
+  las mismas variables que las redes de cada mercado (también las de la cuota), más
+  el mercado y el deporte. Aprende de todos a la vez (de cada mercado sus 3000 filas
+  más recientes, hasta 80 000 en total), así tiene muchos más resultados que cada
+  red sola. Como las otras, corrige solo si aprueba el examen (mejorar al menos un
+  1 % con 200 apuestas de cuotas reales en partidos que no usó para entrenar); si
+  no, da la probabilidad del estadístico. Se entrena con las demás
+  (`scripts/historico/entrenar.mjs` → `docs/data/modelo/red-unica.json`).
+- **Triple Análisis**: hace los tres (estadístico, red neuronal y RN All) con los
+  mismos partidos (los datos se piden una sola vez). La pestaña Análisis los compara
+  (picks por nivel, cuántos coinciden) y deja ver el detalle de cada uno; cada uno se
+  guarda y se sigue por separado en el Historial y en Core.
 - **Historial**: cada análisis se guarda con sus picks y se sigue **por
   separado**: el botón *Actualizar resultados* los marca como ganados o
   perdidos (o medio ganados/perdidos en líneas asiáticas) y calcula aciertos,
@@ -648,7 +659,7 @@ node scripts/historico/casas.mjs [--desde AAAA-MM-DD]   # Apuesta Total frente a
 2. Pega tu token de GitHub en **⚙ Ajustes** (una vez en cada dispositivo; ver
    abajo) para que el historial se guarde en el repositorio.
 3. Marca partidos o ligas y pulsa **Análisis estadístico**, **Análisis red
-   neuronal** o **Ambos análisis**. Cada análisis se guarda solo en el historial y
+   neuronal**, **Análisis RN All** o **Triple Análisis**. Cada análisis se guarda solo en el historial y
    los partidos analizados se desmarcan; los que ya empezaron o terminaron también
    se desmarcan solos (no se pueden analizar).
 4. Al día siguiente, en **Historial**, pulsa **Actualizar resultados**. Los

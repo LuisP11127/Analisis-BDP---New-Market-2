@@ -56,7 +56,7 @@ const app = {
     search: '',
     onlyPending: true,
     expanded: new Set(),
-    analyses: { estadistico: null, red_neuronal: null }, // último análisis de cada método
+    analyses: { estadistico: null, red_neuronal: null, red_unica: null }, // último análisis de cada método
     analysisView: 'estadistico', // método que se ve en la pestaña Análisis
     levelFilter: 'todos', // nivel de confianza que se ve en la pestaña Análisis
     sportFilter: 'todos', // deporte que se ve en Análisis y en el detalle de cada día del Historial
@@ -140,7 +140,7 @@ const extOutdated = (v) => Boolean(v) && !/prueba/.test(v) && versionBefore(v, E
 function renderHeader() {
   const n = app.state.selected.size;
   $('#sel-count').textContent = `${n} ${n === 1 ? 'partido marcado' : 'partidos marcados'}`;
-  for (const id of ['#run-stats', '#run-nn', '#run-both']) $(id).disabled = !app.canAnalyze();
+  for (const id of ['#run-stats', '#run-nn', '#run-ru', '#run-both']) $(id).disabled = !app.canAnalyze();
   $('#date').value = app.state.date;
   const { mode } = app.storage;
   $('#ext-status').replaceChildren(
@@ -315,22 +315,24 @@ app.saveAnalyses = async (list = Object.values(app.state.analyses)) => {
   render();
 };
 
-const RUN_TITLE = { estadistico: 'Análisis estadístico', red_neuronal: 'Análisis con red neuronal', ambos: 'Análisis estadístico y con red neuronal' };
+const RUN_TITLE = { estadistico: 'Análisis estadístico', red_neuronal: 'Análisis con red neuronal', red_unica: 'Análisis con RN All', triple: 'Triple Análisis: estadístico, red neuronal y RN All' };
 
-// methods: ['estadistico'], ['red_neuronal'] o ambos. Los datos se piden una
-// sola vez y cada método se guarda por separado en el historial.
+// methods: ['estadistico'], ['red_neuronal'], ['red_unica'] o los tres (Triple Análisis).
+// Los datos se piden una sola vez y cada método se guarda por separado en el historial.
 async function runAnalysis(methods) {
   const events = [...app.state.selected.values()];
   if (!events.length) return;
-  const title = RUN_TITLE[methods.length > 1 ? 'ambos' : methods[0]];
+  const title = RUN_TITLE[methods.length > 1 ? 'triple' : methods[0]];
   busy(title, 'Preparando…', 0);
   try {
     if (methods.includes('red_neuronal') && !app.state.network) app.state.network = await history.loadNetwork();
+    if (methods.includes('red_unica') && !app.state.unique) app.state.unique = await history.loadUniqueNet();
     if (!app.state.calibration) app.state.calibration = await history.loadCalibration();
     const results = await analyzeMany(events, {
       methods,
       settings: app.state.settings,
       network: app.state.network,
+      unique: app.state.unique,
       onProgress: (text, fraction) => busy(title, text, fraction),
     });
     Object.assign(app.state.analyses, results);
@@ -464,6 +466,7 @@ app.reloadHistory = async () => {
   try {
     app.state.index = await history.loadIndex({ upgrade: true });
     app.state.network = await history.loadNetwork();
+    app.state.unique = await history.loadUniqueNet();
     app.state.calibration = await history.loadCalibration();
     app.state.dayCache.clear();
     app.state.core.days = null; // Core se vuelve a leer al abrirla
@@ -694,7 +697,8 @@ async function init() {
   $('#today').addEventListener('click', () => setDate(limaToday()));
   $('#run-stats').addEventListener('click', () => runAnalysis(['estadistico']));
   $('#run-nn').addEventListener('click', () => runAnalysis(['red_neuronal']));
-  $('#run-both').addEventListener('click', () => runAnalysis(['estadistico', 'red_neuronal']));
+  $('#run-ru').addEventListener('click', () => runAnalysis(['red_unica']));
+  $('#run-both').addEventListener('click', () => runAnalysis(['estadistico', 'red_neuronal', 'red_unica']));
   $('#open-settings').addEventListener('click', openSettings);
   $('#settings').addEventListener('close', () => closeSettings($('#settings').returnValue));
 

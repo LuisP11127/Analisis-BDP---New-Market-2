@@ -38,6 +38,7 @@ import { calibrate, predict } from './models.js';
 import { isMlb } from './baseball.js';
 import { acceptsOffer, BETANO_PAGES, BOOKMAKERS, buildCombos, DEFAULT_SETTINGS, isPlayerMarket, liveCalibration, selectPicks, valueBets } from './picks.js';
 import { networkOf } from './networks.js';
+import { UNIQUE_ID } from './red-unica.js';
 import { basketballLeague, isPreseason, matchPlayer, playerProbability, positionOf, statValue } from './players.js';
 import { estimate, simParams } from './simulate.js';
 import { MIN_MATCHES, statProbability } from './stats.js';
@@ -653,8 +654,15 @@ export function baseCandidates(ev, d, offers, { xg, simulations = SIMULATIONS } 
 // recibiendo así; sin red entrenada queda la del estadístico, calibrada (pBase): con
 // pRaw, los Más/Menos de jugador (calibrados desde el 20/10) llegaban a Alta con lo que
 // el modelo decía antes de calibrar (84 % en vez de 47 %).
+// RN All ('red_unica'): una sola red para todos los mercados (red-unica.UniqueNet), con la
+// misma regla: corrige solo si está aprobada; si no, la del estadístico.
 export function applyMethod(candidates, method, network) {
   const out = candidates.map((c) => {
+    if (method === 'red_unica') {
+      const on = Boolean(network?.corrects?.(c));
+      const p = clamp(on ? network.predict(c) : c.pBase, 0.001, 0.999);
+      return { ...c, p, ev: p * c.best.price - 1, ...(on ? { net: UNIQUE_ID } : {}) };
+    }
     const found = method === 'red_neuronal' && network ? network.forCandidate(c) : null;
     const net = found?.trained ? found : null;
     const p = clamp(net ? net.predict(c.x, c.pRaw ?? c.pBase) : c.pBase, 0.001, 0.999);
@@ -723,12 +731,15 @@ export function withPublished(live = [], published = []) {
   return [...live, ...published.filter((o) => !have.has(o.market))];
 }
 
-export const METHODS = ['estadistico', 'red_neuronal'];
+export const METHODS = ['estadistico', 'red_neuronal', 'red_unica'];
+// Prefijo del id de cada análisis guardado.
+const METHOD_ID = { estadistico: 'est', red_neuronal: 'rn', red_unica: 'ru' };
 
 // events: partidos seleccionados (de Sofascore o automáticos). Junta los datos
 // una sola vez y devuelve un análisis por cada método pedido:
 // { estadistico: análisis, red_neuronal: análisis }.
-export async function analyzeMany(events, { methods = ['estadistico'], settings = DEFAULT_SETTINGS, network = null, onProgress = () => {} } = {}) {
+// network: redes de cada mercado (red_neuronal); unique: RN All (red_unica).
+export async function analyzeMany(events, { methods = ['estadistico'], settings = DEFAULT_SETTINGS, network = null, unique = null, onProgress = () => {} } = {}) {
   const sources = {};
   const pending = events.filter((e) => e.state === 'pendiente');
   const auto = pending.filter((e) => provider.isAuto(e.id));
@@ -814,12 +825,12 @@ export async function analyzeMany(events, { methods = ['estadistico'], settings 
   sources.simulacion = { ok: true, matched: simulated };
   const out = {};
   for (const method of methods) {
-    const net = method === 'red_neuronal' ? network : null;
+    const net = method === 'red_neuronal' ? network : method === 'red_unica' ? unique : null;
     const candidates = applyMethod(base, method, net);
     // "Con valor": aparte de los picks, la opción con más valor de cada mercado (si llega al mínimo) y las combinadas con valor.
     const { valuePicks, valueCombos } = valueBets(candidates, settings);
     out[method] = {
-      id: `${method === 'red_neuronal' ? 'rn' : 'est'}-${created.replace(/\D/g, '').slice(0, 14)}`,
+      id: `${METHOD_ID[method] || 'est'}-${created.replace(/\D/g, '').slice(0, 14)}`,
       method,
       created,
       run: created, // los análisis hechos juntos comparten "run"

@@ -21,7 +21,7 @@ export function coreBets(days = {}, { date = 'todos', sport = 'todos', origin = 
   const out = new Map();
   for (const d of dates) {
     const { leagues = [], rows = [] } = days[d] || {};
-    for (const [o, s, eventId, market, sel, line, st, odds, g, rn, rl, pE, pR, ps, pos, role, cl] of rows) {
+    for (const [o, s, eventId, market, sel, line, st, odds, g, rn, rl, pE, pR, ps, pos, role, cl, pU] of rows) {
       const from = CORE_ORIGINS[o];
       const sp = CORE_SPORTS[s];
       if (origin && from !== origin) continue;
@@ -32,7 +32,7 @@ export function coreBets(days = {}, { date = 'todos', sport = 'todos', origin = 
       if (old && (old.status !== 'pending' || status === 'pending')) continue;
       const [country, league] = leagues[g] || ['', ''];
       const ext = ps ? { player: playerOf(market), pSide: ps === 'a' ? 'away' : 'home', pos: pos ?? null, starter: role === 't' ? true : role === 's' ? false : null } : {};
-      out.set(key, { date: d, origin: from, sport: sp, eventId, market, sel, line, status, odds, country, league, rn: rn ?? null, rl: rl ?? null, pE: pE ?? null, pR: pR ?? null, cl: cl ?? null, ...ext });
+      out.set(key, { date: d, origin: from, sport: sp, eventId, market, sel, line, status, odds, country, league, rn: rn ?? null, rl: rl ?? null, pE: pE ?? null, pR: pR ?? null, pU: pU ?? null, cl: cl ?? null, ...ext });
     }
   }
   return [...out.values()];
@@ -219,7 +219,8 @@ export function sideRows(bets, { split = false } = {}) {
 export function probOf(b, method = 'ambos') {
   if (method === 'estadistico') return b.pE;
   if (method === 'red_neuronal') return b.pR;
-  const ps = [b.pE, b.pR].filter((p) => p != null);
+  if (method === 'red_unica') return b.pU;
+  const ps = [b.pE, b.pR, b.pU].filter((p) => p != null);
   return ps.length ? ps.reduce((a, x) => a + x, 0) / ps.length : null;
 }
 
