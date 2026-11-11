@@ -10,6 +10,14 @@ export const LEVELS = [
   { id: 'baja', name: 'Baja' },
 ];
 export const MAIN_LEVELS = LEVELS.filter((l) => l.id !== 'baja');
+// Cuota mínima para tener nivel de confianza y contar en las estadísticas (11/11/2026:
+// las de cuota más baja aciertan mucho pero no ganan e inflan los porcentajes). Las de
+// menos se siguen mostrando y guardando, sin nivel ("sin_nivel"); también las combinadas
+// piden al menos esta cuota en cada selección.
+export const MIN_LEVEL_ODDS = 1.5;
+export const NO_LEVEL = { id: 'sin_nivel', name: 'Sin nivel' };
+const priceOf = (b) => (Number.isFinite(b?.best?.price) ? b.best.price : Number.isFinite(b?.odds) ? b.odds : b?.price);
+export const lowOdds = (b) => Number.isFinite(priceOf(b)) && priceOf(b) < MIN_LEVEL_ODDS;
 
 // Mercados que se analizan: solo estos, con líneas .5 (dos resultados posibles,
 // sin devolución) y, en cada casa, la línea con menos diferencia entre sus dos
@@ -92,7 +100,7 @@ export const DEFAULT_SETTINGS = {
   alta: 0.8, // probabilidad mínima para "alta"
   moderadaAlta: 0.7,
   moderada: 0.6,
-  minOdds: 1.15, // combinadas: no entran selecciones con cuota más baja (ganancia casi nula)
+  minOdds: 1.5, // combinadas: no entran selecciones con cuota más baja (nunca menos de MIN_LEVEL_ODDS)
   comboTargets: [5, 10], // cuota mínima de cada combinada
   comboMinProb: 0.7, // probabilidad mínima de cada selección de una combinada
   comboMaxLegs: 8,
@@ -133,7 +141,8 @@ export function selectPicks(candidates, s = DEFAULT_SETTINGS) {
     (c) => `${c.eventId}|${c.market}`,
   ).values()) {
     const best = list.reduce((a, b) => (b.p > a.p || (b.p === a.p && b.best.price > a.best.price) ? b : a));
-    picks.push({ ...best, level: levelOf(best.p, s, isCalibrated(best.sport, best.market)) });
+    // Con cuota menor a MIN_LEVEL_ODDS: se muestra, sin nivel (no cuenta en las estadísticas).
+    picks.push({ ...best, level: lowOdds(best) ? NO_LEVEL.id : levelOf(best.p, s, isCalibrated(best.sport, best.market)) });
   }
   return picks.sort((a, b) => (a.start || 0) - (b.start || 0) || String(a.eventId).localeCompare(String(b.eventId)) || marketOrder(a) - marketOrder(b) || b.p - a.p);
 }
@@ -229,7 +238,7 @@ export function buildCombos(candidates, s = DEFAULT_SETTINGS, sources = ['apuest
   const enough = (c, price) => (valueMin == null ? c.p >= s.comboMinProb : c.p * price - 1 >= valueMin);
   for (const source of sources) {
     const options = candidates
-      .filter((c) => c.prices?.[source] >= s.minOdds && enough(c, c.prices[source]) && allowedMarket(c, s) && isCalibrated(c.sport, c.market))
+      .filter((c) => c.prices?.[source] >= Math.max(s.minOdds ?? MIN_LEVEL_ODDS, MIN_LEVEL_ODDS) && enough(c, c.prices[source]) && allowedMarket(c, s) && isCalibrated(c.sport, c.market))
       .map((c) => ({ key: c.key, eventId: c.eventId, p: c.p, price: c.prices[source] }));
     for (const target of s.comboTargets) {
       const used = new Set();

@@ -15,14 +15,14 @@ const day = {
       id: 'est-1',
       method: 'estadistico',
       created: '2026-10-02T10:00:00Z',
-      picks: [pick(1, 'BTTS|yes|', 'alta', 'won', 1.4), pick(2, 'OU|over|2.5', 'moderada', 'lost', 1.9)],
+      picks: [pick(1, 'BTTS|yes|', 'alta', 'won', 1.6), pick(2, 'OU|over|2.5', 'moderada', 'lost', 1.9)],
       combos: [combo('lost', 5.2, [[1, 'BTTS|yes|'], [2, 'OU|over|2.5']])],
     },
     {
       id: 'rn-1',
       method: 'red_neuronal',
       created: '2026-10-02T10:00:00Z',
-      picks: [pick(1, 'BTTS|yes|', 'alta', 'won', 1.4), pick(3, 'OU.corners|over|9.5', 'moderada_alta', 'pending', 1.3)],
+      picks: [pick(1, 'BTTS|yes|', 'alta', 'won', 1.6), pick(3, 'OU.corners|over|9.5', 'moderada_alta', 'pending', 1.55)],
       combos: [],
     },
     // El mismo partido analizado otra vez más tarde: cuenta una sola vez (el último).
@@ -47,7 +47,7 @@ test('resumen del día por método, sin repetir picks ni combinadas', () => {
   assert.equal(est.byLevel.moderada_alta.lost, 1, 'vale el nivel del análisis más reciente');
   assert.equal(est.byLevel.moderada, undefined);
   assert.equal(est.combos.n, 1);
-  assert.ok(Math.abs(est.profit - (0.4 - 1)) < 1e-9);
+  assert.ok(Math.abs(est.profit - (0.6 - 1)) < 1e-9);
   assert.equal(rn.n, 2);
   assert.equal(rn.pending, 1);
   assert.equal(rn.combos.n, 0);
@@ -195,4 +195,29 @@ test('NBA: resultado de Sofascore con cuartos y prórroga liquida el 1.er tiempo
   assert.equal(settle(c('HCP@h1', 'away', -1.5), res, 'basketball'), 'won');
   // Partido: 122 - 118 con la prórroga (incl. prórroga, como las casas).
   assert.equal(settle(c('OU', 'over', 239.5), res, 'basketball'), 'won');
+});
+
+test('cuota menor a 1.5: se muestra sin nivel y no cuenta en ninguna estadística', async () => {
+  const { coreEntry, countsInStats, shownLevel } = await import('../docs/js/history.js');
+  const low = pick(1, 'BTTS@h1|no|', 'alta', 'won', 1.2);
+  const ok = pick(2, 'BTTS@h1|yes|', 'moderada', 'won', 2.1);
+  assert.equal(countsInStats(low), false);
+  assert.equal(countsInStats(ok), true, 'el mismo mercado con cuota alta sí cuenta');
+  assert.equal(shownLevel(low), 'sin_nivel', 'también las guardadas antes con nivel');
+  assert.equal(shownLevel(ok), 'moderada');
+  const d = {
+    date: '2026-11-12',
+    analyses: [{ id: 'e', method: 'estadistico', created: 'x', events: {}, picks: [low, ok, pick(3, 'OU|over|2.5', 'baja', 'lost', 1.45)], combos: [] }],
+    errores: [{ ...pick(4, 'OU|under|2.5', null, 'won', 1.3), source: 'apuestatotal' }],
+  };
+  const s = daySummary(d);
+  assert.equal(s.methods.estadistico.n, 1, 'solo la de 2.10 (la Baja de 1.45 tampoco)');
+  assert.equal(s.methods.estadistico.byLevel.alta, undefined);
+  assert.equal(s.methods.estadistico.byLevel.baja, undefined);
+  assert.equal(s.errores?.n || 0, 0, 'errores de cuota tampoco');
+  assert.deepEqual(coreEntry(d).rows.map((r) => r[3]), ['BTTS@h1'], 'Core solo con la que cuenta');
+  // En el detalle del día se siguen viendo, sin nivel.
+  const shown = dayBets(d);
+  assert.equal(shown.length, 3);
+  assert.equal(shown.find((b) => b.eventId === 1).by.estadistico.level, 'sin_nivel');
 });
