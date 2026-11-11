@@ -21,7 +21,7 @@ export function coreBets(days = {}, { date = 'todos', sport = 'todos', origin = 
   const out = new Map();
   for (const d of dates) {
     const { leagues = [], rows = [] } = days[d] || {};
-    for (const [o, s, eventId, market, sel, line, st, odds, g, rn, rl, pE, pR, ps, pos, role] of rows) {
+    for (const [o, s, eventId, market, sel, line, st, odds, g, rn, rl, pE, pR, ps, pos, role, cl] of rows) {
       const from = CORE_ORIGINS[o];
       const sp = CORE_SPORTS[s];
       if (origin && from !== origin) continue;
@@ -32,17 +32,24 @@ export function coreBets(days = {}, { date = 'todos', sport = 'todos', origin = 
       if (old && (old.status !== 'pending' || status === 'pending')) continue;
       const [country, league] = leagues[g] || ['', ''];
       const ext = ps ? { player: playerOf(market), pSide: ps === 'a' ? 'away' : 'home', pos: pos ?? null, starter: role === 't' ? true : role === 's' ? false : null } : {};
-      out.set(key, { date: d, origin: from, sport: sp, eventId, market, sel, line, status, odds, country, league, rn: rn ?? null, rl: rl ?? null, pE: pE ?? null, pR: pR ?? null, ...ext });
+      out.set(key, { date: d, origin: from, sport: sp, eventId, market, sel, line, status, odds, country, league, rn: rn ?? null, rl: rl ?? null, pE: pE ?? null, pR: pR ?? null, cl: cl ?? null, ...ext });
     }
   }
   return [...out.values()];
 }
 
-// Aciertos, ganancia (a 1 u por apuesta), cuota media de las resueltas y pendientes.
+// Aciertos, ganancia (a 1 u por apuesta), cuota media de las resueltas y pendientes. CLV
+// (de todas las que tienen cuota final, también las pendientes): clvN con cuota final,
+// clvSum la suma de (cuota / cuota final − 1) y clvBeat cuántas se tomaron a mejor cuota.
 export function coreStats(bets = []) {
-  const s = { n: 0, won: 0, lost: 0, void: 0, pending: 0, profit: 0, staked: 0, oddsSum: 0 };
+  const s = { n: 0, won: 0, lost: 0, void: 0, pending: 0, profit: 0, staked: 0, oddsSum: 0, clvN: 0, clvSum: 0, clvBeat: 0 };
   for (const b of bets) {
     s.n++;
+    if (Number.isFinite(b.cl) && Number.isFinite(b.odds)) {
+      s.clvN++;
+      s.clvSum += b.odds / b.cl - 1;
+      if (b.odds > b.cl) s.clvBeat++;
+    }
     if (b.status === 'pending') {
       s.pending++;
       continue;
@@ -64,6 +71,9 @@ export const resolvedOf = (s) => s.won + s.lost;
 export const hitOf = (s) => (resolvedOf(s) ? s.won / resolvedOf(s) : null);
 export const roiOf = (s) => (s.staked ? s.profit / s.staked : null);
 export const meanOddsOf = (s) => (s.staked ? s.oddsSum / s.staked : null);
+// CLV medio (+0.02: se tomó un 2 % por encima de la cuota final) y la parte que le ganó a la cuota final.
+export const clvOf = (s) => (s.clvN ? s.clvSum / s.clvN : null);
+export const clvBeatOf = (s) => (s.clvN ? s.clvBeat / s.clvN : null);
 
 const compareTypes = (a, b) => a.order[0] - b.order[0] || a.order[1] - b.order[1] || a.name.localeCompare(b.name, 'es');
 
