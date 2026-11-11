@@ -98,3 +98,25 @@ test('recalibración: los sin calibrar cada día al llegar a 300; los calibrados
   const fine = Array.from({ length: 1200 }, (_, i) => ({ p: 0.55, y: i % 20 < 11 ? 1 : 0, house: 0.5 }));
   assert.equal(marketEntry(fine, { calibrated: true, weekly: true }).apply, false);
 });
+
+test('calibración: solo si se sostiene con resultados que no se usaron para ajustarla', async () => {
+  const { holdout } = await import('../scripts/historico/calibracion.mjs');
+  // Los primeros 700 dicen 70 % y aciertan 55 %; los 300 más recientes aciertan el 70 %.
+  const rows = Array.from({ length: 1000 }, (_, i) => {
+    const late = i >= 700;
+    const hit = late ? i % 10 < 7 : i % 20 < 11;
+    const over = i % 2 === 1;
+    return { p: over ? 0.7 : 0.3, y: over ? (hit ? 1 : 0) : hit ? 0 : 1, house: 0.5, t: i };
+  });
+  const h = holdout(rows);
+  assert.equal(h.ok, false, `ajustada con los viejos empeora los nuevos: ${h.loss} frente a ${h.raw}`);
+  const e = marketEntry(rows, { calibrated: false });
+  assert.deepEqual([e.apply, e.t, e.shift], [true, 1, 0], 'sin calibrar: la probabilidad tal cual');
+  assert.ok(e.holdout.n === 300);
+  assert.equal(marketEntry(rows, { calibrated: true, weekly: true }).apply, false, 'calibrado: queda la de los históricos');
+  // Si los nuevos también aciertan el 55 %, la calibración se sostiene y se aplica.
+  const steady = rows.map((r, i) => ({ ...r, y: r.p > 0.5 ? (i % 20 < 11 ? 1 : 0) : i % 20 < 11 ? 0 : 1 }));
+  assert.equal(holdout(steady).ok, true);
+  const s = marketEntry(steady, { calibrated: false });
+  assert.ok(s.apply && s.t < 1, `t ${s.t}`);
+});
