@@ -44,7 +44,13 @@ function sourceChip(id, s) {
   );
   if (bySport.length) title += `${title ? '\n' : ''}${bySport.join('\n')}`;
   if (s.partial?.length) title += `${title ? '\n' : ''}Con error: ${s.partial.join(' | ')}`;
-  return h('span', { class: 'chip ok', title }, `${SOURCE_NAMES[id]}${extra}${s.published ? ' (publicadas)' : ''}`);
+  // Jugadores: cuántos llegaron con titular/suplente y con posición (si faltan en más de
+  // la mitad, en amarillo: p. ej. una extensión desactualizada sin datos publicados).
+  const info = id === 'jugadores' && s.info?.n ? s.info : null;
+  const infoText = info ? ` · rol ${info.starts}/${info.n}` : '';
+  if (info) title += `${title ? '\n' : ''}Jugadores con titular o suplente: ${info.starts} de ${info.n}; con posición: ${info.pos} de ${info.n}.`;
+  const warn = info && (info.starts * 2 < info.n || info.pos * 2 < info.n);
+  return h('span', { class: `chip ${warn ? 'warn' : 'ok'}`, title }, `${SOURCE_NAMES[id]}${extra}${infoText}${s.published ? ' (publicadas)' : ''}`);
 }
 
 const UNCALIBRATED_TITLE =

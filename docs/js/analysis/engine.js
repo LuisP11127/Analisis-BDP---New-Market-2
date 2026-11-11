@@ -302,9 +302,33 @@ async function bookmakerOffers(events, sources, progress, { allMarkets = true } 
 
 const PLAYER_GAMES = 10; // últimos partidos de cada jugador
 
+// Jugadores de la extensión sin posición o sin titular/suplente (una extensión
+// instalada antes de que los trajera): se completan con los de los datos publicados
+// del mismo partido y lado, por nombre. Devuelve el lado completado.
+export function fillPlayerInfo(side, published) {
+  const list = published?.players || [];
+  if (!side?.players?.length || !list.length) return side;
+  return {
+    ...side,
+    players: side.players.map((p) => {
+      if (p.pos && p.starts) return p;
+      const q = matchPlayer(p.name, list);
+      if (!q) return p;
+      return { ...p, ...(!p.pos && q.pos ? { pos: q.pos } : {}), ...(!p.starts && q.starts ? { starter: q.starter, starts: q.starts } : {}) };
+    }),
+  };
+}
+
+// Cuántos jugadores tienen posición y titular/suplente: { n, pos, starts }.
+export function playerInfoCount(players) {
+  const all = [...(players?.home?.players || []), ...(players?.away?.players || [])];
+  return { n: all.length, pos: all.filter((p) => p.pos).length, starts: all.filter((p) => p.starts).length };
+}
+
 // Últimos partidos de los jugadores de ambos equipos: ESPN en la NBA y la WNBA;
 // Sofascore (con sus ids de partido) en las demás ligas. details[id].players =
-// { source, home: { teamGames, players }, away: { teamGames, players } }.
+// { source, home: { teamGames, players }, away: { teamGames, players } }. Lo que la
+// extensión no trae (posición, titular o suplente) se completa con lo publicado.
 async function addPlayerLogs(events, details, sources, progress, offers = new Map()) {
   if (!events.length) return;
   progress('Jugadores: últimos partidos', 0.8);
@@ -312,7 +336,9 @@ async function addPlayerLogs(events, details, sources, progress, offers = new Ma
   const errors = [];
   const set = (ev, r, source) => {
     if (!r?.home?.players?.length && !r?.away?.players?.length) return;
-    details[ev.id] = { ...(details[ev.id] || {}), players: { source, home: r.home || { teamGames: 0, players: [] }, away: r.away || { teamGames: 0, players: [] } } };
+    const pub = details[ev.id]?.players;
+    const side = (s) => fillPlayerInfo(r[s] || { teamGames: 0, players: [] }, pub?.[s]);
+    details[ev.id] = { ...(details[ev.id] || {}), players: { source, home: side('home'), away: side('away') } };
     found++;
   };
   const sofa = [];
@@ -343,7 +369,12 @@ async function addPlayerLogs(events, details, sources, progress, offers = new Ma
       errors.push(`Sofascore: ${e.message}`);
     }
   }
-  sources.jugadores = found || !errors.length ? { ok: true, matched: found, ...(errors.length ? { partial: errors } : {}) } : { ok: false, error: errors.join(' | ') };
+  // Cuántos jugadores quedaron con posición y con titular/suplente (se ve en el resumen).
+  const info = events.reduce((acc, ev) => {
+    const c = playerInfoCount(details[ev.id]?.players);
+    return { n: acc.n + c.n, pos: acc.pos + c.pos, starts: acc.starts + c.starts };
+  }, { n: 0, pos: 0, starts: 0 });
+  sources.jugadores = found || !errors.length ? { ok: true, matched: found, info, ...(errors.length ? { partial: errors } : {}) } : { ok: false, error: errors.join(' | ') };
 }
 
 // Contexto de la MLB en vivo con partes sin leer (partial): esas partes del contexto
@@ -734,7 +765,13 @@ export async function analyzeMany(events, { methods = ['estadistico'], settings 
   if (publishedMlb) sources.mlb = { ok: true, matched: publishedMlb, published: true };
   // Sin la extensión: los últimos partidos de los jugadores publicados por GitHub Actions.
   const publishedPlayers = withExt ? 0 : auto.filter((ev) => details[ev.id]?.players).length;
-  if (publishedPlayers) sources.jugadores = { ok: true, matched: publishedPlayers, published: true };
+  if (publishedPlayers) {
+    const info = auto.reduce((acc, ev) => {
+      const c = playerInfoCount(details[ev.id]?.players);
+      return { n: acc.n + c.n, pos: acc.pos + c.pos, starts: acc.starts + c.starts };
+    }, { n: 0, pos: 0, starts: 0 });
+    sources.jugadores = { ok: true, matched: publishedPlayers, published: true, info };
+  }
   if (usedPublished) {
     const at = sources.apuestatotal;
     sources.apuestatotal = { ok: true, matched: (at?.ok ? at.matched : 0) + usedPublished, published: true };

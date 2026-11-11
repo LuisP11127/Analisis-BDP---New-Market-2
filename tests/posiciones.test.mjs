@@ -190,3 +190,24 @@ test('betAverage: promedio del jugador y de los equipos, o lo esperado por el mo
   assert.equal(text('OU.corners@h1', corners), null);
   assert.equal(text('OU', []), null);
 });
+
+test('extensión vieja: posición y titular/suplente se completan con los datos publicados', async () => {
+  const { fillPlayerInfo, playerInfoCount } = await import('../docs/js/analysis/engine.js');
+  const games = [{ start: 1, min: 30, pts: 20 }];
+  const fromExt = { teamGames: 10, players: [{ name: 'Trae Young', games }, { name: 'A. Nembhard', games }, { name: 'Sin Datos', games }, { name: 'Ya Completo', pos: 'C', starter: false, starts: [1, 10], games }] };
+  const published = { teamGames: 10, players: [{ name: 'Trae Young', pos: 'G', starter: true, starts: [10, 10] }, { name: 'Andrew Nembhard', pos: 'G' }, { name: 'Ya Completo', pos: 'F', starter: true, starts: [9, 10] }] };
+  const out = fillPlayerInfo(fromExt, published);
+  assert.deepEqual(
+    out.players.map((p) => [p.name, p.pos ?? null, p.starter ?? null, p.starts ?? null]),
+    [
+      ['Trae Young', 'G', true, [10, 10]],
+      ['A. Nembhard', 'G', null, null],
+      ['Sin Datos', null, null, null],
+      ['Ya Completo', 'C', false, [1, 10]],
+    ],
+    'por nombre; lo que ya trae la extensión no se pisa',
+  );
+  assert.equal(out.players[0].games, games, 'los partidos son los de la extensión');
+  assert.equal(fillPlayerInfo(fromExt, null), fromExt, 'sin datos publicados queda igual');
+  assert.deepEqual(playerInfoCount({ home: out, away: { players: [] } }), { n: 4, pos: 3, starts: 2 });
+});
