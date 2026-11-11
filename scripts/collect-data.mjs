@@ -3,8 +3,6 @@
 //   indice.json                     cuándo se generó y cuántos partidos hay
 //   AAAA-MM-DD/<deporte>.json       partidos de hoy y mañana (fútbol, básquet y béisbol) con últimos
 //                                   resultados, H2H, cuotas de Apuesta Total y xG
-//   noticias.json                   noticias de Flashscore, ESPN y FotMob (para la
-//                                   red neuronal; se acumulan 3 días en caché)
 //   resultados/AAAA-MM-DD.json      marcadores finales y por periodo (últimos 7
 //                                   días) para liquidar las apuestas; los partidos
 //                                   analizados (docs/data/historial) llevan además
@@ -22,10 +20,8 @@
 // Uso: node scripts/collect-data.mjs [salida] (por defecto "site")
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { getFootballPlayerStats, getH2H, getMatchFeeds, getNews as flashscoreNews, getSportDay, SPORT_IDS } from '../extension/sources/flashscore.js';
-import { getAllNews as espnNews, getBoxScore, getPeriodStats, getPlayerHistory, getPlayerLogs, PERIOD_FIELDS } from '../extension/sources/espn.js';
-import { getNews as fotmobNews } from '../extension/sources/fotmob.js';
-import { compactNews } from '../docs/js/analysis/news.js';
+import { getFootballPlayerStats, getH2H, getMatchFeeds, getSportDay, SPORT_IDS } from '../extension/sources/flashscore.js';
+import { getBoxScore, getPeriodStats, getPlayerHistory, getPlayerLogs, PERIOD_FIELDS } from '../extension/sources/espn.js';
 import { getEventList, getMarkets } from '../extension/sources/apuestatotal.js';
 import { getTeamStrength } from '../extension/sources/understat.js';
 import { basicNorm, bestByName, countryCode, matchEvent } from '../docs/js/analysis/matching.js';
@@ -891,35 +887,6 @@ async function main() {
   );
   log(`Registros completos: ${records} de ${analyzed.size} partidos analizados (${withPlayers} con jugadores de ESPN, ${espnErrors} errores de ESPN)`);
 
-  // 4c) Noticias (solo para la red neuronal): se acumulan 3 días en caché.
-  const newsFile = path.resolve('.cache/noticias.json');
-  let news = [];
-  try {
-    news = JSON.parse(await fs.readFile(newsFile, 'utf8'));
-  } catch {
-    // sin caché
-  }
-  for (const [name, fn] of [
-    ['Flashscore', flashscoreNews],
-    ['ESPN', espnNews],
-    ['FotMob', fotmobNews],
-  ]) {
-    try {
-      const { items } = await fn();
-      news.push(...items.map(compactNews));
-      log(`Noticias ${name}: ${items.length}`);
-    } catch (e) {
-      log(`Noticias ${name}: ${e.message}`);
-    }
-  }
-  const seenNews = new Set();
-  const since = Date.now() / 1000 - 3 * 86400;
-  news = news
-    .filter((n) => n[1] && (n[3] == null || n[3] >= since) && !seenNews.has(n[1]) && seenNews.add(n[1]))
-    .sort((a, b) => (b[3] || 0) - (a[3] || 0))
-    .slice(0, 1500);
-  await writeJson(newsFile, news);
-
   // 5) Antes de publicar: si Flashscore devolvió muchos menos partidos que la última
   //    corrida buena (bloqueo, firma o formato nuevos), no se publica: queda la página
   //    anterior y la corrida falla (GitHub lo avisa), como si falla un deporte de hoy o
@@ -999,7 +966,6 @@ async function main() {
   for (const d of Object.values(matchData)) await writeJson(path.join(OUT, 'datos', `${String(d.id).replace(/^fs:/, '')}.json`), compactMatchData({ ...d, generated: index.generated }));
   for (const [id, c] of Object.entries(pregameData)) await writeJson(path.join(OUT, 'datos', `${String(id).replace(/^fs:/, '')}.json`), c);
   if (Object.keys(pregameData).length) log(`Datos de antes del partido (ya empezados o de ayer): ${Object.keys(pregameData).length}`);
-  await writeJson(path.join(OUT, 'noticias.json'), { generated: index.generated, items: news });
   await writeJson(path.join(OUT, 'indice.json'), index);
   // Lo de esta corrida, para comparar la próxima (si faltaron cuotas, se recuerda lo de antes).
   await writeJson(LAST_RUN, { at: index.generated, events: run.events, withOdds: warnings.length ? lastRun.withOdds : run.withOdds });

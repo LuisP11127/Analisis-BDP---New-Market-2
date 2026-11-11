@@ -424,10 +424,6 @@
         away: { team: away, pitcher: { id: `p${e.id}a`, name: 'Kyle Freeland', hand: 'L', starts: starts(4.67, 4, 3, 3, 1) }, bullpen: { ip: 13, np: 210, games: 3 } },
       };
     },
-    // Noticias (solo para la red neuronal).
-    'flashscore.getNews': () => ({ mode: 'direct', items: [{ source: 'flashscore', title: 'Arsenal pierde a su capitán por lesión', summary: '', published: new Date(Date.now() - 3600000).toISOString() }] }),
-    'espn.getAllNews': () => ({ mode: 'direct', items: [{ source: 'espn', title: 'Liverpool llega en racha y con su plantel completo', summary: '', published: new Date(Date.now() - 7200000).toISOString() }], errors: [] }),
-    'fotmob.getNews': () => ({ mode: 'direct', items: [{ source: 'fotmob', title: 'Universitario recupera a su goleador', summary: '', published: new Date(Date.now() - 5400000).toISOString() }] }),
     'understat.getTeamStrength': ({ league }) => ({
       mode: 'direct',
       items:

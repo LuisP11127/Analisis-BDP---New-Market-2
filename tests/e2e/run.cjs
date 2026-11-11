@@ -160,13 +160,6 @@ async function fixtures() {
         { side: 'away', name: 'Donovan Mitchell', games: robinson.map((g) => ({ ...g, opp: 'NY', pts: g.pts + 20 })) },
       ],
     }),
-    'noticias.json': {
-      generated,
-      items: [
-        ['espn', 'Alianza Lima pierde a su arquero por lesión', '', Math.round(at(-10) / 1000), 'soccer'],
-        ['flashscore', 'Universitario recupera a dos titulares', '', Math.round(at(-5) / 1000), 'soccer'],
-      ],
-    },
     [`resultados/${DAY}.json`]: {
       // Con córners (11) y tarjetas (3): liquidan los errores de cuota de ese partido.
       'fs:e1': compactResult({ state: 'finalizado', score: { home: 2, away: 0 } }, { record: { final: [2, 0], stats: { corners: { ft: [7, 4] }, cards: { ft: [1, 2] } } } }),
@@ -548,9 +541,8 @@ async function withoutExtension(browser, errors) {
   const trainRows = JSON.parse(repo.get(`docs/data/entrenamiento/${DAY.slice(0, 7)}.json`).text).rows;
   check('los archivos grandes se leen completos (sin perder filas)', bigFiles.length > 0 && trainRows.length > 0 && trainRows.some((r) => r.y != null), `${bigFiles.join(', ')} · ${trainRows.length} filas`);
   check('los resultados quedan en GitHub', JSON.parse(repo.get(`docs/data/historial/${DAY}.json`).text).analyses.every((a) => a.picks.every((p) => p.status !== 'pending')));
-  // Cansancio (NBA): su panel, vacío mientras no haya partidos marcados.
-  const fatiguePanel = await page.textContent('#tab-historial .grid2 .panel:has(h3:text("Cansancio (NBA)"))');
-  check('Historial: panel de cansancio de la NBA (sin partidos marcados todavía)', /Todavía no hay partidos marcados/.test(fatiguePanel), fatiguePanel.slice(0, 80));
+  // Cansancio (NBA): se quitó (2 apuestas en 25 días).
+  check('Historial: sin panel de cansancio de la NBA', !(await page.$('#tab-historial .grid2 .panel:has(h3:text("Cansancio (NBA)"))')));
   // Errores de cuota: liquidados con los córners y las tarjetas del partido, aparte de los métodos.
   const settledErrors = JSON.parse(repo.get(`docs/data/historial/${DAY}.json`).text).errores.map((e) => `${e.label}: ${e.status}`);
   const errorsPanel = await page.textContent('#tab-historial .panel:has(h3:text("Errores de cuota"))');
@@ -610,7 +602,7 @@ async function withoutExtension(browser, errors) {
   );
   check(
     'Core: guarda la lista del día y suma picks, con valor y errores de cuota',
-    coreRows.length > 0 && coreRows.every((r) => r[6] !== 'p') && /^Total ?\d+/.test(coreTotal.trim()) && coreSections.join() === 'Aciertos por tipo de mercado,Errores de cuota,Con valor,Por liga,% de la apuesta,Jugadores' && /^% del modelo\|Resueltas\|Acertadas\|Falladas\|% del modelo\|% real\|Diferencia\|Pendientes$/.test(pctHead) && pctDots > 0 && /^Liga\|Apuestas\|Acertadas\|Falladas\|%\|Cuota media\|Ganancia\|ROI\|Pendientes$/.test(coreLeagueHead) && /Liga 1/.test(coreLeagueRow) && coreLeagueMarkets > 0 && coreDivs.join() === 'Por mercado y liga,Por lado (Más/Menos, Sí/No…),Por línea,Repetidos en últimos 5, 10 y 15,Repetidos en Alta, Media y Baja' && globalDivs.join() === 'Por tipo de mercado,Por mercado y liga,Por lado (Más/Menos, Sí/No…),Por línea' && /^Liga \/ línea\|(Más\|%\|Menos|Sí\|%\|No|Local\|%\|Visita)\|%\|Total/.test(sideHeadText),
+    coreRows.length > 0 && coreRows.every((r) => r[6] !== 'p') && /^Total ?\d+/.test(coreTotal.trim()) && coreSections.join() === 'Aciertos por tipo de mercado,Errores de cuota,Con valor,Por liga,% de la apuesta,Jugadores' && /^% del modelo\|Resueltas\|Acertadas\|Falladas\|% del modelo\|% real\|Diferencia\|Pendientes$/.test(pctHead) && pctDots > 0 && /^Liga\|Apuestas\|Acertadas\|Falladas\|%\|Cuota media\|Ganancia\|ROI\|CLV\|> cuota final\|Pendientes$/.test(coreLeagueHead) && /Liga 1/.test(coreLeagueRow) && coreLeagueMarkets > 0 && coreDivs.join() === 'Por mercado y liga,Por lado (Más/Menos, Sí/No…),Por línea,Repetidos en últimos 5, 10 y 15,Repetidos en Alta, Media y Baja' && globalDivs.join() === 'Por tipo de mercado,Por mercado y liga,Por lado (Más/Menos, Sí/No…),Por línea' && /^Liga \/ línea\|(Más\|%\|Menos|Sí\|%\|No|Local\|%\|Visita)\|%\|Total/.test(sideHeadText),
     `${coreRows.length} filas · ${coreTotal} · ${coreSections.join()} · ${coreLeagueHead} · ${coreLeagueRow} · ${coreLeagueMarkets} mercados · ${pctHead} · ${pctDots} puntos · ${globalDivs.join()} · ${sideHeadText} · ${coreDivs.join()}`,
   );
   await page.click('.tabs button[data-tab="historial"]');
@@ -1090,7 +1082,7 @@ async function betanoTabs(browser) {
     const nnBanner = await page.textContent('#tab-analisis .summary .banner');
     check('el análisis con red neuronal explica el estado de las redes especializadas', /Redes especializadas que corrigen: \d+ de 26/.test(nnBanner), nnBanner.slice(0, 160));
     const nnSummary = await page.textContent('#tab-analisis .summary');
-    check('la red neuronal usa noticias de Flashscore, ESPN y FotMob', /Noticias · \d+ noticias/.test(nnSummary), nnSummary.match(/Noticias[^A-Z]*/)?.[0]);
+    check('el análisis ya no usa noticias', !/Noticias/.test(nnSummary), nnSummary.match(/Noticias[^A-Z]*/)?.[0] || '');
     const compare = await page.textContent('#tab-analisis .compare');
     check('compara el análisis estadístico con el de red neuronal', compare.includes('Estadístico') && compare.includes('Red neuronal') && /por separado/.test(compare), compare.replace(/\s+/g, ' ').slice(0, 200));
     await page.click('#tab-analisis .segmented button:has-text("Estadístico")');

@@ -8,7 +8,7 @@
 // Uso: node scripts/historico/entrenar.mjs [--salida=docs/data/modelo/redes.json]
 import fs from 'node:fs';
 import path from 'node:path';
-import { FEATURE_VERSION, FEATURES } from '../../docs/js/analysis/features.js';
+import { upgradeRow } from '../../docs/js/analysis/features.js';
 import { isResult } from '../../docs/js/analysis/neural.js';
 import { NetworkSet, networkOf } from '../../docs/js/analysis/networks.js';
 import { replayFootball } from './repeticion/futbol.mjs';
@@ -22,7 +22,7 @@ const CAP = 15000; // filas por red (Corrector.train usa las 15 000 más recient
 
 // Resultados de los análisis guardados: una fila por clave, la del mes más reciente.
 const dir = path.join(ROOT, 'docs/data/entrenamiento');
-const saved = (fs.existsSync(dir) ? fs.readdirSync(dir).sort() : []).flatMap((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')).rows || []).filter((r) => r.fv === FEATURE_VERSION && r.x?.length === FEATURES.length);
+const saved = (fs.existsSync(dir) ? fs.readdirSync(dir).sort() : []).flatMap((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')).rows || []).map(upgradeRow).filter(Boolean); // las de la versión 5, sin las noticias
 const byKey = new Map();
 for (const r of saved) if (isResult(r.y)) byKey.set(r.key, r);
 const real = [...byKey.values()];

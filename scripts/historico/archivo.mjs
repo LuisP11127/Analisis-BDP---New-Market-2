@@ -17,6 +17,8 @@
 //     más, menos; hándicap: local, visita con la línea del local; ambos anotan: sí, no;
 //     ganador: local, visita), ka: cuándo se leyeron (s) y kt: { mercado: cuándo } de
 //     los que faltaron en la última lectura (se quedan los de la anterior);
+//   k0: la primera cuota que se leyó de las líneas que se movieron hasta la última
+//     (mismo formato que k) y ka0: cuándo se leyó (s). Desde el 11/11/2026;
 //   kp: probabilidad del análisis estadístico (la de la página, sin la red) del lado 1
 //     en las líneas que muestra la página, con esas mismas cuotas: { mercado: [[línea,
 //     p], ...] }. Sirve para calibrar cada mercado con sus resultados
@@ -26,7 +28,7 @@ import path from 'node:path';
 import { parseMarketId } from '../../docs/js/analysis/catalog.js';
 import { basicNorm } from '../../docs/js/analysis/matching.js';
 
-export const ODDS_DIR = path.resolve('.cache/archivo-cuotas'); // <fecha>.json: { id: [leídas (s), k, kt | null, kp?] }
+export const ODDS_DIR = path.resolve('.cache/archivo-cuotas'); // <fecha>.json: { id: [leídas (s), k, kt | null, kp | null, abre?] }
 export const PLAYER_FIELDS = ['min', 'pts', 'reb', 'ast', 'tpm', 'stl', 'blk', 'tov', 'oreb', 'dreb', 'ftm', 'fgm', 'fga', 'tpa', 'fta'];
 const SIDES = { OU: ['over', 'under'], HCP: ['home', 'away'], BTTS: ['yes', 'no'], ML: ['home', 'away'] };
 const FOOTBALL_STATS = { c: 'corners', y: 'yellows', r: 'reds', s: 'shots', t: 'shots_on', f: 'fouls', p: 'possession', o: 'offsides', x: 'xg' };
@@ -61,7 +63,9 @@ export function oddsK(offers = []) {
 
 // La última cuota de cada partido por jugar (se pisa en cada corrida hasta que empieza).
 // Un mercado que falta en esta lectura (error al pedirlo, suspendido un rato) se queda
-// con la cuota de la anterior y su hora en kt. events: [[id, ofertas]].
+// con la cuota de la anterior y su hora en kt. Además, la primera cuota que se leyó de
+// cada línea (abre: { a: primera lectura (s), k: { mercado: [[línea, lado 1, lado 2]] } }),
+// para ver cuánto se movió hasta el cierre. events: [[id, ofertas]].
 export async function saveOdds(date, events, now = Date.now()) {
   if (!events.length) return 0;
   const file = path.join(ODDS_DIR, `${date}.json`);
@@ -71,10 +75,11 @@ export async function saveOdds(date, events, now = Date.now()) {
   for (const [id, offers] of events) {
     const k = oddsK(offers);
     if (!Object.keys(k).length) continue;
-    const [prevAt, prevK = {}, prevKt] = saved[id] || [];
+    const [prevAt, prevK = {}, prevKt, , prevOpen = null] = saved[id] || [];
     const kt = {};
     for (const market of Object.keys(prevK)) if (!k[market]) kt[market] = prevKt?.[market] ?? prevAt;
-    saved[id] = [at, { ...prevK, ...k }, ...(Object.keys(kt).length ? [kt] : [])]; // kp: lo agrega saveModel después
+    // kp (probabilidades del análisis) es de cada lectura: lo pone saveModel en esta corrida.
+    saved[id] = [at, { ...prevK, ...k }, Object.keys(kt).length ? kt : null, null, openingK(prevOpen, k, at)];
     n++;
   }
   await fs.mkdir(ODDS_DIR, { recursive: true });
@@ -97,6 +102,19 @@ export function modelK(candidates = []) {
   return kp;
 }
 
+// Primera cuota de cada línea: la de antes y, de las líneas nuevas, la de esta lectura.
+// Partidos guardados antes de este cambio: su primera lectura es la de ahora.
+export function openingK(prev, k, at) {
+  const open = { a: prev?.a ?? at, k: { ...(prev?.k || {}) } };
+  for (const [market, lines] of Object.entries(k)) {
+    const have = open.k[market] || [];
+    const known = new Set(have.map((x) => x[0] ?? ''));
+    const added = lines.filter((x) => !known.has(x[0] ?? ''));
+    if (added.length) open.k[market] = [...have, ...added].sort((x, y) => (x[0] ?? 0) - (y[0] ?? 0));
+  }
+  return open;
+}
+
 // Las probabilidades del análisis junto a la última cuota guardada en esta corrida.
 // entries: [[id, kp]].
 export async function saveModel(date, entries) {
@@ -106,8 +124,8 @@ export async function saveModel(date, entries) {
   let n = 0;
   for (const [id, kp] of entries) {
     if (!saved[id] || !Object.keys(kp).length) continue;
-    const [at, k, kt = null] = saved[id];
-    saved[id] = [at, k, kt, kp];
+    const [at, k, kt = null, , open = null] = saved[id];
+    saved[id] = [at, k, kt, kp, open];
     n++;
   }
   await fs.writeFile(file, JSON.stringify(saved));
@@ -163,8 +181,30 @@ export function archiveMatch(ev, { per = null, stats = null, players = null, odd
     m.ka = odds[0];
     if (odds[2]) m.kt = odds[2];
     if (odds[3] && Object.keys(odds[3]).length) m.kp = odds[3];
+    // Primera cuota (k0) de las líneas que se movieron hasta la última, y su hora (ka0).
+    const k0 = movedK(odds[4]?.k, odds[1]);
+    if (k0) {
+      m.k0 = k0;
+      m.ka0 = odds[4].a;
+    }
   }
   return m;
+}
+
+// De la primera cuota de cada línea, las que no son iguales a la última (las que no se
+// movieron no hace falta guardarlas dos veces). null si ninguna se movió.
+export function movedK(open, last) {
+  if (!open || !last) return null;
+  const out = {};
+  for (const [market, lines] of Object.entries(open)) {
+    const now = new Map((last[market] || []).map((x) => [x[0] ?? '', x]));
+    const moved = lines.filter((x) => {
+      const y = now.get(x[0] ?? '');
+      return y && (y[1] !== x[1] || y[2] !== x[2]);
+    });
+    if (moved.length) out[market] = moved;
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 // Tabla de jugadores de Flashscore → [[local], [visita]]. Cada equipo por su nombre (si

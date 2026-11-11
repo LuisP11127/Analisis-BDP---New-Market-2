@@ -8,6 +8,13 @@
 //  - los ya calibrados con los históricos se recalibran cada semana (los lunes, o con
 //    --semanal) si con al menos RECAL_RESULTS resultados la pérdida baja RECAL_GAIN o
 //    más; el resto de la semana se queda la de ese día.
+// Antes de aplicar una calibración se comprueba con resultados que no se usaron para
+// ajustarla (holdout): ajustada con el 70 % más viejo, tiene que perder menos que sin
+// calibrar en el 30 % más reciente (11/11/2026: en remates, ganador y total del básquet,
+// total del 1.er tiempo, ambos anotan y córners la calibración ajustada con todo
+// empeoraba los resultados nuevos). Si no pasa: un mercado sin calibrar queda con su
+// probabilidad tal cual (t 1, shift 0: se comprobó con resultados que no hace falta
+// corregirla) y uno ya calibrado, con la calibración de los históricos.
 // Corre en el flujo "Archivo diario" y escribe docs/data/modelo/calibracion.json.
 // Uso: node scripts/historico/calibracion.mjs [--semanal]
 import fs from 'node:fs';
@@ -108,6 +115,22 @@ export function fitCalibration(rows) {
   };
 }
 
+// Prueba con resultados nuevos: calibración ajustada con el 70 % más viejo (filas en
+// orden de fecha) medida en el 30 % más reciente, frente a sin calibrar. ok: la
+// calibración pierde al menos HOLDOUT_GAIN menos.
+const HOLDOUT_GAIN = 0.0005;
+export function holdout(rows) {
+  const cut = Math.floor(rows.length * 0.7);
+  const train = rows.slice(0, cut);
+  const test = rows.slice(cut);
+  if (train.length < 100 || test.length < 50) return { ok: false, test: test.length };
+  const fit = fitCalibration(train);
+  const r4 = (x) => Math.round(x * 1e4) / 1e4;
+  const loss = mean(test.map((r) => bce(calibrate(r.p, fit.t, fit.shift), r.y)));
+  const raw = mean(test.map((r) => bce(r.p, r.y)));
+  return { ok: raw - loss >= HOLDOUT_GAIN, test: test.length, loss: r4(loss), raw: r4(raw) };
+}
+
 // Todas las filas del archivo, por mercado (de la lista de picks.js).
 function archiveRows() {
   const byKey = new Map();
@@ -127,10 +150,17 @@ function archiveRows() {
 // Entrada de un mercado: la calibración y si la página la usa (ver arriba). old: la
 // entrada anterior; weekly: día de recalibrar los ya calibrados.
 export function marketEntry(rows, { calibrated, old = null, weekly = false }) {
-  const fit = rows.length >= CALIBRATION_RESULTS ? fitCalibration(rows) : { n: rows.length };
-  if (!calibrated) return { ...fit, apply: rows.length >= CALIBRATION_RESULTS && fit.loss < fit.raw };
+  const enough = rows.length >= CALIBRATION_RESULTS;
+  const fit = enough ? fitCalibration(rows) : { n: rows.length };
+  const check = enough ? holdout(rows) : null;
+  const held = check ? { holdout: { n: check.test, loss: check.loss, raw: check.raw } } : {};
+  if (!calibrated) {
+    if (!enough) return { ...fit, apply: false };
+    // Si la calibración no se sostiene con resultados nuevos, la probabilidad tal cual.
+    return check.ok ? { ...fit, ...held, apply: fit.loss < fit.raw } : { ...fit, ...held, t: 1, shift: 0, loss: fit.raw, apply: true };
+  }
   if (!weekly && old) return old;
-  return { ...fit, apply: weekly && rows.length >= RECAL_RESULTS && fit.raw - fit.loss >= RECAL_GAIN };
+  return { ...fit, ...held, apply: weekly && rows.length >= RECAL_RESULTS && fit.raw - fit.loss >= RECAL_GAIN && Boolean(check?.ok) };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {

@@ -42,8 +42,6 @@ import { basketballLeague, isPreseason, matchPlayer, playerProbability, position
 import { estimate, simParams } from './simulate.js';
 import { MIN_MATCHES, statProbability } from './stats.js';
 import { xgFromTeamStats } from './teamstats.js';
-import { newsFeatures, prepareNews } from './news.js';
-import { fatigueBets, fatigueOf } from './cansancio.js';
 
 // Ligas de Understat según el id de torneo de Sofascore.
 const UNDERSTAT_LEAGUES = { 17: 'EPL', 8: 'La_liga', 35: 'Bundesliga', 23: 'Serie_A', 34: 'Ligue_1' };
@@ -419,36 +417,6 @@ async function understatXg(events, sources, progress) {
   return out;
 }
 
-// Noticias de Flashscore, ESPN y FotMob (con la extensión, al momento; sin
-// ella, las publicadas cada 3 horas). Solo las usa la red neuronal.
-async function loadArticles(withExt, sources, progress) {
-  progress('Noticias: Flashscore, ESPN y FotMob', 0.84);
-  const articles = [];
-  const used = [];
-  if (withExt) {
-    for (const [source, fn] of [
-      ['flashscore', 'getNews'],
-      ['espn', 'getAllNews'],
-      ['fotmob', 'getNews'],
-    ]) {
-      try {
-        const { items } = await ext.call(source, fn, {}, { timeout: 60000 });
-        articles.push(...items);
-        if (items.length) used.push(source);
-      } catch {
-        // fuente de noticias no disponible
-      }
-    }
-  }
-  if (!articles.length) {
-    articles.push(...(await provider.loadNews()));
-    if (articles.length) used.push('publicadas');
-  }
-  articles.splice(0, articles.length, ...prepareNews(articles));
-  sources.noticias = articles.length ? { ok: true, matched: articles.length, via: used.join(', ') } : { ok: false, error: 'Sin noticias disponibles' };
-  return articles;
-}
-
 export const SIMULATIONS = 10000;
 
 // Jugadores de ambos equipos con sus últimos partidos: [{ name, short, games, out, side }].
@@ -773,17 +741,6 @@ export async function analyzeMany(events, { methods = ['estadistico'], settings 
   }
   if (auto.some((e) => xg.has(e.id))) sources.understat ||= { ok: true, matched: auto.filter((e) => xg.has(e.id)).length };
 
-  // Noticias de cada equipo (para las variables de la red neuronal).
-  const articles = pending.length ? await loadArticles(withExt, sources, onProgress) : [];
-  let withNews = 0;
-  for (const ev of pending) {
-    const news = newsFeatures(ev, articles);
-    if (!news) continue;
-    details[ev.id] = { ...(details[ev.id] || {}), news };
-    if (news.home.n || news.away.n) withNews++;
-  }
-  if (sources.noticias) sources.noticias.events = withNews;
-
   const created = new Date().toISOString();
   const date = analysisDate(pending);
   // Probabilidades de cada partido (una sola vez para todos los métodos).
@@ -791,7 +748,6 @@ export async function analyzeMany(events, { methods = ['estadistico'], settings 
   const eventInfo = {};
   const lines = {}; // líneas más parejas de cada partido (no se guardan en el historial)
   const houses = {}; // cuotas de las dos casas en las mismas líneas (history.mergeHouses)
-  const cansancio = []; // NBA: local que jugó ayer contra visita descansada (cansancio.js)
   let simulated = 0;
   for (const [i, ev] of pending.entries()) {
     onProgress(`Calculando probabilidades ${i + 1} de ${pending.length}`, 0.86 + (0.12 * i) / Math.max(1, pending.length));
@@ -804,7 +760,6 @@ export async function analyzeMany(events, { methods = ['estadistico'], settings 
     base.push(...r.candidates);
     lines[ev.id] = r.lines;
     if (Object.keys(r.houses).length) houses[ev.id] = r.houses;
-    const fatigue = fatigueOf(ev, details[ev.id]);
     eventInfo[ev.id] = {
       ...summaryOf(ev),
       hasModel: Boolean(r.model),
@@ -817,9 +772,7 @@ export async function analyzeMany(events, { methods = ['estadistico'], settings 
       wholeOnly: r.wholeOnly,
       ...(betano.has(ev.id) ? { betano: betano.get(ev.id) } : {}),
       ...(details[ev.id]?.fsId ? { fsId: details[ev.id].fsId } : {}),
-      ...(fatigue ? { rest: { home: fatigue.home, away: fatigue.away }, ...(fatigue.flag ? { fatigue: true } : {}) } : {}),
     };
-    if (fatigue?.flag) cansancio.push(...fatigueBets(ev, eventInfo[ev.id], r.lines, fatigue));
   }
   sources.simulacion = { ok: true, matched: simulated };
   const out = {};
@@ -840,7 +793,6 @@ export async function analyzeMany(events, { methods = ['estadistico'], settings 
       events: eventInfo,
       lines,
       houses,
-      cansancio,
       candidates,
       picks: selectPicks(candidates, settings),
       combos: buildCombos(candidates, settings),

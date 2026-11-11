@@ -1,10 +1,9 @@
 // Variables que recibe la red neuronal por cada selección analizada. Se
 // guardan junto al resultado real para que la red aprenda de sus errores.
 // Si se cambia esta lista hay que subir FEATURE_VERSION (las filas antiguas
-// con otra versión se ignoran al entrenar).
+// con otra versión se ignoran al entrenar, salvo las que upgradeFeatures convierte).
 import { clamp, logit } from '../util.js';
 import { sideOf } from './markets.js';
-import { sentiment } from './news.js';
 
 // 3: una red por mercado (networks.js) y probabilidad solo con la estadística.
 // Las filas anteriores se calcularon mezclando el modelo con las cuotas: no se
@@ -12,7 +11,9 @@ import { sentiment } from './news.js';
 // 4: análisis estadístico del fútbol ajustado con los partidos históricos (goles
 // calibrados, dispersión de tarjetas y remates): la probabilidad base cambió.
 // 5: el fútbol usa los últimos 30 partidos de cada equipo (goles y ambos anotan).
-export const FEATURE_VERSION = 5;
+// 6: sin las 5 variables de noticias (11/11/2026: solo las usaban las redes y casi
+// ninguna corregía). Las filas de la 5 se convierten quitándoles esas columnas.
+export const FEATURE_VERSION = 6;
 
 export const FEATURES = [
   'logitBase', // probabilidad del análisis estadístico (escala logit)
@@ -32,17 +33,24 @@ export const FEATURES = [
   'sideVotes', // votos de los usuarios de Sofascore
   'trend', // últimos partidos frente al promedio (a favor de la selección)
   'minutes', // minutos por partido del jugador / 36
-  'newsAvail', // hay noticias cargadas (Flashscore, ESPN, FotMob)
-  'sideNewsMentions', // menciones del lado elegido frente al rival
-  'sideNewsInjuries', // noticias de lesiones/sanciones del rival menos las propias
-  'sideNewsSentiment', // tono de las noticias (positivo − negativo)
-  'newsInjuriesTotal', // noticias de lesiones de ambos (para totales)
   'viaSim', // probabilidad por simulación
 ];
 
-// Filas guardadas con otra versión: no se usan (otra forma de calcular la base).
+// Filas guardadas con otra versión: las de la 5 (con las 5 de noticias en las
+// posiciones 17 a 21) pasan a la 6 sin esas columnas; las anteriores no se usan (otra
+// forma de calcular la base). Devuelve las variables de la versión actual o null.
+const NEWS_FROM = 17;
+const NEWS_COUNT = 5;
 export function upgradeFeatures(x, fv) {
-  return fv === FEATURE_VERSION && x?.length === FEATURES.length ? x : null;
+  if (fv === FEATURE_VERSION) return x?.length === FEATURES.length ? x : null;
+  if (fv === 5 && x?.length === FEATURES.length + NEWS_COUNT) return [...x.slice(0, NEWS_FROM), ...x.slice(NEWS_FROM + NEWS_COUNT)];
+  return null;
+}
+// Una fila de entrenamiento en la versión actual ({ ...fila, fv, x }) o null.
+export function upgradeRow(r) {
+  if (r?.fv === FEATURE_VERSION) return r;
+  const x = upgradeFeatures(r?.x, r?.fv);
+  return x ? { ...r, x, fv: FEATURE_VERSION } : null;
 }
 
 function votesFor(c, side, votes) {
@@ -77,9 +85,6 @@ export function buildFeatures(c, ctx) {
   const miss = d.missing ? (d.missing.away.length - d.missing.home.length) / 5 : 0;
   const pv = votesFor(c, side, d.votes);
   const votes = pv == null ? 0 : clamp(logit(clamp(pv, 0.02, 0.98)) / 3, -2, 2);
-  const news = d.news || null;
-  const nh = news?.home;
-  const na = news?.away;
   const x = [
     clamp(base, -6, 6),
     c.pMarket != null ? clamp(logit(c.pMarket) - base, -4, 4) : 0,
@@ -98,11 +103,6 @@ export function buildFeatures(c, ctx) {
     votes,
     clamp(c.trend ?? 0, -3, 3),
     clamp((c.minutes ?? 0) / 36, 0, 1.5),
-    news ? 1 : 0,
-    news ? side * clamp(Math.log1p(nh.n) - Math.log1p(na.n), -3, 3) : 0,
-    news ? side * clamp((na.injuries - nh.injuries) / 2, -2, 2) : 0,
-    news ? side * (sentiment(nh) - sentiment(na)) : 0,
-    news ? clamp(Math.log1p(nh.injuries + na.injuries), 0, 3) : 0,
     c.via === 'simulación' ? 1 : 0,
   ];
   return x.map((v) => Math.round(v * 1000) / 1000);

@@ -8,7 +8,6 @@
 import { MIN_REAL_TEST, MIN_SAMPLES } from '../analysis/neural.js';
 import { archiveResults, BOOKMAKERS, CALIBRATION_RESULTS, isCalibrated, isPlayerMarket, LEVELS, MAIN_LEVELS } from '../analysis/picks.js';
 import { addSides, betFilter, byMarketType, compareBets, CURRENT_VERSION, dayBets, DRAW_KINDS, DRAW_LEVELS, drawKind, betAverage, drawLabel, dayPlayers, emptyMethodStats, hitRate, isCurrentMarket, latestByMethod, LEVEL_FILTERS, marketBets, playerOf, RANDOM_ORIGINS, randomPool, roi, sideOf, SIDES, sideStats, sidesOf, sortedMarketTypes, statsOf, STATUS_FILTERS, totals, versionOf } from '../history.js';
-import { fatigueText } from '../analysis/cansancio.js';
 import { POSITION_NAME } from '../analysis/players.js';
 import { ACTIVE_SPORTS, sportOf } from '../sports.js';
 import { fmtDateTime, fmtDay, fmtTime, groupBy, h, pct } from '../util.js';
@@ -154,19 +153,6 @@ function erroresPanel(s = ZERO) {
   );
 }
 
-// Cansancio (NBA): las dos apuestas de cada partido en que el local jugó ayer y la visita descansó.
-const FATIGUE_NAMES = { OU: 'Más del total', HCP: 'Hándicap de la visita' };
-function cansancioPanel(s) {
-  const rows = s?.n ? [statsRow('Todas', s, 'total'), ...Object.entries(FATIGUE_NAMES).filter(([m]) => s.byMarket?.[m]?.n).map(([m, name]) => statsRow(name, s.byMarket[m]))] : [];
-  return h(
-    'div',
-    { class: 'panel' },
-    h('h3', {}, 'Cansancio (NBA)'),
-    h('p', { class: 'note' }, 'Partidos en que el local jugó el día anterior y la visita descansó 2 días o más: Más del total y la visita en el hándicap, en la línea más pareja de Apuesta Total, a 1 u cada una. En las líneas de 2018-19 a 2025-26 acertaron 63 % y 62 %, pero eran pocos partidos: se siguen aquí antes de apostarlos. No cambian los picks.'),
-    rows.length ? statsTable(rows) : h('p', { class: 'note' }, 'Todavía no hay partidos marcados (unos 16 por temporada).'),
-  );
-}
-const fatigueLine = (e) => h('li', {}, pill(e.status), h('b', {}, withPos(e)), h('span', { class: 'note' }, ` @ ${e.odds.toFixed(2)} ${BOOKMAKERS[e.source] || e.source} · ${fatigueText(e.rest)}`), e.noData ? h('span', { class: 'note' }, ' · sin datos para liquidarla') : null);
 
 // Errores de cuota guardados del día (de cualquier método).
 // Error de cuota dentro de su partido: cuota, lo que dicen los datos y los enfrentamientos.
@@ -181,6 +167,15 @@ function errorProb(e) {
   return ` · ${list.map(([m, p]) => `${TAG[m] || m} ${pct(p)}`).join(' · ')}`;
 }
 
+// " · final 1.80 (+2.8%)": la última cuota de la casa guardada antes del partido y
+// cuánto más pagaba la tomada (en las combinadas, la de la pata). Sin ella: nada.
+function clNote(b) {
+  const odds = Number.isFinite(b.price) ? b.price : b.odds;
+  if (!Number.isFinite(b.cl) || !Number.isFinite(odds)) return '';
+  const clv = (odds / b.cl - 1) * 100;
+  return ` · final ${b.cl.toFixed(2)} (${clv > 0 ? '+' : ''}${clv.toFixed(1)}%)`;
+}
+
 function errorLine(e) {
   const data = e.kind === 'margin' ? `diferencia ${e.avg > 0 ? '+' : ''}${e.avg}` : `prom. ${e.avg}`;
   const h2h = e.h2h ? ` · enfrent. ${e.kind === 'margin' && e.h2h.avg > 0 ? '+' : ''}${e.h2h.avg} (${e.h2h.hits} de ${e.h2h.of})` : '';
@@ -189,7 +184,7 @@ function errorLine(e) {
     {},
     pill(e.status),
     h('b', {}, withPos(e)),
-    h('span', { class: 'note' }, ` @ ${e.odds.toFixed(2)} ${BOOKMAKERS[e.source] || e.source}${errorProb(e)} · ${data} · ${e.hits} de ${e.of}${h2h}`),
+    h('span', { class: 'note' }, ` @ ${e.odds.toFixed(2)} ${BOOKMAKERS[e.source] || e.source}${clNote(e)}${errorProb(e)} · ${data} · ${e.hits} de ${e.of}${h2h}`),
     e.noData ? h('span', { class: 'note' }, ' · sin datos para liquidarla') : null,
   );
 }
@@ -803,7 +798,7 @@ function legLine(l, extra = [], after = []) {
     ...extra,
     h('span', {}, `${sport.icon} ${l.match} (${fmtTime(l.start)}): `),
     h('b', {}, withPos(l)),
-    h('span', { class: 'note' }, `${avgNote(l)}${score}`),
+    h('span', { class: 'note' }, `${clNote(l)}${avgNote(l)}${score}`),
     ...after,
     l.noData ? h('span', { class: 'note' }, ' · sin datos para liquidarla') : null,
   );
@@ -863,7 +858,7 @@ function betLine(b, name = '', ambos = false) {
     {},
     pill(b.status),
     h('b', {}, label),
-    h('span', { class: 'note' }, `@ ${b.odds.toFixed(2)} ${BOOKMAKERS[b.source] || b.source || ''}${avgNote(b)}`),
+    h('span', { class: 'note' }, `@ ${b.odds.toFixed(2)} ${BOOKMAKERS[b.source] || b.source || ''}${clNote(b)}${avgNote(b)}`),
     opinions,
     b.noData ? h('span', { class: 'note' }, ' · sin datos para liquidarla') : null,
     isCurrentMarket(b) ? null : h('span', { class: 'note' }, ' · mercado que ya no se analiza: no cuenta en los resultados'),
@@ -1021,11 +1016,9 @@ function dayBody(app, date, day, filter, sport = 'todos') {
   const ok = betFilter({ level, status });
   const okStatus = betFilter({ level: 'todos', status });
   const errores = (day.errores || []).filter((e) => inSport(e) && okStatus(e));
-  const cansancio = (day.cansancio || []).filter((e) => inSport(e) && okStatus(e));
   const events = dayEvents(day);
   const out = [
     errores.length ? fold(app, `${date}|errores`, false, foldHead(h('span', { class: 'method-tag errores' }, 'Errores de cuota'), errores), betTree(app, `${date}|errores`, errores, events, errorLine), 'errores-block') : null,
-    cansancio.length ? fold(app, `${date}|cansancio`, false, foldHead(h('span', { class: 'method-tag errores' }, 'Cansancio (NBA)'), cansancio), betTree(app, `${date}|cansancio`, cansancio, events, fatigueLine), 'errores-block') : null,
   ];
   const list = day.analyses.filter((a) => filter === 'ambos' || a.method === filter);
   if (!list.length) return [...out, h('div', { class: 'note' }, `Sin análisis ${SHORT[filter]?.toLowerCase() || ''} este día.`)];
@@ -1131,7 +1124,6 @@ export function renderHistorial(root, app) {
       { class: 'grid2' },
       METHODS.map(([id, title]) => methodPanel(title, t.methods[id])),
       erroresPanel(t.errores),
-      cansancioPanel(t.cansancio),
       randomPanel(t.random),
       networkPanel(app),
     ),

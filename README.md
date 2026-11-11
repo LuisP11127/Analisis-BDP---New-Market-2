@@ -156,7 +156,12 @@ autorizadas).
   simulado miles de veces. Hacen falta al menos 4 partidos con datos de cada
   equipo. Jugadores: sus últimos 10 partidos (los más recientes pesan más; al
   menos 5 jugados). Si figura como baja, no se analiza. La probabilidad que dan
-  las cuotas se muestra solo como referencia.
+  las cuotas se muestra solo como referencia. Prueba con las líneas reales de la
+  NBA del archivo diario (`scripts/historico/prueba-jugadores.mjs`, 11/11/2026: 8 777
+  líneas del 20/10 al 9/11, ajustado con la primera mitad y medido en la segunda):
+  calibrado, el modelo queda en 0.6894 de pérdida frente a 0.6922 de la casa; calcular
+  por minuto, sumar los minutos de los compañeros que no juegan, el rival por posición
+  o las palizas no lo mejoró (la casa ya los tiene en la línea), así que no se usan.
 - **Béisbol: gira en torno a los abridores.** Carreras esperadas de cada equipo
   con su ofensiva (últimos partidos, muy acercados a la media de la liga: en
   béisbol la forma reciente es casi ruido) frente al pitcheo del rival: su
@@ -213,8 +218,9 @@ autorizadas).
     estadística.
 
   Cada una aprende solo de los resultados de su mercado (con los datos del
-  partido, la distancia de la línea a lo esperado y las noticias de Flashscore,
-  ESPN y FotMob) y corrige la probabilidad estadística solo cuando tiene 200
+  partido y la distancia de la línea a lo esperado; las noticias de Flashscore,
+  ESPN y FotMob se quitaron el 11/11/2026: casi ninguna red corregía y juntarlas
+  tomaba tiempo en cada análisis) y corrige la probabilidad estadística solo cuando tiene 200
   resultados de su mercado y mejora en partidos que no usó para entrenar
   (validación en el tiempo: cada tramo reciente se predice con lo aprendido
   antes; la mejora debe ser de al menos 1 % y no explicarse por azar). Ese examen
@@ -242,13 +248,6 @@ autorizadas).
   en el mismo orden y también se filtra por deporte.
 - **Combinadas** de cuota 5 o más (y 10 o más) en una misma casa, con la mayor
   probabilidad estimada posible.
-- **Cansancio (NBA)**: los partidos en que el local jugó el día anterior y la visita
-  descansó 2 días o más se marcan en el análisis. En las líneas reales de la casa de
-  2018-19 a 2025-26 (cuota ~1.90) el Más del total acertó 81 de 128 (63 %) y la
-  visita en el hándicap 72 de 116 (62 %); en los demás casos de cansancio la casa ya
-  lo ajustaba. Son pocos partidos (unos 16 por temporada), así que no cambian los
-  picks: esas dos apuestas, en la línea más pareja de Apuesta Total y con cuota de
-  1.50 o más, se guardan y se liquidan en el Historial (panel "Cansancio (NBA)").
 - **Mercados sin calibrar**: hándicap de goles, ganador del básquet, hándicap de córners, córners del 1.er tiempo,
   remates, tiros al arco, los Más/Menos de jugador y el run line de la MLB solo se
   probaron con líneas simuladas (la media reciente: más fáciles de ganar que las
@@ -269,7 +268,8 @@ autorizadas).
 - **Valor y "Con valor"**: cada pick muestra su valor (probabilidad × cuota − 1;
   negativo: a la larga pierde). El filtro **Con valor** de la pestaña Análisis
   muestra, de cada mercado, la opción con más valor si llega al mínimo de ⚙ Ajustes
-  (3 % de fábrica) —puede ser el lado menos probable—, con lo que cree la casa (su
+  (3 % de fábrica) y su cuota no pasa de 3 —puede ser el lado menos probable; del
+  18/10 al 11/11 las de cuota mayor a 3 acertaron 33 de 209, ROI −25 %—, con lo que cree la casa (su
   probabilidad sin el margen), y las **combinadas con valor** de cada casa (con
   cualquier selección que tenga valor en esa casa, aunque en la lista quede el otro
   lado porque en la otra casa vale más). Se guarda con el análisis y se sigue **aparte** de los picks:
@@ -628,6 +628,8 @@ NODE_USE_ENV_PROXY=1 node scripts/historico/cuotas-flashscore.mjs  # cuotas real
 node scripts/historico/prueba.mjs [futbol] [nba] [mlb]   # prueba retrospectiva por mercado (nba: también Euroliga y ACB)
 node scripts/historico/ajuste-futbol.mjs                 # busca los ajustes del fútbol
 node scripts/historico/ajuste-nba.mjs                    # y los de la NBA
+node scripts/historico/prueba-jugadores.mjs             # Más/Menos de jugador de la NBA con las líneas reales del archivo diario
+node scripts/historico/cierre.mjs                        # cuota final de cada apuesta del historial (CLV)
 node scripts/historico/entrenar.mjs                      # entrena las 26 redes (docs/data/modelo/redes.json)
 node scripts/historico/archivo-diario.mjs [días]          # archivo de Flashscore con las cuotas de Apuesta Total (de la caché de la publicación)
 node scripts/historico/calibracion.mjs                   # calibra los mercados sin calibrar con el archivo (docs/data/modelo/calibracion.json)
@@ -721,7 +723,6 @@ docs/                 página web (Cloudflare Workers)
     networks.js       redes especializadas (una por mercado y una por estadística de jugador)
     records.js        registro del partido con datos de Flashscore y Sofascore
     teamstats.js      estadísticas promedio de cada equipo
-    news.js           señales de las noticias para la red neuronal
   js/flashscore-link.js  partidos de Sofascore + datos de Flashscore (con la extensión)
   js/provider.js      lee los datos automáticos (data/fuente/)
   js/data-format.js   formato compacto de esos datos

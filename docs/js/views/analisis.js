@@ -6,17 +6,15 @@
 import { MIN_SAMPLES } from '../analysis/neural.js';
 import { NETWORKS } from '../analysis/networks.js';
 import { BETANO_PAGES, BOOKMAKERS, DEFAULT_SETTINGS, isCalibrated, isPlayerMarket, LEVELS, marketInfo, MARKETS } from '../analysis/picks.js';
-import { fatigueText } from '../analysis/cansancio.js';
 import { sportOf } from '../sports.js';
 import { fmtDateTime, fmtTime, groupBy, h, pct } from '../util.js';
 import { bySportAndLeague } from './grupos.js';
 
-const SOURCE_NAMES = { sofascore: 'Sofascore', flashscore: 'Flashscore', apuestatotal: 'Apuesta Total', betano: 'Betano', understat: 'Understat', jugadores: 'Jugadores', mlb: 'MLB', simulacion: 'Simulación', noticias: 'Noticias' };
-const UNITS = { simulacion: 'selecciones', noticias: 'noticias' };
+const SOURCE_NAMES = { sofascore: 'Sofascore', flashscore: 'Flashscore', apuestatotal: 'Apuesta Total', betano: 'Betano', understat: 'Understat', jugadores: 'Jugadores', mlb: 'MLB', simulacion: 'Simulación' };
+const UNITS = { simulacion: 'selecciones' };
 const LEVEL_NAME = Object.fromEntries(LEVELS.map((l) => [l.id, l.name]));
 const TITLES = {
   simulacion: 'Primer tiempo del básquet: estimado simulando el partido con lo esperado del modelo',
-  noticias: 'Noticias de Flashscore, ESPN y FotMob: solo las usa la red neuronal',
   jugadores: 'Últimos partidos de cada jugador (ESPN en la NBA y la WNBA; Sofascore en las demás ligas) para los Más/Menos de jugador',
   mlb: 'Béisbol de la MLB: abridores con sus últimas aperturas, bullpen, estadio y clima (API oficial de la MLB)',
 };
@@ -137,8 +135,6 @@ function matchCard(picks, ev, method, { all = false, marketsOff = [], value = fa
     { class: 'match-card' },
     h('div', { class: 'meta' }, fmtTime(ev.start)),
     h('div', { class: 'teams' }, `${ev.home} vs ${ev.away}`),
-    // NBA: el local jugó ayer y la visita descansó (no cambia los picks; se sigue en el Historial).
-    ev.fatigue ? h('div', { class: 'chip warn', title: 'En estos partidos la casa no ajustaba del todo el cansancio (prueba con las líneas reales de 2018-19 a 2025-26). Son pocos: se siguen en el Historial antes de apostarlos.' }, `Cansancio: ${fatigueText(ev.rest)} · en seguimiento: Más del total y hándicap de la visita`) : null,
     rows,
     extra,
     players.length ? [h('h4', {}, `Jugadores (${players.length})`), ...players.map((p) => marketRow(p, method, { value }))] : null,
@@ -380,7 +376,7 @@ function renderMethod(root, app, a) {
       `${analyzed} partidos analizados · ${a.picks.length} picks${a.valuePicks ? ` · ${a.valuePicks.length} con valor` : ''} · ${a.combos.length} combinadas · ${fmtDateTime(Date.parse(a.created))}`,
       a.skipped ? ` · ${a.skipped} omitidos (ya empezaron)` : '',
     ),
-    h('div', { class: 'row' }, ['sofascore', 'flashscore', 'apuestatotal', 'betano', 'understat', 'jugadores', 'mlb', 'simulacion', ...(a.method === 'red_neuronal' ? ['noticias'] : [])].map((id) => sourceChip(id, a.sources[id]))),
+    h('div', { class: 'row' }, ['sofascore', 'flashscore', 'apuestatotal', 'betano', 'understat', 'jugadores', 'mlb', 'simulacion'].map((id) => sourceChip(id, a.sources[id]))),
     levelFilter(app, a),
     sportFilter(app, a),
     a.method === 'red_neuronal' ? networksBanner(net) : null,

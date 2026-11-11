@@ -10,42 +10,6 @@ const WEB_API = 'https://site.web.api.espn.com/apis/common/v3/sports/basketball'
 
 const STATE = { pre: 'pendiente', in: 'en_vivo', post: 'finalizado' };
 
-// Noticias para la red neuronal: fútbol (todas y ligas principales) y las
-// ligas grandes de otros deportes. path: "soccer/all", "basketball/nba"...
-export const NEWS_PATHS = ['soccer/all', 'soccer/per.1', 'soccer/esp.1', 'soccer/eng.1', 'soccer/ita.1', 'soccer/arg.1', 'soccer/uefa.champions', 'basketball/nba', 'hockey/nhl', 'football/nfl', 'baseball/mlb', 'tennis/atp', 'tennis/wta'];
-
-export async function getNews({ league = 'all', path = null } = {}) {
-  const url = path ? `${SPORTS_API}/${path}/news?lang=es&region=pe` : `${API}/${league}/news?lang=es&region=pe`;
-  const { data, mode } = await fetchData(url, { modes: ['direct'] });
-  return {
-    mode,
-    items: (data.articles || []).map((a) => ({
-      source: 'espn',
-      title: a.headline || '',
-      summary: a.description || '',
-      published: toIso(a.published),
-      url: a.links?.web?.href || null,
-      image: a.images?.[0]?.url || null,
-      section: data.header || '',
-      sport: path ? path.split('/')[0] : 'soccer',
-    })),
-  };
-}
-
-// Todas las noticias de NEWS_PATHS (las que fallen se omiten).
-export async function getAllNews() {
-  const items = [];
-  const errors = [];
-  for (const path of NEWS_PATHS) {
-    try {
-      items.push(...(await getNews({ path })).items);
-    } catch (e) {
-      errors.push(`${path}: ${e.message}`);
-    }
-  }
-  return { mode: 'direct', items, errors };
-}
-
 // league: código ESPN, p. ej. "per.1" (Liga 1 Perú), "esp.1", "eng.1", "all".
 export async function getMatches({ league = 'per.1', date } = {}) {
   const query = date ? `?dates=${date.replace(/-/g, '')}` : '';
@@ -733,26 +697,15 @@ export async function getBoxScore({ league, home, away, start, maxAgeMs = 60000 
 export default {
   id: 'espn',
   name: 'ESPN',
-  role: 'Noticias en español, resultados de Liga 1 y jugadores de la NBA y la WNBA',
+  role: 'Resultados de Liga 1 y jugadores de la NBA y la WNBA',
   async diagnose() {
-    const news = await getNews();
-    let liga1;
-    try {
-      liga1 = await getMatches({ league: 'per.1' });
-    } catch (e) {
-      liga1 = { error: e.message };
-    }
+    const liga1 = await getMatches({ league: 'per.1' });
     let nba;
     try {
       nba = { teams: (await leagueTeams('nba')).length };
     } catch (e) {
       nba = { error: e.message };
     }
-    return {
-      mode: news.mode,
-      count: news.items.length,
-      sample: news.items.slice(0, 5),
-      details: { liga1: liga1.error ? liga1 : { count: liga1.items.length, sample: liga1.items.slice(0, 3) }, nba },
-    };
+    return { mode: liga1.mode, count: liga1.items.length, sample: liga1.items.slice(0, 5), details: { nba } };
   },
 };
