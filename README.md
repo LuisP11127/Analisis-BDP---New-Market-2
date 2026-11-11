@@ -156,7 +156,12 @@ autorizadas).
   simulado miles de veces. Hacen falta al menos 4 partidos con datos de cada
   equipo. Jugadores: sus últimos 10 partidos (los más recientes pesan más; al
   menos 5 jugados). Si figura como baja, no se analiza. La probabilidad que dan
-  las cuotas se muestra solo como referencia.
+  las cuotas se muestra solo como referencia. Prueba con las líneas reales de la
+  NBA del archivo diario (`scripts/historico/prueba-jugadores.mjs`, 11/11/2026: 8 777
+  líneas del 20/10 al 9/11, ajustado con la primera mitad y medido en la segunda):
+  calibrado, el modelo queda en 0.6894 de pérdida frente a 0.6922 de la casa; calcular
+  por minuto, sumar los minutos de los compañeros que no juegan, el rival por posición
+  o las palizas no lo mejoró (la casa ya los tiene en la línea), así que no se usan.
 - **Béisbol: gira en torno a los abridores.** Carreras esperadas de cada equipo
   con su ofensiva (últimos partidos, muy acercados a la media de la liga: en
   béisbol la forma reciente es casi ruido) frente al pitcheo del rival: su
@@ -623,6 +628,8 @@ NODE_USE_ENV_PROXY=1 node scripts/historico/cuotas-flashscore.mjs  # cuotas real
 node scripts/historico/prueba.mjs [futbol] [nba] [mlb]   # prueba retrospectiva por mercado (nba: también Euroliga y ACB)
 node scripts/historico/ajuste-futbol.mjs                 # busca los ajustes del fútbol
 node scripts/historico/ajuste-nba.mjs                    # y los de la NBA
+node scripts/historico/prueba-jugadores.mjs             # Más/Menos de jugador de la NBA con las líneas reales del archivo diario
+node scripts/historico/cierre.mjs                        # cuota final de cada apuesta del historial (CLV)
 node scripts/historico/entrenar.mjs                      # entrena las 26 redes (docs/data/modelo/redes.json)
 node scripts/historico/archivo-diario.mjs [días]          # archivo de Flashscore con las cuotas de Apuesta Total (de la caché de la publicación)
 node scripts/historico/calibracion.mjs                   # calibra los mercados sin calibrar con el archivo (docs/data/modelo/calibracion.json)
