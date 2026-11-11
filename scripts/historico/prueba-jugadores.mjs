@@ -1,8 +1,8 @@
 // Prueba retrospectiva de los Más/Menos de jugador de la NBA con las líneas reales de
 // Apuesta Total del archivo diario (data/historico/flashscore/basketball) y los box
 // scores de ESPN (data/historico/nba, esta temporada y la anterior). Cada línea se
-// predice solo con los partidos anteriores a ese día y se compara con el resultado y
-// con la probabilidad de la casa (sin su margen, con la última cuota guardada).
+// predice solo con los partidos anteriores a ese día y se compara con el resultado (y,
+// como referencia de la pérdida, con la probabilidad de la casa sin su margen).
 // Variantes del modelo (cada una con su calibración en escala logit, ajustada con la
 // primera mitad de los días; se mide en la segunda mitad, que no se usó para ajustar):
 //   a) actual: players.playerProbability con sus últimos 10 partidos;
@@ -242,19 +242,8 @@ for (const [name, fn] of Object.entries(variants)) {
   const cal = fitCal(tr.map((r) => logit(r.p)), tr.map((r) => r.y));
   const te = test.map((x) => ({ ...x.L, p: fn(x.L, x.c) })).filter((r) => r.p != null);
   const pc = te.map((r) => sig(cal.a * logit(r.p) + cal.b));
-  // Mezcla con la casa (solo para comparar: cuánto le agrega el modelo a la cuota).
-  const mix = fitCal(tr.map((r, i) => logit(sig(cal.a * logit(r.p) + cal.b)) - logit(train[i]?.L.house ?? 0.5)), tr.map((r) => r.y));
   results[name] = { loss: loss(te, pc), n: te.length, cal };
-  // Apuestas: el lado que el modelo calibrado ve 3 puntos por encima de la casa.
-  let bets = 0;
-  let profit = 0;
-  te.forEach((r, i) => {
-    const pOver = pc[i];
-    if (pOver - r.house > 0.03) (bets++, (profit += r.y ? r.over - 1 : -1));
-    else if (r.house - pOver > 0.03) (bets++, (profit += r.y ? -1 : r.under - 1));
-  });
-  log(`  ${name.padEnd(50)} ${results[name].loss.toFixed(4)}  n=${te.length}  calibración ${cal.a.toFixed(2)}·logit${cal.b >= 0 ? '+' : ''}${cal.b.toFixed(2)}  · apuestas con 3 puntos sobre la casa: ${bets}, ROI ${bets ? ((profit / bets) * 100).toFixed(1) : '-'}%`);
-  void mix;
+  log(`  ${name.padEnd(50)} ${results[name].loss.toFixed(4)}  n=${te.length}  calibración ${cal.a.toFixed(2)}·logit${cal.b >= 0 ? '+' : ''}${cal.b.toFixed(2)}`);
 }
 log(`\nParámetros elegidos en la primera mitad: compañeros fuera minutos ${alpha}, uso ${beta}; rival por posición ${gamma}; paliza ${delta}`);
 // Por estadística, la actual frente a la mejor.
@@ -272,7 +261,7 @@ for (const code of Object.keys(PLAYER_STATS)) {
   log(`  ${code.padEnd(8)} n=${String(te.length).padStart(4)}  ${row.join(' / ')} / ${loss(te.map((x) => x.L), te.map((x) => x.L.house)).toFixed(4)}`);
 }
 
-// ---- Calibración por estadística, mezcla con la casa y apuestas por ventaja ----
+// ---- Calibración por estadística frente a una para todas ----
 {
   const fn = variants[names[0]];
   const tr = train.map((x) => ({ ...x.L, p: fn(x.L, x.c) })).filter((r) => r.p != null);
@@ -286,41 +275,4 @@ for (const code of Object.keys(PLAYER_STATS)) {
   const pg = te.map((r) => sig(global.a * logit(r.p) + global.b));
   const ps = te.map((r) => sig(byCode[r.code]?.a * logit(r.p) + byCode[r.code]?.b));
   log(`\nCalibración (actual): una para todas ${loss(te, pg).toFixed(4)} · una por estadística ${loss(te, ps).toFixed(4)}`);
-  // Mezcla: a·logit(modelo calibrado) + b·logit(casa) + c, ajustada en la primera mitad.
-  const zt = tr.map((r) => [logit(sig(global.a * logit(r.p) + global.b)), logit(r.house)]);
-  let w = [0.5, 0.5, 0];
-  for (let it = 0; it < 300; it++) {
-    const g = [0, 0, 0];
-    zt.forEach((z, i) => {
-      const e = sig(w[0] * z[0] + w[1] * z[1] + w[2]) - tr[i].y;
-      g[0] += e * z[0];
-      g[1] += e * z[1];
-      g[2] += e;
-    });
-    w = w.map((x, k) => x - (0.5 * g[k]) / zt.length);
-  }
-  const pm = te.map((r, i) => sig(w[0] * logit(pg[i]) + w[1] * logit(r.house) + w[2]));
-  log(`Mezcla con la casa: ${loss(te, pm).toFixed(4)} (peso modelo ${w[0].toFixed(2)}, casa ${w[1].toFixed(2)}) · casa sola ${loss(te, te.map((r) => r.house)).toFixed(4)}`);
-  log(`\nApuestas en la segunda mitad según la ventaja del modelo calibrado sobre la casa (sin margen):`);
-  for (const th of [0, 0.02, 0.03, 0.05, 0.07]) {
-    for (const [label, sel] of [['Más', 'over'], ['Menos', 'under'], ['las dos', 'both']]) {
-      let n = 0;
-      let won = 0;
-      let profit = 0;
-      te.forEach((r, i) => {
-        const e = pg[i] - r.house;
-        if ((sel !== 'under' && e > th) || (sel === 'both' && false)) (n++, r.y ? ((won += 1), (profit += r.over - 1)) : (profit -= 1));
-        if ((sel !== 'over' && -e > th)) (n++, r.y ? (profit -= 1) : ((won += 1), (profit += r.under - 1)));
-      });
-      log(`  ventaja > ${(th * 100).toFixed(0)} pts · ${label.padEnd(7)} n=${String(n).padStart(5)}  acierto ${n ? ((won / n) * 100).toFixed(1) : '-'}%  ROI ${n ? ((profit / n) * 100).toFixed(1) : '-'}%`);
-    }
-  }
-  // Lo que hace hoy la página: el lado más probable para el modelo calibrado.
-  let n = 0, won = 0, profit = 0;
-  te.forEach((r, i) => {
-    n++;
-    if (pg[i] >= 0.5) r.y ? ((won += 1), (profit += r.over - 1)) : (profit -= 1);
-    else r.y ? (profit -= 1) : ((won += 1), (profit += r.under - 1));
-  });
-  log(`  como la página hoy (el lado más probable) n=${n} acierto ${((won / n) * 100).toFixed(1)}% ROI ${((profit / n) * 100).toFixed(1)}%`);
 }
