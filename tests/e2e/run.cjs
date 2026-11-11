@@ -257,7 +257,7 @@ async function withoutExtension(browser, errors) {
   await page.click('.league:has-text("Premier League") .league-head input');
   await page.click('.league:has-text("Liga 1") .league-head input');
   check('sin extensión se puede analizar', !(await page.$eval('#run-both', (b) => b.disabled)));
-  check('en el celular los botones usan nombres cortos', (await page.innerText('#run-both')).trim() === 'Ambos');
+  check('en el celular los botones usan nombres cortos', (await page.innerText('#run-both')).trim() === 'Triple' && (await page.innerText('#run-ru')).trim() === 'RN All');
   await page.click('#run-both');
   await page.waitForSelector('#tab-analisis .summary h2', { timeout: 30000 });
   await page.waitForSelector('.chip:has-text("Guardado en el historial")', { timeout: 30000 });
@@ -270,8 +270,9 @@ async function withoutExtension(browser, errors) {
   check('sin extensión, los mercados sin línea dicen que Betano no se consultó', sinLinea.length > 0 && sinLinea.every((t) => t.includes('Betano no se consultó')), [...new Set(sinLinea)].slice(0, 2).join(' | '));
   check('guarda el análisis en GitHub', repo.has(`docs/data/historial/${DAY}.json`) && repo.has('docs/data/historial/index.json'), [...repo.keys()].join(', '));
   const saved = JSON.parse(repo.get(`docs/data/historial/${DAY}.json`).text).analyses.map((a) => a.method);
-  check('"Ambos" guarda los dos análisis por separado', saved.sort().join() === 'estadistico,red_neuronal', saved.join(', '));
-  check('"Ambos" compara los dos con los mismos partidos', (await page.textContent('#tab-analisis .compare')).includes('Coinciden'));
+  check('"Triple Análisis" guarda los tres análisis por separado', saved.sort().join() === 'estadistico,red_neuronal,red_unica', saved.join(', '));
+  const compareText = await page.textContent('#tab-analisis .compare');
+  check('"Triple Análisis" compara los tres con los mismos partidos', compareText.includes('Coinciden') && compareText.includes('RN All') && /en los tres/.test(compareText), compareText.replace(/\s+/g, ' ').slice(0, 200));
   await page.click('#tab-analisis .segmented button:has-text("Red neuronal")');
   check('muestra el análisis con red neuronal', (await page.textContent('#tab-analisis .summary h2')) === 'Análisis con red neuronal');
   await page.screenshot({ path: path.join(OUT, '7-celular-analisis.png'), fullPage: false });
@@ -484,8 +485,8 @@ async function withoutExtension(browser, errors) {
   const drawn = draws[0]?.bets || [];
   const lastItems = await page.$$eval('.random-last li', (els) => els.map((e) => e.textContent));
   check(
-    'Random Bets: sortea las pedidas entre los picks de los dos métodos y los errores de cuota y las guarda',
-    /\(\d+ del estadístico · \d+ de la red neuronal · 2 errores de cuota\)/.test(poolText) &&
+    'Random Bets: sortea las pedidas entre los picks de los tres métodos y los errores de cuota y las guarda',
+    /\(\d+ del estadístico · \d+ de la red neuronal · \d+ de RN All · 2 errores de cuota\)/.test(poolText) &&
       /Random Bets: 3 apuestas sorteadas de \d+, guardadas en el historial/.test(randomToast) &&
       draws.length === 1 &&
       drawn.length === 3 &&
@@ -523,7 +524,7 @@ async function withoutExtension(browser, errors) {
     `${viewPool} · ${viewToast} · ${JSON.stringify(viewDraw?.bets?.map((b) => b.label))}`,
   );
   await page.locator('#tab-historial .draw-block').screenshot({ path: path.join(OUT, '11b-celular-sorteo-de-una-vista.png') });
-  await page.click('#tab-historial .day-views button:has-text("Ambos")');
+  await page.click('#tab-historial .day-views button:has-text("Todos")');
   await page.evaluate(() => {
     const real = Date.now.bind(Date);
     Date.now = () => real() + 36 * 3600000;
@@ -691,7 +692,7 @@ async function withoutExtension(browser, errors) {
     'Por tipo de mercado: las apuestas del día agrupadas, una vez cada una, con sus resultados',
     expectedGroups.length > 1 &&
       JSON.stringify(shownGroups) === JSON.stringify(expectedGroups) &&
-      JSON.stringify(origins) === '["Error de cuota","Estadístico","Red neuronal"]' &&
+      JSON.stringify(origins) === '["Error de cuota","Estadístico","RN All","Red neuronal"]' &&
       (await page.$$('.day-body .market-group .market-stats .chip')).length >= expectedGroups.length &&
       expectedGroups.every((g) => marketPanel.includes(g.split('|')[0])) &&
       (await page.$$('.day-body .method-tag')).length === 0,
@@ -1117,7 +1118,11 @@ async function betanoTabs(browser) {
     await page.$eval('#tab-analisis .league-group', (el) => el.scrollIntoView());
     await page.screenshot({ path: path.join(OUT, '4e-celular-partido.png'), fullPage: false });
     const analysisOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
-    check('sin desplazamiento horizontal en el análisis (celular)', !analysisOverflow);
+    // Lo que se sale, si algo se sale (para saber qué arreglar).
+    const wide = await page.evaluate(() => [...document.querySelectorAll('#tab-analisis *, .topbar *')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1).slice(0, 3).map((e) => `${e.tagName.toLowerCase()}.${e.className}`).join(', '));
+    check('sin desplazamiento horizontal en el análisis (celular)', !analysisOverflow, wide);
+    const switchFit = await page.$eval('#tab-analisis .segmented.wide', (el) => el.getBoundingClientRect().right <= window.innerWidth + 1 && el.scrollWidth <= el.clientWidth + 1);
+    check('los tres métodos caben en el celular', switchFit);
     await page.click('.tabs button[data-tab="historial"]');
     await page.waitForSelector('.nets-table');
     await (await page.$('.nets-panel')).screenshot({ path: path.join(OUT, '4c-celular-redes.png') });

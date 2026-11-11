@@ -8,6 +8,7 @@
   --accent: #1f5fbf;
   --accent-text: #ffffff;
   --nn: #6a3fc1;
+  --ru: #b45309; /* RN All */
   --ok: #1a7f37;
   --ok-bg: #e5f4e9;
   --err: #b42318;
@@ -35,6 +36,7 @@
     --accent: #6ea8ff;
     --accent-text: #0b1220;
     --nn: #b493ff;
+    --ru: #f0a24b;
     --ok: #5bd17a;
     --ok-bg: #15301e;
     --err: #ff8a7a;
@@ -64,7 +66,8 @@ button, input, select { font: inherit; color: inherit; }
 .btn:disabled { opacity: 0.5; cursor: default; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
 .btn.nn { background: var(--nn); border-color: var(--nn); color: #fff; font-weight: 600; }
-.btn.both { background: linear-gradient(90deg, var(--accent), var(--nn)); border-color: transparent; color: #fff; font-weight: 600; }
+.btn.ru { background: var(--ru); border-color: var(--ru); color: #fff; font-weight: 600; }
+.btn.both { background: linear-gradient(90deg, var(--accent), var(--nn), var(--ru)); border-color: transparent; color: #fff; font-weight: 600; }
 .btn .short { display: none; }
 .btn.small { padding: 4px 10px; font-size: 13px; }
 .btn.ghost { background: transparent; }
@@ -119,8 +122,12 @@ main { max-width: 1100px; margin: 0 auto; padding: 16px 16px 64px; }
 .segmented button { border: 0; background: transparent; border-radius: 8px; padding: 6px 14px; cursor: pointer; font-weight: 600; color: var(--muted); }
 .segmented button.active { background: var(--accent); color: var(--accent-text); }
 .segmented button:disabled { opacity: 0.45; cursor: default; }
-.segmented.wide { display: flex; margin: 0 0 14px; }
+.segmented.wide { display: flex; flex-wrap: wrap; margin: 0 0 14px; }
 .segmented.wide button { flex: 1; }
+/* En el celular, los tres métodos (y otras opciones anchas) caben sin salirse. */
+@media (max-width: 640px) {
+  .segmented.wide button { padding: 6px 8px; min-width: 0; }
+}
 .segmented .n { font-weight: 400; font-size: 13px; opacity: 0.85; }
 /* Filtro por nivel: cinco botones; en el celular pasan a una segunda fila. */
 .segmented.levels { display: flex; flex-wrap: wrap; max-width: 100%; gap: 2px; }
@@ -225,6 +232,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .day-table h4 { margin: 4px 0 6px; }
 .method-tag { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 1px 8px; color: #fff; background: var(--accent); }
 .method-tag.red_neuronal { background: var(--nn); }
+.method-tag.red_unica { background: var(--ru); }
 .method-tag.errores { background: var(--text); color: var(--surface); }
 .method-tag.random { background: var(--rand); color: var(--rand-text); }
 /* Posición del jugador (G, F, C) al lado de su nombre en el Historial. */
@@ -232,6 +240,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .origin-tag { font-size: 11px; font-weight: 700; border-radius: 999px; padding: 0 7px; border: 1px solid currentColor; white-space: nowrap; }
 .origin-tag.o-estadistico { color: var(--accent); }
 .origin-tag.o-red_neuronal { color: var(--nn); }
+.origin-tag.o-red_unica { color: var(--ru); }
 .origin-tag.o-errores { color: var(--text); }
 .random-panel { margin-bottom: 16px; display: grid; gap: 8px; }
 .random-panel h3, .random-panel p { margin: 0; }

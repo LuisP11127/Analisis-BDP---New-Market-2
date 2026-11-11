@@ -19,12 +19,13 @@ const LEVEL_NAME = Object.fromEntries([...LEVELS, NO_LEVEL].map((l) => [l.id, l.
 const METHODS = [
   ['estadistico', 'Análisis estadístico', 'Estadístico'],
   ['red_neuronal', 'Análisis con red neuronal', 'Red neuronal'],
+  ['red_unica', 'Análisis con RN All', 'RN All'],
 ];
 const SHORT = Object.fromEntries(METHODS.map(([id, , short]) => [id, short]));
 // Qué muestra cada día: los dos métodos, uno, las apuestas por nivel de confianza, por lado
 // (vs: Más/Menos, Sí/No, Local/Visita), por tipo de mercado, los errores de cuota de cada
 // combinación de lugar, partidos y exigencia o los sorteos de Random Bets.
-const DAY_VIEWS = [['ambos', 'Ambos'], ...METHODS.map(([id, , short]) => [id, short]), ['nivel', 'Nivel de confianza'], ['vs', 'vs'], ['mercado', 'Por tipo de mercado'], ['errores', 'Errores de cuota'], ['random', 'Random Bets']];
+const DAY_VIEWS = [['ambos', 'Todos'], ...METHODS.map(([id, , short]) => [id, short]), ['nivel', 'Nivel de confianza'], ['vs', 'vs'], ['mercado', 'Por tipo de mercado'], ['errores', 'Errores de cuota'], ['random', 'Random Bets']];
 // Vistas que muestran los picks de un método elegido con una lista desplegable.
 const PICK_VIEWS = new Set(['nivel', 'vs']);
 const SIDE_NAME = Object.fromEntries(SIDES);
@@ -226,6 +227,7 @@ function randomDrawPanel(app) {
   const origins = [
     [count('estadistico'), (n) => `${n} del estadístico`],
     [count('red_neuronal'), (n) => `${n} de la red neuronal`],
+    [count('red_unica'), (n) => `${n} de RN All`],
     [count('errores'), (n) => `${n} ${n === 1 ? 'error' : 'errores'} de cuota`],
   ]
     .filter(([n]) => n)
@@ -293,7 +295,7 @@ function randomBody(day, sport = 'todos', ok = () => true) {
 // ---- Sorteo de cada vista del detalle ----
 
 // Vistas con su sorteo (Random Bets tiene el suyo, el general, arriba).
-const DRAW_VIEWS = new Set(['ambos', 'estadistico', 'red_neuronal', 'nivel', 'vs', 'mercado', 'errores']);
+const DRAW_VIEWS = new Set(['ambos', 'estadistico', 'red_neuronal', 'red_unica', 'nivel', 'vs', 'mercado', 'errores']);
 const SIDE_OPTIONS = [['todos', 'Todos los lados'], ...SIDES];
 
 // Lo elegido para el sorteo de una vista (scope de history.randomPool). En "Nivel de
@@ -810,7 +812,7 @@ function legLine(l, extra = [], after = []) {
 
 // ---- Detalle de cada día: bloques plegables ----
 
-const TAG = { estadistico: 'Est.', red_neuronal: 'Red' };
+const TAG = { estadistico: 'Est.', red_neuronal: 'Red', red_unica: 'RN All' };
 const levelTag = (level) => h('span', { class: 'lvl', style: `color:var(--${LEVEL_COLOR[level] || 'mod'})` }, LEVEL_NAME[level] || level);
 const scoreOf = (bets) => {
   const sc = bets.find((b) => b.score)?.score;
