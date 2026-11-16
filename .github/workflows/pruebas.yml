@@ -18,7 +18,8 @@ permissions:
 
 jobs:
   pruebas:
-    runs-on: ubuntu-latest
+    # Ubuntu 24.04 fijo: en ubuntu-latest (26.04) Playwright 1.56.1 no instala Chromium.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
