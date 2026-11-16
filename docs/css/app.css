@@ -526,23 +526,22 @@ dialog { max-height: calc(100dvh - 32px); overflow-y: auto; }
 .core-table tr.lado td { font-size: 12.5px; padding-top: 2px; }
 .core-table tr.lado td:first-child { padding-left: 32px; color: var(--muted); }
 .side-cmp { display: grid; grid-template-columns: repeat(2, max-content); gap: 4px 0; }
-.side-cell { display: grid; grid-template-columns: 3.4rem 4.4rem 3rem 4.8rem; gap: 6px; align-items: baseline; white-space: nowrap; padding-right: 10px; }
+.side-cell { display: grid; grid-template-columns: 3.4rem 4.4rem 3rem; gap: 6px; align-items: baseline; white-space: nowrap; padding-right: 10px; }
 .side-cell + .side-cell { border-left: 1px solid var(--line); padding-left: 10px; }
 @media (max-width: 640px) {
   /* En el celular, los dos lados en dos líneas cada uno, para que entren juntos sin deslizar. */
   .core-table tr.lado td:first-child { padding-left: 18px; }
   .side-cmp { grid-template-columns: repeat(2, 5.8rem); }
-  .side-cell { grid-template-columns: auto auto; grid-template-areas: 'name pct' 'res roi'; gap: 0 4px; justify-content: space-between; padding-right: 6px; }
+  .side-cell { grid-template-columns: auto auto; grid-template-areas: 'name name' 'res pct'; gap: 0 4px; justify-content: space-between; padding-right: 6px; }
   .side-cell + .side-cell { padding-left: 6px; }
   .side-cell .side-name { grid-area: name; }
   .side-cell .side-pct { grid-area: pct; }
   .side-cell .side-res { grid-area: res; text-align: left; }
-  .side-cell .side-roi { grid-area: roi; text-align: right; font-size: 11px; }
 }
 .side-cell .side-name { font-weight: 600; }
 .side-cell .side-res { text-align: right; }
 .side-cell .side-pct { text-align: right; color: var(--muted); background: linear-gradient(to right, var(--muted) var(--w, 0%), transparent var(--w, 0%)) no-repeat left bottom / 100% 2px; }
-.side-cell.few, .side-cell.few .pos, .side-cell.few .neg { color: var(--muted); }
+.side-cell.few { color: var(--muted); }
 .core-body .side-note .btn { margin-left: 4px; }
 .core-table tr.clickable { cursor: pointer; }
 .core-table td.few-cell { color: var(--muted); opacity: 0.7; }

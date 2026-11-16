@@ -364,7 +364,7 @@ autorizadas).
   por liga con apuestas, acertadas, falladas, %, cuota media, ganancia, ROI y
   pendientes; al tocar una liga se abren sus tipos de mercado y, debajo de cada uno,
   sus dos lados uno al costado del otro —Más y Menos, Sí y No, Local y Visita— con
-  acertadas/resueltas, % y ROI, sin separar por línea) y *% de la apuesta*
+  acertadas/resueltas y %, sin separar por línea) y *% de la apuesta*
   (calibración: el % que le dio el modelo a cada pick frente a lo que pasó, del
   estadístico, de la red neuronal o de los dos; en grupos de 5 puntos o de a uno;
   *General*, *Por tipo de mercado*, *Por lado* y *Por tipo de mercado y lado* (los dos

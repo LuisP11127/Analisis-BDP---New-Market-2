@@ -248,7 +248,7 @@ const NOTES = {
     'Todas las apuestas guardadas: picks del estadístico y de la red neuronal (de todos los niveles), apuestas con valor y errores de cuota (lugar Todos, cualquier combinación). Sin combinadas ni Random Bets. Si una apuesta salió en dos orígenes (por ejemplo, pick y error de cuota), cuenta en cada uno; dentro de un mismo origen, una sola vez.',
   errores: 'Errores de cuota con el lugar Todos, de cualquiera de los últimos 5, 10 y 15 y cualquier exigencia; cada apuesta una vez.',
   valor: 'La opción con más valor de cada mercado (del estadístico y de la red neuronal, una vez cada una). Sin las combinadas con valor.',
-  liga: 'Todas las apuestas guardadas (picks del estadístico y de la red neuronal de todos los niveles, con valor y errores de cuota), sin combinadas ni Random Bets, por liga. Apuestas: todas, también las pendientes y las nulas. Toca una liga para ver sus tipos de mercado; debajo de cada uno, sus dos lados uno al costado del otro (Más y Menos, Sí y No, Local y Visita) con acertadas/resueltas, % y ROI, todas las líneas juntas (el empate no entra).',
+  liga: 'Todas las apuestas guardadas (picks del estadístico y de la red neuronal de todos los niveles, con valor y errores de cuota), sin combinadas ni Random Bets, por liga. Apuestas: todas, también las pendientes y las nulas. Toca una liga para ver sus tipos de mercado; debajo de cada uno, sus dos lados uno al costado del otro (Más y Menos, Sí y No, Local y Visita) con acertadas/resueltas y %, todas las líneas juntas (el empate no entra).',
   jugadores:
     'Solo los Más/Menos de jugador (básquet), de todos los orígenes o del elegido. La posición es la de ESPN (o Sofascore): base/escolta (G), alero/ala-pívot (F) y pívot (C). Se guarda con cada apuesta; las de antes del 10/11 se completaron con el plantel de ESPN de ese día (un traspasado sale con su posición en el equipo nuevo) y las de ligas sin ESPN pueden quedar en "Sin posición". Local o visita: el equipo del jugador en ese partido. Titular o suplente: su rol habitual antes del partido (titular si lo fue en al menos la mitad de los que jugó de los últimos 10 de su equipo; la alineación del partido no se sabe al analizarlo).',
   pct: `El % que le dio el modelo a cada pick (el que se ve en el Historial) frente a lo que pasó: si dice 70% y se acierta 70 de cada 100, el modelo está bien calibrado. Solo los picks del estadístico, de la red neuronal y de RN All, de todos los niveles (sin "Con valor" ni errores de cuota). En "Todos", cada pick una vez con el promedio de los métodos que lo mandaron (casi siempre dicen lo mismo). En gris, los grupos con menos de ${PCT_FEW} resueltas: ahí el % real se mueve mucho por suerte.`,
@@ -289,19 +289,17 @@ function leagueRow(name, bets, cls = '', onclick = null) {
 }
 
 // Debajo de cada tipo de mercado de una liga abierta: una fila por pareja de lados con los
-// dos lados uno al costado del otro (acertadas/resueltas, % y ROI), sin separar por línea.
+// dos lados uno al costado del otro (acertadas/resueltas y %), sin separar por línea.
 function sideCell(sel, bets) {
   const s = coreStats(bets);
   const res = resolvedOf(s);
   const p = hitOf(s);
-  const r = roiOf(s);
   return h(
     'div',
     { class: `side-cell${res < FEW ? ' few' : ''}`, title: `${sideName(sel)}: ${s.n} apuestas, ${s.won} acertadas y ${s.lost} falladas${s.pending ? `, ${s.pending} pendientes` : ''}` },
     h('span', { class: 'side-name' }, sideName(sel)),
     h('span', { class: 'side-res' }, res ? `${s.won}/${res}` : '–'),
     h('span', { class: 'side-pct', style: `--w:${p == null ? 0 : (p * 100).toFixed(1)}%` }, p == null ? '–' : pct(p)),
-    h('span', { class: `side-roi ${r > 0 ? 'pos' : r < 0 ? 'neg' : ''}`.trim() }, r == null ? '' : `ROI ${roiText(r)}`),
   );
 }
 const sidePairRows = (bets) =>
