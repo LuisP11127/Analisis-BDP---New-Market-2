@@ -584,6 +584,9 @@ async function withoutExtension(browser, errors) {
   const coreLeagueRow = await page.textContent('#tab-core .core-table tr.liga');
   await page.click('#tab-core .core-table tr.liga');
   const coreLeagueMarkets = await page.$$eval('#tab-core .core-table tr.linea', (els) => els.length);
+  // Debajo de cada tipo de mercado, sus dos lados uno al costado del otro (sin líneas).
+  const coreLeagueSides = await page.$$eval('#tab-core .core-table tr.lado', (els) => els.map((e) => [e.querySelector('td').textContent, ...[...e.querySelectorAll('.side-cell .side-name')].map((x) => x.textContent)].join(':')));
+  await page.locator('#tab-core .core-body').screenshot({ path: path.join(OUT, '13b-core-por-liga-lados.png') });
   // % de la apuesta: el % del modelo frente al real, en tabla y en gráfico.
   await page.click('#tab-core .core-sections button:has-text("% de la apuesta")');
   const pctHead = await page.$$eval('#tab-core .core-table th', (els) => els.map((e) => e.textContent).join('|'));
@@ -603,8 +606,8 @@ async function withoutExtension(browser, errors) {
   );
   check(
     'Core: guarda la lista del día y suma picks, con valor y errores de cuota',
-    coreRows.length > 0 && coreRows.every((r) => r[6] !== 'p') && /^Total ?\d+/.test(coreTotal.trim()) && coreSections.join() === 'Aciertos por tipo de mercado,Errores de cuota,Con valor,Por liga,% de la apuesta,Jugadores' && /^% del modelo\|Resueltas\|Acertadas\|Falladas\|% del modelo\|% real\|Diferencia\|Pendientes$/.test(pctHead) && pctDots > 0 && /^Liga\|Apuestas\|Acertadas\|Falladas\|%\|Cuota media\|Ganancia\|ROI\|CLV\|> cuota final\|Pendientes$/.test(coreLeagueHead) && /Liga 1/.test(coreLeagueRow) && coreLeagueMarkets > 0 && coreDivs.join() === 'Por mercado y liga,Por lado (Más/Menos, Sí/No…),Repetidos en últimos 5, 10 y 15,Repetidos en Alta, Media y Baja' && globalDivs.join() === 'Por tipo de mercado,Por mercado y liga,Por lado (Más/Menos, Sí/No…)' && /^Liga \/ línea\|(Más\|%\|Menos|Sí\|%\|No|Local\|%\|Visita)\|%\|Total/.test(sideHeadText),
-    `${coreRows.length} filas · ${coreTotal} · ${coreSections.join()} · ${coreLeagueHead} · ${coreLeagueRow} · ${coreLeagueMarkets} mercados · ${pctHead} · ${pctDots} puntos · ${globalDivs.join()} · ${sideHeadText} · ${coreDivs.join()}`,
+    coreRows.length > 0 && coreRows.every((r) => r[6] !== 'p') && /^Total ?\d+/.test(coreTotal.trim()) && coreSections.join() === 'Aciertos por tipo de mercado,Errores de cuota,Con valor,Por liga,% de la apuesta,Jugadores' && /^% del modelo\|Resueltas\|Acertadas\|Falladas\|% del modelo\|% real\|Diferencia\|Pendientes$/.test(pctHead) && pctDots > 0 && /^Liga\|Apuestas\|Acertadas\|Falladas\|%\|Cuota media\|Ganancia\|ROI\|CLV\|> cuota final\|Pendientes$/.test(coreLeagueHead) && /Liga 1/.test(coreLeagueRow) && coreLeagueMarkets > 0 && coreLeagueSides.length > 0 && coreLeagueSides.every((x) => /^(Más \/ Menos:Más:Menos|Sí \/ No:Sí:No|Local \/ Visita:Local:Visita)$/.test(x)) && coreDivs.join() === 'Por mercado y liga,Por lado (Más/Menos, Sí/No…),Repetidos en últimos 5, 10 y 15,Repetidos en Alta, Media y Baja' && globalDivs.join() === 'Por tipo de mercado,Por mercado y liga,Por lado (Más/Menos, Sí/No…)' && /^Liga \/ línea\|(Más\|%\|Menos|Sí\|%\|No|Local\|%\|Visita)\|%\|Total/.test(sideHeadText),
+    `${coreRows.length} filas · ${coreTotal} · ${coreSections.join()} · ${coreLeagueHead} · ${coreLeagueRow} · ${coreLeagueMarkets} mercados · ${coreLeagueSides.join(', ')} · ${pctHead} · ${pctDots} puntos · ${globalDivs.join()} · ${sideHeadText} · ${coreDivs.join()}`,
   );
   await page.click('.tabs button[data-tab="historial"]');
   const errorLegs = await page.textContent('.day-body .errores-block');
