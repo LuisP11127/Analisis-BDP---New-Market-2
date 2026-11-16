@@ -7,7 +7,7 @@
 // por jugador), filtrado por nivel y por resultado.
 import { MIN_REAL_TEST, MIN_SAMPLES } from '../analysis/neural.js';
 import { archiveResults, BOOKMAKERS, CALIBRATION_RESULTS, isCalibrated, isPlayerMarket, LEVELS, lowOdds, MAIN_LEVELS, MIN_LEVEL_ODDS, NO_LEVEL } from '../analysis/picks.js';
-import { addSides, betFilter, byMarketType, compareBets, CURRENT_VERSION, dayBets, DRAW_KINDS, DRAW_LEVELS, drawKind, betAverage, drawLabel, dayPlayers, emptyMethodStats, hitRate, isCurrentMarket, latestByMethod, LEVEL_FILTERS, marketBets, playerOf, RANDOM_ORIGINS, randomPool, roi, sideOf, SIDES, sideStats, sidesOf, sortedMarketTypes, statsOf, STATUS_FILTERS, totals, versionOf } from '../history.js';
+import { betFilter, byMarketType, compareBets, CURRENT_VERSION, dayBets, DRAW_KINDS, DRAW_LEVELS, drawKind, betAverage, drawLabel, dayPlayers, emptyMethodStats, hitRate, isCurrentMarket, latestByMethod, LEVEL_FILTERS, marketBets, playerOf, RANDOM_ORIGINS, randomPool, roi, sortedMarketTypes, statsOf, STATUS_FILTERS, totals, versionOf } from '../history.js';
 import { POSITION_NAME } from '../analysis/players.js';
 import { ACTIVE_SPORTS, sportOf } from '../sports.js';
 import { fmtDateTime, fmtDay, fmtTime, groupBy, h, pct } from '../util.js';
@@ -22,19 +22,10 @@ const METHODS = [
   ['red_unica', 'Análisis con RN All', 'RN All'],
 ];
 const SHORT = Object.fromEntries(METHODS.map(([id, , short]) => [id, short]));
-// Qué muestra cada día: los dos métodos, uno, las apuestas por nivel de confianza, por lado
-// (vs: Más/Menos, Sí/No, Local/Visita), por tipo de mercado, los errores de cuota de cada
-// combinación de lugar, partidos y exigencia o los sorteos de Random Bets.
-const DAY_VIEWS = [['ambos', 'Todos'], ...METHODS.map(([id, , short]) => [id, short]), ['nivel', 'Nivel de confianza'], ['vs', 'vs'], ['mercado', 'Por tipo de mercado'], ['errores', 'Errores de cuota'], ['random', 'Random Bets']];
-// Vistas que muestran los picks de un método elegido con una lista desplegable.
-const PICK_VIEWS = new Set(['nivel', 'vs']);
-const SIDE_NAME = Object.fromEntries(SIDES);
-const SIDE_PAIRS = [
-  ['over', 'under'],
-  ['yes', 'no'],
-  ['home', 'away'],
-];
-const VS_SPORTS = ['football', 'basketball']; // por tipo de mercado
+// Qué muestra cada día: los dos métodos, uno, las apuestas por nivel de confianza, por
+// tipo de mercado, los errores de cuota de cada combinación de lugar, partidos y
+// exigencia o los sorteos de Random Bets.
+const DAY_VIEWS = [['ambos', 'Todos'], ...METHODS.map(([id, , short]) => [id, short]), ['nivel', 'Nivel de confianza'], ['mercado', 'Por tipo de mercado'], ['errores', 'Errores de cuota'], ['random', 'Random Bets']];
 const ZERO = { won: 0, lost: 0, pending: 0, staked: 0, profit: 0 };
 
 const LEVEL_SHORT = { alta: 'Alta', moderada_alta: 'Mod-alta', moderada: 'Moderada', baja: 'Baja' };
@@ -295,14 +286,12 @@ function randomBody(day, sport = 'todos', ok = () => true) {
 // ---- Sorteo de cada vista del detalle ----
 
 // Vistas con su sorteo (Random Bets tiene el suyo, el general, arriba).
-const DRAW_VIEWS = new Set(['ambos', 'estadistico', 'red_neuronal', 'red_unica', 'nivel', 'vs', 'mercado', 'errores']);
-const SIDE_OPTIONS = [['todos', 'Todos los lados'], ...SIDES];
+const DRAW_VIEWS = new Set(['ambos', 'estadistico', 'red_neuronal', 'red_unica', 'nivel', 'mercado', 'errores']);
 
 // Lo elegido para el sorteo de una vista (scope de history.randomPool). En "Nivel de
-// confianza" y "vs", del método elegido en la vista; en "Por tipo de mercado", type.
+// confianza", del método elegido en la vista; en "Por tipo de mercado", type.
 function drawScope(view, d, method, type) {
   if (view === 'nivel') return { view, method, level: d.level };
-  if (view === 'vs') return { view, method, side: d.side, level: d.level, sport: d.sport };
   if (view === 'mercado') return { view, type };
   if (view === 'errores') return { view, combo: `${d.venue}|${d.n}|${d.exig}`, sport: d.sport };
   return { view, level: d.level, sport: d.sport };
@@ -329,7 +318,6 @@ function viewDrawPanel(app, view) {
   const levelBox = selectBox('Nivel', d.level, DRAW_LEVELS, set('level'));
   const boxes = {
     nivel: [levelBox],
-    vs: [selectBox('Lado', d.side, SIDE_OPTIONS, set('side')), levelBox, sportBox],
     mercado: types.length ? [selectBox('Tipo de mercado', type, types.map((t) => [t.key, `${sportOf(t.sport).icon} ${t.name} (${t.bets.length})`]), set('type'))] : [],
     errores: [
       selectBox('Lugar', d.venue, GRID_VENUES.map((v) => [v, VENUE_NAMES[v]]), set('venue')),
@@ -348,7 +336,7 @@ function viewDrawPanel(app, view) {
         : `No hay análisis guardados del ${dayName}: lanza el análisis o elige otra fecha arriba.`;
   const input = h('input', { type: 'number', class: 'random-n', min: 1, max: 99, step: 1, value: String(state.randomN), inputmode: 'numeric', onchange: (e) => app.setRandomN(e.target.value) });
   const last = (day?.random || []).filter((r) => drawKind(r) === view).at(-1);
-  const methodNote = ['nivel', 'vs'].includes(view) ? ` Del método elegido en la vista (${SHORT[state.pickMethod]}).` : '';
+  const methodNote = view === 'nivel' ? ` Del método elegido en la vista (${SHORT[state.pickMethod]}).` : '';
   return fold(
     app,
     `draw|${view}`,
@@ -580,9 +568,9 @@ function erroresGridBody(app, date, day, summary, sport = 'todos', ok = () => tr
   })];
 }
 
-// ---- Nivel de confianza y vs: los picks de un método ----
+// ---- Nivel de confianza: los picks de un método ----
 
-// Método de las vistas "Nivel de confianza" y "vs" (cada uno tiene sus niveles).
+// Método de la vista "Nivel de confianza" (cada uno tiene sus niveles).
 const methodSelect = (app) =>
   h(
     'div',
@@ -619,75 +607,6 @@ function levelDayBody(app, date, day, sport = 'todos', ok = () => true) {
     if (!list.length) return null;
     return fold(app, `${date}|nivel|${pm}|${l.id}`, false, foldHead(h('span', { class: 'fold-name lvl-head', style: `color:var(--${LEVEL_COLOR[l.id] || 'mod'})` }, l.name), list), betTree(app, `${date}|nivel|${l.id}`, list, events, (b, name) => betLine(b, name)), 'level-block');
   });
-}
-
-// Resultados por lado del nivel elegido: sin Baja, solo Baja o todos (los dos grupos sumados).
-const vsOfLevel = (vs = {}, level = 'sinbaja') => (level === 'baja' ? addSides({}, vs.baja) : level === 'todos' ? addSides(addSides({}, vs.main), vs.baja) : addSides({}, vs.main));
-
-// Tablas de "vs": en general (Más/Menos, Sí/No, Local/Visita) y por tipo de mercado de
-// fútbol y de básquet, cada lado con sus aciertos, ganancia y ROI.
-function vsTables(byMarket = {}, sport = 'todos') {
-  const general = sidesOf(byMarket, sport);
-  const pairs = SIDE_PAIRS.filter((pair) => pair.some((id) => general[id]?.n));
-  if (!pairs.length) return h('p', { class: 'note' }, 'Sin apuestas con estos filtros.');
-  const types = sortedMarketTypes(byMarket);
-  return [
-    h('h4', {}, 'En general', sport === 'todos' ? h('span', { class: 'note' }, ' · todos los deportes') : h('span', { class: 'note' }, ` · ${sportOf(sport).name}`)),
-    statsTable(pairs.flatMap((pair, j) => pair.map((id, i) => statsRow(SIDE_NAME[id], general[id] || ZERO, j && !i ? 'sep' : '')))),
-    VS_SPORTS.filter((sp) => sport === 'todos' || sport === sp).map((sp) => {
-      // Cada tipo de mercado con sus pares de lados (Más/Menos, Sí/No o Local/Visita).
-      const rows = types
-        .filter((t) => t.sport === sp)
-        .flatMap((t) => SIDE_PAIRS.filter((pair) => pair.some((id) => byMarket[t.key][id]?.n)).map((pair) => [t, pair]))
-        .flatMap(([t, pair], j) => pair.map((id, i) => statsRow(`${t.name} · ${SIDE_NAME[id]}`, byMarket[t.key][id] || ZERO, j && !i ? 'sep' : '')));
-      return rows.length ? [h('h4', {}, `${sportOf(sp).icon} ${sportOf(sp).name}: por tipo de mercado`), statsTable(rows)] : null;
-    }),
-  ];
-}
-
-// Arriba de "vs": los lados del método elegido en todos los días (con el filtro de nivel y de deporte).
-function vsPanel(app, t, sport = 'todos') {
-  const m = t.methods[app.state.pickMethod];
-  return h(
-    'div',
-    { class: 'panel vs-panel' },
-    h('h3', {}, 'vs'),
-    h(
-      'p',
-      { class: 'note' },
-      'Los picks del método elegido por lado: cuántas apuestas Más y cuántas Menos se ganaron, y lo mismo con Sí y No (ambos anotan) y con Local y Visita (hándicap, también de córners, y ganador), a 1 u cada una. Primero en general y después por tipo de mercado de fútbol y de básquet. Sigue los filtros de nivel y de deporte.',
-    ),
-    methodSelect(app),
-    vsTables(vsOfLevel(m?.vs, app.state.histLevel), sport),
-  );
-}
-
-// Aciertos de un día por lado (cabecera del día en la vista "vs").
-const vsChips = (vs, level, sport) => {
-  const general = sidesOf(vsOfLevel(vs, level), sport);
-  return SIDES.filter(([id]) => general[id]?.n).map(([id, name]) => {
-    const st = general[id];
-    const resolved = st.won + st.lost;
-    const title = `${name}: ${st.won} acertadas de ${resolved} resueltas${st.pending ? `, ${st.pending} pendientes` : ''}${st.void ? `, ${st.void} nulas` : ''}`;
-    return h('span', { class: `chip market-chip${resolved ? (st.won >= st.lost ? ' ok' : ' err') : ''}`, title }, `${name} ${st.won}/${resolved}`, hitPct(st), st.pending ? h('span', { class: 'note' }, ` +${st.pending}`) : null);
-  });
-};
-
-// Detalle del día en "vs": su tabla (abierta) y un bloque por lado con sus apuestas.
-function vsDayBody(app, date, day, sport = 'todos') {
-  if (!day) return h('div', { class: 'note' }, 'No se encontró el detalle de este día.');
-  const pm = app.state.pickMethod;
-  const ok = betFilter({ level: app.state.histLevel, status: app.state.histStatus });
-  const bets = dayBets(day, pm).filter((b) => (sport === 'todos' || b.sport === sport) && ok(b) && sideOf(b) && isCurrentMarket(b));
-  if (!bets.length) return h('div', { class: 'note' }, `Sin picks del ${SHORT[pm].toLowerCase()}${sport === 'todos' ? '' : ` de ${sportOf(sport).name.toLowerCase()}`} este día${filtersNote(app)}.`);
-  const events = dayEvents(day);
-  return [
-    fold(app, `${date}|vs-tabla|${pm}`, true, h('span', { class: 'fold-name' }, 'Tabla del día', h('span', { class: 'note' }, ` · ${SHORT[pm]}`)), vsTables(sideStats(bets), sport), 'vs-day'),
-    ...SIDES.map(([id, name]) => {
-      const list = bets.filter((b) => sideOf(b) === id);
-      return list.length ? fold(app, `${date}|vs|${pm}|${id}`, false, foldHead(h('span', { class: 'fold-name' }, name), list), betTree(app, `${date}|vs|${id}`, list, events, (b, n) => betLine(b, n)), 'vs-block') : null;
-    }),
-  ];
 }
 
 // Resultados de un método: por nivel, combinadas y total de picks.
@@ -1162,7 +1081,6 @@ export function renderHistorial(root, app) {
   if (filter === 'mercado') root.append(state.histOnlyErrors ? marketPanel(t.byMarketErrores, sport, true) : marketPanel(t.byMarket, sport));
   if (filter === 'errores') root.append(erroresGridPanel(app, t.erroresGrid, sport));
   if (filter === 'nivel') root.append(levelPanel(app, t));
-  if (filter === 'vs') root.append(vsPanel(app, t, sport));
   if (DRAW_VIEWS.has(filter)) root.append(viewDrawPanel(app, filter));
   // Random Bets: solo los días con sorteos; errores por combinación, solo los días que los tienen.
   const shown = filter === 'random' ? dates.filter((d) => index.days[d].random?.n) : filter === 'errores' ? dates.filter((d) => index.days[d].erroresGrid) : dates;
@@ -1173,10 +1091,9 @@ export function renderHistorial(root, app) {
     const open = state.openDays.has(date);
     const byMethod = filter === 'ambos' || filter === 'mercado' ? () => true : (id) => filter === id;
     const pm = state.pickMethod;
-    const lines = filter === 'nivel' ? (s.methods?.[pm] ? [[SHORT[pm], s.methods[pm]]] : []) : ['random', 'errores', 'vs'].includes(filter) ? [] : s.methods ? METHODS.filter(([id]) => s.methods[id] && byMethod(id)).map(([id]) => [SHORT[id], s.methods[id]]) : [['', s]];
+    const lines = filter === 'nivel' ? (s.methods?.[pm] ? [[SHORT[pm], s.methods[pm]]] : []) : ['random', 'errores'].includes(filter) ? [] : s.methods ? METHODS.filter(([id]) => s.methods[id] && byMethod(id)).map(([id]) => [SHORT[id], s.methods[id]]) : [['', s]];
     const markets = filter === 'mercado' ? marketChips(state.histOnlyErrors ? s.byMarketErrores : s.byMarket, sport) : [];
     const combos = filter === 'errores' ? gridChips(s.erroresGrid, sport, gridSelected(state.grid)) : [];
-    const sides = filter === 'vs' ? vsChips(s.methods?.[pm]?.vs, state.histLevel, sport) : [];
     const head = h(
       'button',
       { class: 'day-head', onclick: () => app.toggleDay(date) },
@@ -1196,7 +1113,7 @@ export function renderHistorial(root, app) {
             m.staked ? money(m.profit) : null,
           ),
         ),
-        s.errores?.n && !['random', 'nivel', 'vs'].includes(filter)
+        s.errores?.n && !['random', 'nivel'].includes(filter)
           ? h(
               'span',
               { class: 'day-line' },
@@ -1208,7 +1125,6 @@ export function renderHistorial(root, app) {
           : null,
         markets.length ? h('span', { class: 'day-line' }, h('b', {}, state.histOnlyErrors ? 'Errores de cuota por mercado' : 'Por mercado'), ...markets) : null,
         combos.length ? h('span', { class: 'day-line' }, h('b', {}, 'Por combinación'), ...combos) : null,
-        sides.length ? h('span', { class: 'day-line' }, h('b', {}, `vs · ${SHORT[pm]}`), ...sides) : null,
         s.random?.n && filter === 'random'
           ? h(
               'span',
@@ -1235,8 +1151,6 @@ export function renderHistorial(root, app) {
               ? [state.dayCache.has(date) ? erroresGridBody(app, date, day, s, sport, okStatus) : loading]
               : filter === 'nivel'
                 ? [state.dayCache.has(date) ? levelDayBody(app, date, day, sport, okStatus) : loading]
-                : filter === 'vs'
-                  ? [state.dayCache.has(date) ? vsDayBody(app, date, day, sport) : loading]
             : [dayTablesFold(app, date, s, filter), state.dayCache.has(date) ? dayBody(app, date, day, filter, sport) : loading];
       box.append(h('div', { class: 'day-body' }, state.dayCache.has(date) ? foldAllBar() : null, body));
     }

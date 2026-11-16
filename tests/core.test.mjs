@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { byEdge, byLeague, byLine, byPair, byProb, byRepeat, bySide, byType, coreBets, coreStats, hitOf, lineLabel, lineName, MAX_LINES, probBets, probOf, probStats, roiOf, sideRows } from '../docs/js/core.js';
+import { byEdge, byLeague, byPair, byProb, byRepeat, bySide, byType, coreBets, coreStats, hitOf, lineLabel, MAX_LINES, probBets, probOf, probStats, roiOf, sideRows } from '../docs/js/core.js';
 import { coreEntry, coreSig, daySummary } from '../docs/js/history.js';
 
 const ev = (id, sport, league, country) => ({ id, sport, league, country, home: 'A', away: 'B', start: 1 });
@@ -70,15 +70,6 @@ test('coreBets y agrupaciones: global, por origen, liga, línea y repeticiones',
   const err = coreBets(days, { origin: 'errores' });
   assert.deepEqual(byRepeat(err, 'rn').rows.map((r) => r.bets.length), [0, 1, 0]);
   assert.deepEqual(byRepeat(err, 'rl').rows.map((r) => r.bets.length), [0, 1, 0]);
-});
-
-test('lineName y byLine: la línea de la visita en los hándicaps es la contraria', () => {
-  assert.equal(lineName('OU', 'over', 2.5), 'Más 2.5');
-  assert.equal(lineName('HCP', 'home', -0.5), 'Local −0.5');
-  assert.equal(lineName('HCP', 'away', -3.5), 'Visita +3.5');
-  assert.equal(lineName('BTTS', 'yes', null), 'Sí');
-  const b = (sel, line) => ({ market: 'HCP', sel, line });
-  assert.deepEqual(byLine([b('away', 2.5), b('away', -3.5), b('home', 1.5), b('home', -1.5)]).map((g) => g.name), ['Local −1.5', 'Local +1.5', 'Visita −2.5', 'Visita +3.5']);
 });
 
 test('sideRows: los dos lados en columnas, cada liga con sus líneas y rangos si son muchas', () => {

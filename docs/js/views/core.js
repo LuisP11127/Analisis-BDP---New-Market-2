@@ -1,8 +1,8 @@
 // Pestaña "Core": aciertos de todo lo guardado en el historial desde el 18/10, de un día o
 // de todos juntos. Cuatro secciones: todas las apuestas por tipo de mercado (global), los
-// errores de cuota (por mercado y liga, por lado, por línea y por número de repeticiones),
-// las apuestas con valor (por mercado y liga, por lado y por línea) y todas por liga.
-import { byEdge, byLeague, byLine, byPair, byPlayerSide, byPosition, byProb, byRepeat, byStarter, byType, clvBeatOf, clvOf, coreBets, coreStats, FEW, hitOf, MAX_LINES, meanOddsOf, playerBets, probBets, probStats, REPEAT_FROM, resolvedOf, roiOf, sideName, sideRows } from '../core.js';
+// errores de cuota (por mercado y liga, por lado y por número de repeticiones), las
+// apuestas con valor (por mercado y liga y por lado) y todas por liga.
+import { byEdge, byLeague, byPair, byPlayerSide, byPosition, byProb, byRepeat, byStarter, byType, clvBeatOf, clvOf, coreBets, coreStats, FEW, hitOf, MAX_LINES, meanOddsOf, playerBets, probBets, probStats, REPEAT_FROM, resolvedOf, roiOf, sideName, sideRows } from '../core.js';
 import { CORE_FROM } from '../history.js';
 import { ACTIVE_SPORTS, sportOf } from '../sports.js';
 import { fmtDay, h, pct } from '../util.js';
@@ -20,19 +20,16 @@ const DIVISIONS = {
     ['mercado', 'Por tipo de mercado'],
     ['liga', 'Por mercado y liga'],
     ['lado', 'Por lado (Más/Menos, Sí/No…)'],
-    ['linea', 'Por línea'],
   ],
   errores: [
     ['liga', 'Por mercado y liga'],
     ['lado', 'Por lado (Más/Menos, Sí/No…)'],
-    ['linea', 'Por línea'],
     ['rn', 'Repetidos en últimos 5, 10 y 15'],
     ['rl', 'Repetidos en Alta, Media y Baja'],
   ],
   valor: [
     ['liga', 'Por mercado y liga'],
     ['lado', 'Por lado (Más/Menos, Sí/No…)'],
-    ['linea', 'Por línea'],
   ],
   jugadores: [
     ['posicion', 'Por posición'],
@@ -222,7 +219,6 @@ function sideFolds(app, key, bets) {
   });
 }
 
-const lineRows = (t) => byLine(t.bets).map((g) => row(g.name, g.bets));
 const leagueRows = (t) => byLeague(t.bets).map((g) => row(leagueLabel(g), g.bets));
 
 // Errores de cuota por número de veces: todos juntos y en cada tipo de mercado.
@@ -601,7 +597,6 @@ function sectionBody(app, bets) {
   if (section === 'pct') return pctSection(app, bets);
   const total = table('', [row('Total', bets, 'total')]);
   if (section === 'global' && d === 'mercado') return [table('Tipo de mercado', [...byType(bets).map((t) => row(typeName(t), t.bets)), row('Total', bets, 'total')])];
-  if (d === 'linea') return [total, foldAllBar(), ...typeFolds(app, key, bets, lineRows, 'Línea')];
   if (d === 'liga') return [total, foldAllBar(), ...typeFolds(app, key, bets, leagueRows, 'Liga')];
   if (d === 'lado') {
     const all = h('button', { class: 'btn small ghost', onclick: () => app.setCore({ splitAll: !app.state.core.splitAll, split: [] }) }, app.state.core.splitAll ? 'Agrupar todo en rangos' : 'Separar todas las líneas');

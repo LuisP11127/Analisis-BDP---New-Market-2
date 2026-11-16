@@ -603,7 +603,7 @@ async function withoutExtension(browser, errors) {
   );
   check(
     'Core: guarda la lista del día y suma picks, con valor y errores de cuota',
-    coreRows.length > 0 && coreRows.every((r) => r[6] !== 'p') && /^Total ?\d+/.test(coreTotal.trim()) && coreSections.join() === 'Aciertos por tipo de mercado,Errores de cuota,Con valor,Por liga,% de la apuesta,Jugadores' && /^% del modelo\|Resueltas\|Acertadas\|Falladas\|% del modelo\|% real\|Diferencia\|Pendientes$/.test(pctHead) && pctDots > 0 && /^Liga\|Apuestas\|Acertadas\|Falladas\|%\|Cuota media\|Ganancia\|ROI\|CLV\|> cuota final\|Pendientes$/.test(coreLeagueHead) && /Liga 1/.test(coreLeagueRow) && coreLeagueMarkets > 0 && coreDivs.join() === 'Por mercado y liga,Por lado (Más/Menos, Sí/No…),Por línea,Repetidos en últimos 5, 10 y 15,Repetidos en Alta, Media y Baja' && globalDivs.join() === 'Por tipo de mercado,Por mercado y liga,Por lado (Más/Menos, Sí/No…),Por línea' && /^Liga \/ línea\|(Más\|%\|Menos|Sí\|%\|No|Local\|%\|Visita)\|%\|Total/.test(sideHeadText),
+    coreRows.length > 0 && coreRows.every((r) => r[6] !== 'p') && /^Total ?\d+/.test(coreTotal.trim()) && coreSections.join() === 'Aciertos por tipo de mercado,Errores de cuota,Con valor,Por liga,% de la apuesta,Jugadores' && /^% del modelo\|Resueltas\|Acertadas\|Falladas\|% del modelo\|% real\|Diferencia\|Pendientes$/.test(pctHead) && pctDots > 0 && /^Liga\|Apuestas\|Acertadas\|Falladas\|%\|Cuota media\|Ganancia\|ROI\|CLV\|> cuota final\|Pendientes$/.test(coreLeagueHead) && /Liga 1/.test(coreLeagueRow) && coreLeagueMarkets > 0 && coreDivs.join() === 'Por mercado y liga,Por lado (Más/Menos, Sí/No…),Repetidos en últimos 5, 10 y 15,Repetidos en Alta, Media y Baja' && globalDivs.join() === 'Por tipo de mercado,Por mercado y liga,Por lado (Más/Menos, Sí/No…)' && /^Liga \/ línea\|(Más\|%\|Menos|Sí\|%\|No|Local\|%\|Visita)\|%\|Total/.test(sideHeadText),
     `${coreRows.length} filas · ${coreTotal} · ${coreSections.join()} · ${coreLeagueHead} · ${coreLeagueRow} · ${coreLeagueMarkets} mercados · ${pctHead} · ${pctDots} puntos · ${globalDivs.join()} · ${sideHeadText} · ${coreDivs.join()}`,
   );
   await page.click('.tabs button[data-tab="historial"]');
@@ -742,34 +742,11 @@ async function withoutExtension(browser, errors) {
     `Est.: ${estLevels.join(', ')} (esperado ${levelsOf('estadistico').join(', ')}) · Red: ${rnLevels.join(', ')} (esperado ${levelsOf('red_neuronal').join(', ')})`,
   );
   await page.locator('#tab-historial .level-panel').screenshot({ path: path.join(OUT, '12g-celular-nivel-de-confianza.png') });
-  // vs: Más/Menos, Sí/No y Local/Visita del método elegido (el mismo de la otra vista), en general,
-  // por tipo de mercado y en cada día, con el filtro de nivel.
-  await page.click('#tab-historial .day-views button:text-is("vs")');
-  await page.click('#tab-historial .bet-filters button:text-is("Todos")');
-  const vsMethod = await page.$eval('#tab-historial .vs-panel select', (e) => e.value);
-  const vsPanelText = (await page.textContent('#tab-historial .vs-panel')).replace(/\s+/g, ' ');
-  const vsBlocks = await page.$$eval('.day-body > .vs-block', (els) => els.map((e) => `${e.querySelector('summary .fold-name').textContent}|${e.querySelectorAll('li').length}`));
-  const vsBets = hist.dayBets(savedDay, 'red_neuronal').filter((b) => hist.sideOf(b) && hist.isCurrentMarket(b));
-  const expectedVs = hist.SIDES.map(([id, name]) => [name, vsBets.filter((b) => hist.sideOf(b) === id).length]).filter(([, n]) => n).map(([name, n]) => `${name}|${n}`);
+  // "vs" ya no está entre las vistas de cada día, y el resumen no guarda los lados.
+  const dayViews = await page.$$eval('#tab-historial .day-views button', (els) => els.map((e) => e.textContent.trim()));
   const savedIndex = JSON.parse(repo.get('docs/data/historial/index.json').text).days[DAY];
-  const indexSides = hist.sidesOf(hist.addSides(hist.addSides({}, savedIndex.methods.red_neuronal.vs?.main), savedIndex.methods.red_neuronal.vs?.baja));
-  const vsChipsShown = await page.$$eval('.day-line:has(b:text("vs ·")) .chip', (els) => els.map((e) => e.textContent.split(' ')[0]));
-  const vsDayRows = await page.$$eval('.day-body .vs-day tbody tr', (els) => els.length);
-  check(
-    'vs: Más/Menos, Sí/No y Local/Visita en general, por tipo de mercado y en cada día',
-    vsMethod === 'red_neuronal' &&
-      /En general/.test(vsPanelText) &&
-      /por tipo de mercado/.test(vsPanelText) &&
-      expectedVs.length > 0 &&
-      JSON.stringify(vsBlocks) === JSON.stringify(expectedVs) &&
-      JSON.stringify(vsChipsShown) === JSON.stringify(hist.SIDES.filter(([id]) => indexSides[id]?.n).map(([, name]) => name)) &&
-      vsDayRows > 0 &&
-      (await page.$$('.day-line:has(b:text("Errores de cuota"))')).length === 0 &&
-      !(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)),
-    `${vsMethod} · día: ${vsBlocks.join(', ')} (esperado ${expectedVs.join(', ')}) · chips ${vsChipsShown.join(', ')} · ${vsPanelText.slice(0, 200)}`,
-  );
-  await page.locator('#tab-historial .vs-panel').screenshot({ path: path.join(OUT, '12h-celular-vs.png') });
-  await page.locator('#tab-historial .day').first().screenshot({ path: path.join(OUT, '12i-celular-vs-dia.png') });
+  check('Historial sin la vista vs', !dayViews.includes('vs') && dayViews.includes('Nivel de confianza') && savedIndex.methods.red_neuronal.vs === undefined, dayViews.join(', '));
+  await page.click('#tab-historial .day-views button:text-is("Todos")');
   await page.click('#tab-historial .bet-filters button:text-is("Sin Baja")');
   const index = JSON.parse(repo.get('docs/data/historial/index.json').text).days[DAY];
   check('el resumen guarda los resultados de cada método', index.methods.estadistico.won + index.methods.estadistico.lost > 0 && index.methods.red_neuronal.won + index.methods.red_neuronal.lost > 0, JSON.stringify(index.methods).slice(0, 160));

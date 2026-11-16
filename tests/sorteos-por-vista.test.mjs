@@ -43,10 +43,8 @@ test('sorteo de una vista: los picks del método, del nivel y del deporte elegid
   assert.ok(!randomPool(day, NOW, { view: 'ambos' }).some((b) => b.from.includes('errores')));
 });
 
-test('sorteo de una vista: nivel de confianza, lado (vs) y tipo de mercado', () => {
+test('sorteo de una vista: nivel de confianza y tipo de mercado', () => {
   assert.deepEqual(keys(randomPool(day, NOW, { view: 'nivel', method: 'red_neuronal', level: 'moderada' })), ['e1|OU|over']);
-  assert.deepEqual(keys(randomPool(day, NOW, { view: 'vs', method: 'estadistico', side: 'under', level: 'todos' })), ['e3|OU|under']);
-  assert.deepEqual(keys(randomPool(day, NOW, { view: 'vs', method: 'estadistico', side: 'todos', level: 'todos', sport: 'basketball' })), ['e3|HCP|home', 'e3|OU|under']);
   // Por tipo de mercado: los picks y los errores de cuota de ese tipo.
   const btts = randomPool(day, NOW, { view: 'mercado', type: 'football|BTTS' });
   assert.deepEqual(keys(btts), ['e2|BTTS|no', 'e5|BTTS|yes']);
@@ -64,6 +62,7 @@ test('sorteo de una vista: errores de cuota de una de las 18 combinaciones y su 
 
 test('sorteo de una vista: lo elegido en palabras y por tipo de sorteo en el resumen', () => {
   assert.equal(drawLabel({ view: 'errores', combo: 'split|5|alta', sport: 'basketball' }), 'Errores de cuota · Últimos 5 · Exigencia Alta · Lugar: Local / Visita · Básquet');
+  // Los sorteos de "vs" guardados antes de quitar esa vista siguen con su nombre.
   assert.equal(drawLabel({ view: 'vs', method: 'red_neuronal', side: 'under', level: 'sinbaja' }), 'vs · Red neuronal · Menos · Sin Baja');
   assert.equal(drawLabel({ view: 'nivel', method: 'estadistico', level: 'moderada_alta' }), 'Nivel de confianza · Estadístico · Moderada-alta');
   assert.equal(drawLabel({ view: 'mercado', type: 'football|BTTS' }), 'Por tipo de mercado · Fútbol: Ambos equipos anotan');

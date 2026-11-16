@@ -322,10 +322,6 @@ autorizadas).
   lista desplegable —Estadístico o Red neuronal—, de todos los deportes juntos:
   arriba, resueltas, aciertos, ganancia y ROI de Alta, Moderada-alta, Moderada y
   Baja en todos los días; en cada día, un bloque por nivel con sus apuestas),
-  **vs** (los picks del método elegido por lado: Más frente a Menos, Sí frente a
-  No y Local frente a Visita —hándicap, también de córners, y ganador—; arriba, en
-  general y por tipo de mercado de fútbol y de básquet en todos los días; en cada
-  día, su tabla y un bloque por lado; sigue los filtros de nivel y de deporte),
   **Por tipo de mercado** (las apuestas del día de los dos
   métodos y los errores de cuota, una vez cada una, agrupadas por mercado —goles,
   ambos anotan, córners, tarjetas, cada estadística de jugador...— con los
@@ -379,8 +375,8 @@ autorizadas).
   / visita*, *Posición y titular / suplente* y *Titular / suplente y local / visita*;
   arriba, el total, y debajo, lo mismo en cada estadística). Las tres primeras tienen *Por mercado y liga*, *Por lado* (los
   dos lados de cada mercado en columnas: Más/Menos, Sí/No, Local/Visita; cada liga
-  con sus líneas debajo, en rangos si tiene más de 8, con un botón para separarlas)
-  y *Por línea*; la global, además, *Por tipo de mercado*. Los errores de cuota
+  con sus líneas debajo, en rangos si tiene más de 8, con un botón para separarlas);
+  la global, además, *Por tipo de mercado*. Los errores de cuota
   tienen también *Repetidos en últimos 5, 10 y 15* y *Repetidos en Alta, Media y Baja* (desde el 23/10, cuando empezaron a
   guardarse todas las combinaciones). Columnas: resueltas, acierto, cuota media,
   ganancia, ROI y pendientes; en gris, las filas con menos de 10 resueltas. Para no
@@ -401,10 +397,9 @@ autorizadas).
   y ROI (a 1 u cada una), en total, por tipo de sorteo y por deporte, y la pestaña
   *Random Bets* del detalle de cada día muestra los sorteos.
   **Sorteo de cada vista**: cada vista del detalle (Ambos, Estadístico, Red
-  neuronal, Nivel de confianza, vs, Por tipo de mercado y Errores de cuota) tiene
+  neuronal, Nivel de confianza, Por tipo de mercado y Errores de cuota) tiene
   su bloque *Sorteo de esta vista* con sus listas desplegables: nivel y deporte;
-  en Nivel de confianza y vs, del método elegido en la vista (en vs, también el
-  lado); en Por tipo de mercado, el tipo; en Errores de cuota, lugar, partidos
+  en Nivel de confianza, del método elegido en la vista; en Por tipo de mercado, el tipo; en Errores de cuota, lugar, partidos
   (últimos 5, 10 o 15) y exigencia. Sortea igual que Random Bets, pero solo entre
   las apuestas por jugar del día que cumplen lo elegido, y se guarda con lo
   elegido ("Errores de cuota · Últimos 10 · Exigencia Media · Lugar: Todos"). Todos

@@ -36,7 +36,7 @@ export const dayPath = (date) => `data/historial/${date}.json`;
 export const rowsPath = (month) => `data/entrenamiento/${month}.json`;
 
 const METHOD_NAME = { estadistico: 'estadístico', red_neuronal: 'red neuronal', red_unica: 'RN All' };
-const SUMMARY_VERSION = 8; // 8: sin las apuestas de cuota menor a 1.5; 7: errores de cuota por tipo de mercado; 3: nivel Baja fuera de los totales; 4: por tipo de mercado; 5: sin los mercados que ya no se analizan; 6: lados de cada tipo de mercado (vs) (los anteriores se recalculan)
+const SUMMARY_VERSION = 9; // 9: sin los lados (vs), que ya no se muestran; 8: sin las apuestas de cuota menor a 1.5; 7: errores de cuota por tipo de mercado; 3: nivel Baja fuera de los totales; 4: por tipo de mercado; 5: sin los mercados que ya no se analizan; 6: lados de cada tipo de mercado (vs) (los anteriores se recalculan)
 
 // Versiones del análisis: los resultados de una no dicen nada de otra (otras líneas,
 // otro modelo), así que el Historial cuenta por defecto desde la actual. `from`: primer
@@ -506,62 +506,6 @@ export function betAverage(market, factors = [], sel = 'home') {
 // Orden de las apuestas de un partido: por tipo de mercado (el de la lista) y por texto.
 export const compareBets = (a, b) => compareTypes(marketTypeOf(a.sport, a.market), marketTypeOf(b.sport, b.market)) || String(a.label).localeCompare(String(b.label), 'es');
 
-// ---- "vs": Más/Menos, Sí/No y Local/Visita ----
-
-// Lado de una apuesta: Más o Menos (Más/Menos, también de jugador), Sí o No (ambos
-// anotan) y Local o Visita (hándicap, también de córners, y ganador). Las demás
-// selecciones (empate...) no tienen lado.
-export const SIDES = [
-  ['over', 'Más'],
-  ['under', 'Menos'],
-  ['yes', 'Sí'],
-  ['no', 'No'],
-  ['home', 'Local'],
-  ['away', 'Visita'],
-];
-const SIDE_IDS = new Set(SIDES.map(([id]) => id));
-export const sideOf = (b) => (SIDE_IDS.has(b?.sel) ? b.sel : null);
-
-// Resultados por lado de cada tipo de mercado: { 'football|OU': { over: stats, under: stats }, ... }.
-export function sideStats(bets = []) {
-  const out = {};
-  for (const b of bets) {
-    const side = sideOf(b);
-    if (!side || !countsInStats(b)) continue;
-    addResult(((out[marketTypeOf(b.sport, b.market).key] ||= {})[side] ||= emptyStats()), b.status, b.odds);
-  }
-  return out;
-}
-
-// En el resumen de cada día, cada resultado de "vs" va como [n, ganadas, perdidas,
-// nulas, pendientes, ganancia, apostadas] (el índice ocupa menos).
-const packStats = (s) => [s.n, s.won, s.lost, s.void, s.pending, Math.round(s.profit * 1000) / 1000, s.staked];
-const unpackStats = (a) => (Array.isArray(a) ? { n: a[0], won: a[1], lost: a[2], void: a[3], pending: a[4], profit: a[5], staked: a[6] } : a || emptyStats());
-const packSides = (byMarket) => Object.fromEntries(Object.entries(byMarket).map(([key, sides]) => [key, Object.fromEntries(Object.entries(sides).map(([side, s]) => [side, packStats(s)]))]));
-
-// Suma de resultados por lado de cada tipo de mercado (de varios días o de los dos
-// grupos de nivel), guardados o no como [n, ganadas...].
-export function addSides(into = {}, from = {}) {
-  for (const [key, sides] of Object.entries(from || {})) {
-    for (const [side, s] of Object.entries(sides)) {
-      const t = ((into[key] ||= {})[side] ||= emptyStats());
-      const u = unpackStats(s);
-      for (const k of Object.keys(t)) t[k] += u[k] || 0;
-    }
-  }
-  return into;
-}
-
-// Lados de todos los tipos de mercado (o de los de un deporte): { over: stats, ... }.
-export function sidesOf(byMarket = {}, sport = 'todos') {
-  const out = {};
-  for (const [key, sides] of Object.entries(byMarket)) {
-    if (sport !== 'todos' && !key.startsWith(`${sport}|`)) continue;
-    addSides(out, { all: sides });
-  }
-  return out.all || {};
-}
-
 // Resultados de una lista de apuestas a 1 u cada una: { n, won, lost, void, pending, profit, staked }.
 export function statsOf(bets = []) {
   const s = emptyStats();
@@ -600,10 +544,7 @@ export function daySummary(day) {
     // "Con valor": aparte de los picks y de sus totales.
     for (const p of valuePicks.values()) if (countsInStats(p)) addResult(m.valor, p.status, p.odds);
     for (const k of valueCombos.values()) if (k.legs.every(isCurrentMarket)) addResult(m.valorCombos, k.status, k.odds);
-    // "vs": por lado de cada tipo de mercado, aparte los de nivel Baja.
-    const list = [...picks.values()];
-    m.vs = { main: packSides(sideStats(list.filter((p) => p.level !== 'baja'))), baja: packSides(sideStats(list.filter((p) => p.level === 'baja'))) };
-    const { byLevel: _levels, combos: _combos, valor: _valor, valorCombos: _valorCombos, vs: _vs, ...plain } = m;
+    const { byLevel: _levels, combos: _combos, valor: _valor, valorCombos: _valorCombos, ...plain } = m;
     out.byMethod[method] = plain;
   }
   // Errores de cuota: aparte de los métodos y de los totales de picks, también por deporte.
@@ -881,9 +822,6 @@ export function totals(index, { from = null } = {}) {
       add(t.valor, m.valor || {});
       add(t.valorCombos, m.valorCombos || {});
       for (const [k, v] of Object.entries(m.byLevel || {})) add((t.byLevel[k] ||= emptyStats()), v);
-      t.vs ||= { main: {}, baja: {} };
-      addSides(t.vs.main, m.vs?.main);
-      addSides(t.vs.baja, m.vs?.baja);
     }
   }
   return out;
@@ -1203,7 +1141,7 @@ export async function updateResults({ onProgress = () => {} } = {}) {
 
 // Tipos de sorteo: el general (Random Bets, todo lo del día) y el de cada vista del
 // detalle de cada día, con lo elegido en ella (scope: { view, sport, level, method,
-// side, type, combo }).
+// type, combo }). "vs" ya no existe como vista; queda para nombrar sus sorteos guardados.
 export const RANDOM_ORIGINS = { estadistico: 'Estadístico', red_neuronal: 'Red neuronal', red_unica: 'RN All', errores: 'Error de cuota' };
 export const DRAW_KINDS = { general: 'General', ambos: 'Ambos', estadistico: 'Estadístico', red_neuronal: 'Red neuronal', red_unica: 'RN All', nivel: 'Nivel de confianza', vs: 'vs', mercado: 'Por tipo de mercado', errores: 'Errores de cuota' };
 export const drawKind = (r) => (DRAW_KINDS[r?.scope?.view] ? r.scope.view : 'general');
@@ -1238,7 +1176,7 @@ export function drawLabel(scope) {
 // Apuestas del día que se pueden sortear, pendientes y de partidos que todavía no
 // empiezan. Sin scope (el general): los picks de cada método (lo último de cada
 // mercado, de todos los niveles) y los errores de cuota. Con scope, las de la vista:
-// los picks de un método o de los dos (con su nivel, deporte, lado o tipo de mercado),
+// los picks de un método o de los dos (con su nivel, deporte o tipo de mercado),
 // los de un tipo de mercado (también errores de cuota) o los errores de cuota de una de
 // las 18 combinaciones. Una vez cada una: si dos métodos (o un método y un error de
 // cuota) mandaron la misma, cuenta una vez, con la mejor cuota y de dónde salió.
@@ -1281,12 +1219,11 @@ export function randomPool(day, now = Date.now(), scope = null) {
     for (const e of day?.erroresGrid || []) if (e.combos?.[scope.combo]) add(e, 'errores');
     return [...pool.values()];
   }
-  const only = ['estadistico', 'red_neuronal', 'red_unica'].includes(view) ? view : ['nivel', 'vs'].includes(view) ? scope.method : null;
+  const only = ['estadistico', 'red_neuronal', 'red_unica'].includes(view) ? view : view === 'nivel' ? scope.method : null;
   for (const [method, { picks }] of latestByMethod(day || {})) {
     if (only && method !== only) continue;
     for (const p of picks.values()) {
       if (!levelOk(p.level, scope?.level)) continue;
-      if (view === 'vs' && !(sideOf(p) && isCurrentMarket(p) && (!scope.side || scope.side === 'todos' || sideOf(p) === scope.side))) continue;
       if (view === 'mercado' && !ofType(p)) continue;
       add(p, method);
     }

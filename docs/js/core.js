@@ -107,30 +107,6 @@ const fmtLine = (x, sign) => {
   return `${sign && v > 0 ? '+' : ''}${String(v).replace('-', '−')}`;
 };
 
-// Nombre de un lado y su línea: "Más 2.5", "Local +0.5", "Visita −0.5", "Sí". En los
-// hándicaps la línea guardada es la del local: la de la visita es la contraria.
-export function lineName(market, sel, line) {
-  const side = SIDE_NAME[sel] || sel;
-  if (line == null || line === '') return side;
-  const handicap = /^HCP/.test(String(market));
-  const value = handicap && sel === 'away' ? -line : line;
-  return `${side} ${fmtLine(value, handicap)}`;
-}
-
-// Por lado y línea (dentro de un tipo de mercado): Más antes que Menos, líneas de menor a mayor.
-export function byLine(bets) {
-  const groups = new Map();
-  for (const b of bets) {
-    const key = `${b.sel}|${b.line ?? ''}`;
-    // Línea como se ve (en los hándicaps de la visita, la contraria a la guardada).
-    const shown = b.line == null ? null : /^HCP/.test(String(b.market)) && b.sel === 'away' ? -b.line : b.line;
-    if (!groups.has(key)) groups.set(key, { key, sel: b.sel, line: shown, name: lineName(b.market, b.sel, b.line), bets: [] });
-    groups.get(key).bets.push(b);
-  }
-  const sideRank = (s) => (SIDE_ORDER.includes(s) ? SIDE_ORDER.indexOf(s) : SIDE_ORDER.length);
-  return [...groups.values()].sort((a, b) => sideRank(a.sel) - sideRank(b.sel) || String(a.sel).localeCompare(String(b.sel)) || (a.line ?? -Infinity) - (b.line ?? -Infinity));
-}
-
 // Errores de cuota por número de veces: en cuántos de los últimos 5, 10 y 15 salió (rn) o en
 // cuántas exigencias (rl: 1 = solo Baja, 2 = Baja y Media, 3 = las tres). Sin dato: días
 // antes del 23/10, que solo guardaron una combinación.

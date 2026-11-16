@@ -67,9 +67,9 @@ const app = {
     folds: new Map(), // bloques del detalle de cada día abiertos o cerrados a mano (id → abierto)
     // Historial, vista "Errores de cuota": lugar de la tabla de 3 × 3 y combinaciones que se ven en cada día.
     grid: { venue: 'all', n: 'todos', level: 'todas' },
-    pickMethod: 'estadistico', // Historial, vistas "Nivel de confianza" y "vs": método elegido
+    pickMethod: 'estadistico', // Historial, vista "Nivel de confianza": método elegido
     // Historial: lo elegido en el sorteo de cada vista del detalle (history.randomPool, scope).
-    draw: { sport: 'todos', level: 'todos', side: 'todos', type: '', venue: 'all', n: '10', exig: 'media' },
+    draw: { sport: 'todos', level: 'todos', type: '', venue: 'all', n: '10', exig: 'media' },
     index: null,
     network: null,
     openDays: new Set(),
