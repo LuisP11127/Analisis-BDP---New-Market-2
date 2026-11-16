@@ -248,6 +248,7 @@ export async function saveAnalysis(input) {
   const stored = results.map(compactAnalysis);
   const ids = new Set(stored.map((a) => a.id));
   const withErrors = results.find((r) => Array.isArray(r.errores));
+  const withSelector = results.find((r) => r.selector);
   const names = results.map((r) => METHOD_NAME[r.method]).join(' y ');
   // Sobre lo último guardado (otro dispositivo pudo guardar otro análisis del mismo día).
   const day = await store.update(
@@ -259,6 +260,7 @@ export async function saveAnalysis(input) {
       const casas = mergeHouses(next.casas, results.find((r) => r.houses));
       if (casas) next.casas = casas;
       if (withErrors?.erroresGrid?.length) next.erroresGrid = mergeTracked(next.erroresGrid, withErrors.erroresGrid, Object.keys(withErrors.events || {}));
+      if (withSelector) next.selector = mergeSelector(next.selector, withSelector.selector);
       return next;
     },
     `Historial: análisis ${names} del ${date}`,
@@ -590,9 +592,12 @@ export function daySummary(day) {
       for (const b of errors) addResult((out.byMarketErrores[marketTypeOf(b.sport, b.market).key] ||= emptyStats()), b.status, b.odds);
     }
   }
+  // Selector: las elegidas tal cual y las inversas, por separado, en General y Por línea.
+  if (selectorBetsOf(day).length) out.selector = Object.fromEntries(SELECTOR_SECTIONS.map(([id]) => [id, selectorStats(day.selector[id])]));
   const valorPending = Object.values(out.methods).reduce((n, m) => n + m.valor.pending + m.valorCombos.pending, 0);
   const gridPending = (day.erroresGrid || []).filter((e) => e.status === 'pending').length;
-  out.pendingAll = out.pending + out.combos.pending + (out.byLevel.baja?.pending || 0) + (out.errores?.pending || 0) + (out.random?.pending || 0) + valorPending + gridPending;
+  const selectorPending = selectorBetsOf(day).filter((b) => b.status === 'pending').length;
+  out.pendingAll = out.pending + out.combos.pending + (out.byLevel.baja?.pending || 0) + (out.errores?.pending || 0) + (out.random?.pending || 0) + valorPending + gridPending + selectorPending;
   return out;
 }
 
@@ -662,6 +667,8 @@ export const CORE_ORIGINS = ['picks', 'valor', 'errores'];
 const CORE_STATUS = { won: 'w', lost: 'l', void: 'v', pending: 'p', half_won: 'hw', half_lost: 'hl' };
 export const CORE_STATUS_OF = Object.fromEntries(Object.entries(CORE_STATUS).map(([k, v]) => [v, k]));
 const leagueName = (name) => String(name || '').split(' - ')[0].trim();
+// País y liga de un partido como los agrupa Core ("ESPAÑA|LaLiga EA Sports").
+export const coreLeagueOf = (ev = {}) => ({ country: ev.country || '', league: leagueName(ev.league) });
 const resolvedStatus = (s) => s !== 'pending';
 
 // Firma del resumen del día: si cambia (nuevas apuestas o resultados), la lista de Core se rehace.
@@ -792,7 +799,7 @@ export async function saveCore(entries) {
 // niveles y combinadas), en conjunto, errores de cuota (también los de cada
 // combinación de lugar, partidos y exigencia), Random Bets y tipo de mercado.
 export function totals(index, { from = null } = {}) {
-  const out = { all: emptyStats(), byLevel: {}, byMethod: {}, combos: emptyStats(), methods: {}, errores: { ...emptyStats(), bySport: {} }, erroresGrid: {}, random: { ...emptyStats(), bySport: {}, byKind: {} }, byMarket: {}, byMarketErrores: {} };
+  const out = { all: emptyStats(), byLevel: {}, byMethod: {}, combos: emptyStats(), methods: {}, errores: { ...emptyStats(), bySport: {} }, erroresGrid: {}, random: { ...emptyStats(), bySport: {}, byKind: {} }, byMarket: {}, byMarketErrores: {}, selector: Object.fromEntries(SELECTOR_SECTIONS.map(([id]) => [id, { elegir: emptyStats(), inversa: emptyStats() }])) };
   const add = (a, b) => {
     for (const k of Object.keys(emptyStats())) a[k] += b[k] || 0;
   };
@@ -815,6 +822,7 @@ export function totals(index, { from = null } = {}) {
     for (const [k, v] of Object.entries(s.byMarketErrores || {})) add((out.byMarketErrores[k] ||= emptyStats()), v);
     for (const [k, v] of Object.entries(s.byLevel || {})) add((out.byLevel[k] ||= emptyStats()), v);
     for (const [k, v] of Object.entries(s.byMethod || {})) add((out.byMethod[k] ||= emptyStats()), v);
+    for (const [id] of SELECTOR_SECTIONS) for (const kind of ['elegir', 'inversa']) add(out.selector[id][kind], s.selector?.[id]?.[kind] || {});
     for (const [method, m] of Object.entries(s.methods || {})) {
       const t = (out.methods[method] ||= methodStats());
       add(t, m);
@@ -897,6 +905,7 @@ function settleDay(day, results, now) {
   }
   for (const e of [...(day.errores || []), ...(day.erroresGrid || [])]) if (resolveLeg(e, results, now)) (resolved++, (changed = true));
   for (const b of randomBetsOf(day)) if (resolveLeg(b, results, now)) (resolved++, (changed = true));
+  for (const b of selectorBetsOf(day)) if (resolveLeg(b, results, now)) changed = true; // copias de picks: ya contados
   return { resolved, changed };
 }
 
@@ -936,6 +945,7 @@ const legsOfDay = (day) => [
   ...(day.errores || []),
   ...(day.erroresGrid || []),
   ...randomBetsOf(day),
+  ...selectorBetsOf(day),
 ];
 
 export async function updateResults({ onProgress = () => {} } = {}) {
@@ -1135,6 +1145,55 @@ export async function updateResults({ onProgress = () => {} } = {}) {
   // estos resultados y los partidos históricos.
   onProgress('Listo', 1);
   return { checked: list.length, resolved, newRows, skipped };
+}
+
+// ---- Selector ----
+
+// Apuestas que el Selector eligió de los picks de cada análisis (selector.js arma las
+// reglas con Core y elige). Se guardan en el día, aparte en General y Por línea, como
+// copias de los picks (se liquidan igual). Una inversa ("elegir inversa") guarda la
+// apuesta original: acierta si la original pierde y se paga a invOdds, la cuota del
+// lado contrario en Apuesta Total al momento del análisis (sin ella, cuenta en los
+// aciertos pero no en la ganancia).
+export const SELECTOR_SECTIONS = [
+  ['general', 'General'],
+  ['linea', 'Por línea'],
+];
+const INVERSE_STATUS = { won: 'lost', lost: 'won', half_won: 'half_lost', half_lost: 'half_won', void: 'void', pending: 'pending' };
+// Resultado de lo que se apuesta: el de la original o, en una inversa, el contrario.
+export const selectorStatus = (b) => (b?.inv ? INVERSE_STATUS[b.status] || 'pending' : b?.status);
+export const selectorBetsOf = (day) => SELECTOR_SECTIONS.flatMap(([id]) => day?.selector?.[id] || []);
+export const selectorKey = (b) => `${b.eventId}|${b.market}|${b.sel}|${b.line}`;
+
+// Resultados de una lista del Selector: { elegir, inversa } por separado, a 1 u cada una.
+export function selectorStats(bets = []) {
+  const out = { elegir: emptyStats(), inversa: emptyStats() };
+  for (const b of bets) {
+    const s = out[b.inv ? 'inversa' : 'elegir'];
+    const status = selectorStatus(b);
+    const odds = b.inv ? b.invOdds : b.odds;
+    if (Number.isFinite(odds) || status === 'pending' || status === 'void') addResult(s, status, odds);
+    else {
+      // Inversa sin la cuota del otro lado: acierto o fallo, sin ganancia.
+      s.n++;
+      if (status === 'won' || status === 'half_won') s.won++;
+      else s.lost++;
+    }
+  }
+  return out;
+}
+
+// Une lo guardado con lo nuevo de cada sección: una apuesta (partido, mercado, lado y
+// línea) una vez; se queda la primera (con la regla y el % de ese momento).
+export function mergeSelector(old = {}, add = {}) {
+  const out = { ...(old || {}) };
+  for (const [id] of SELECTOR_SECTIONS) {
+    const list = [...(out[id] || [])];
+    const have = new Set(list.map(selectorKey));
+    for (const b of add?.[id] || []) if (!have.has(selectorKey(b))) (list.push(b), have.add(selectorKey(b)));
+    if (list.length) out[id] = list;
+  }
+  return out;
 }
 
 // ---- Random Bets ----
@@ -1351,6 +1410,7 @@ function mergeLocalDay(remote, local) {
   const draws = new Set((merged.random || []).map((r) => r.id));
   const moreDraws = (local.random || []).filter((r) => !draws.has(r.id));
   if (moreDraws.length) merged.random = [...(merged.random || []), ...moreDraws];
+  if (local.selector) merged.selector = mergeSelector(merged.selector, local.selector);
   return merged;
 }
 

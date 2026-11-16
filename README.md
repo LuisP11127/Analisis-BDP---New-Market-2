@@ -296,6 +296,22 @@ autorizadas).
   mismos partidos (los datos se piden una sola vez). La pestaña Análisis los compara
   (picks por nivel, cuántos coinciden) y deja ver el detalle de cada uno; cada uno se
   guarda y se sigue por separado en el Historial y en Core.
+- **Selector** (entre Análisis e Historial): al terminar un análisis individual o
+  un Triple Análisis, elige de sus picks (todos los niveles, también Baja; sin "Con
+  valor", combinadas, Ganador ni Ambos anotan en el 1.er tiempo) los de las ligas,
+  tipos de mercado y lados que mejor o peor salieron en Core ("Por liga", todos los
+  días y los tres deportes). Si el mercado de una liga tiene al menos 10 resueltas y
+  67 % o más, se elige su lado con mayor % (aunque tenga menos de 10) y el otro si
+  también llega; si el mercado no llega, se elige un lado que solo tenga 10
+  resueltas y 67 % o más. Con 33 % o menos, lo mismo al revés: **Elegir inversa**
+  (se muestra la apuesta original y acierta si la original pierde; se paga a la
+  cuota del lado contrario en Apuesta Total al momento del análisis). Los % se
+  comparan redondeados como se ven en Core. **Por línea**: de lo elegido en General,
+  solo los picks de la línea de ese lado con mayor % (la de menor % en las inversas)
+  en esa liga, sin mínimo; con empate no hay línea. Lo elegido aparece al final de la
+  pestaña Análisis y se guarda en el día (`selector.general` y `selector.linea`);
+  la pestaña Selector tiene las dos secciones por separado, con los totales de las
+  elegidas tal cual y de las inversas aparte, las reglas de hoy y el historial por día.
 - **Historial**: cada análisis se guarda con sus picks y se sigue **por
   separado**: el botón *Actualizar resultados* los marca como ganados o
   perdidos (o medio ganados/perdidos en líneas asiáticas) y calcula aciertos,

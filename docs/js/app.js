@@ -14,6 +14,8 @@ import { ErroresView } from './views/errores.js';
 import { analysisText, renderAnalisis, viewSport } from './views/analisis.js';
 import { renderHistorial } from './views/historial.js';
 import { renderCore } from './views/core.js';
+import { renderSelector } from './views/selector.js';
+import * as selector from './selector.js';
 
 const $ = (sel) => document.querySelector(sel);
 const LS = {
@@ -82,6 +84,8 @@ const app = {
     errores: { n: 10, venue: 'all', level: 'media' },
     // Pestaña Core: sección, división de cada sección, día y deporte; days: listas de Core por fecha.
     core: { section: 'global', div: { global: 'mercado', errores: 'liga', valor: 'liga', pct: 'general', jugadores: 'posicion' }, plOrigin: 'todos', method: 'ambos', bins: 'grupo', date: 'todos', sport: 'todos', split: [], splitAll: false, days: null, loading: false, progress: '' },
+    // Pestaña Selector: sección (General o Por línea) y días abiertos; run: lo que eligió en el último análisis.
+    selector: { section: 'general', open: new Set(), run: null },
     randomN: LS.get('bdp:random-n', 5), // cuántas apuestas sortea Random Bets (Historial)
     settings: savedSettings(),
   },
@@ -169,13 +173,14 @@ function render() {
   if (app.state.tab === 'analisis') renderAnalisis($('#tab-analisis'), app);
   if (app.state.tab === 'historial') renderHistorial($('#tab-historial'), app);
   if (app.state.tab === 'core' && $('#tab-core')) renderCore($('#tab-core'), app);
+  if (app.state.tab === 'selector' && $('#tab-selector')) renderSelector($('#tab-selector'), app);
 }
 
 function showTab(tab) {
   app.state.tab = tab;
   for (const b of document.querySelectorAll('.tabs button')) b.classList.toggle('active', b.dataset.tab === tab);
   // Sin la sección (un index.html anterior todavía en la caché del navegador), se salta.
-  for (const t of ['partidos', 'datos', 'errores', 'analisis', 'historial', 'core']) if ($(`#tab-${t}`)) $(`#tab-${t}`).hidden = t !== tab;
+  for (const t of ['partidos', 'datos', 'errores', 'analisis', 'selector', 'historial', 'core']) if ($(`#tab-${t}`)) $(`#tab-${t}`).hidden = t !== tab;
   render();
 }
 app.showTab = showTab;
@@ -306,7 +311,7 @@ app.saveAnalyses = async (list = Object.values(app.state.analyses)) => {
     app.state.index = await history.loadIndex();
     const { date } = pending[0];
     app.state.dayCache.delete(date);
-    if (app.state.openDays.has(date)) loadDay(date); // el día abierto en Historial se vuelve a leer
+    if (app.state.openDays.has(date) || app.state.selector.open.has(date)) loadDay(date); // el día abierto en Historial o en Selector se vuelve a leer
     const what = pending.length > 1 ? 'Análisis estadístico y de red neuronal guardados' : 'Análisis guardado';
     toast(`${what} ${store.isGithub() ? 'en GitHub' : 'en este navegador'}`);
   } catch (e) {
@@ -343,6 +348,11 @@ async function runAnalysis(methods) {
     const errores = await views.errores.track().catch(() => []);
     const erroresGrid = await views.errores.trackGrid().catch(() => []); // las 18 combinaciones, para compararlas
     for (const r of Object.values(results)) Object.assign(r, { errores, erroresGrid });
+    // Selector: los picks de este análisis que cumplen las reglas de Core (se guardan con él).
+    busy('Selector', 'Leyendo Core…', 1);
+    app.state.selector.run = await app.selectorFor(Object.values(results)).catch((e) => ({ error: e.message }));
+    if (app.state.selector.run?.general) for (const r of Object.values(results)) r.selector = { general: app.state.selector.run.general, linea: app.state.selector.run.linea };
+    idle();
     if (store.canWrite()) {
       busy('Guardando en el historial…', '', 1);
       await app.saveAnalyses(Object.values(results));
@@ -398,9 +408,13 @@ app.setCore = (patch) => {
 // Lee las listas de Core de cada día desde el 18/10 (un archivo por mes). Las que faltan
 // o quedaron viejas (otro resumen del día) se rehacen desde el archivo del día y, si se
 // puede escribir, se guardan.
-app.loadCore = async () => {
+let corePromise = null;
+app.loadCore = () => {
+  if (app.state.core.days || !app.state.index) return Promise.resolve();
+  return (corePromise ||= readCore().finally(() => (corePromise = null)));
+};
+async function readCore() {
   const c = app.state.core;
-  if (c.loading || c.days || !app.state.index) return;
   c.loading = true;
   const summaries = app.state.index.days || {};
   const dates = Object.keys(summaries)
@@ -431,7 +445,31 @@ app.loadCore = async () => {
   }
   c.loading = false;
   c.progress = '';
-  if (app.state.tab === 'core') render();
+  if (app.state.tab === 'core' || app.state.tab === 'selector') render();
+}
+
+// Selector: reglas con todo Core (todos los días y deportes) y los picks de los análisis
+// hechos juntos que las cumplen: { date, rules, general, linea }.
+app.selectorFor = async (results) => {
+  if (!app.state.index) app.state.index = await history.loadIndex();
+  await app.loadCore();
+  const rules = selector.rulesFromCore(app.state.core.days || {});
+  return { date: results[0]?.date, created: results[0]?.created, rules: rules.length, ...selector.selectBets(results, rules) };
+};
+
+app.setSelector = (patch) => {
+  Object.assign(app.state.selector, patch);
+  render();
+};
+
+app.toggleSelectorDay = (date) => {
+  const { open } = app.state.selector;
+  if (open.has(date)) open.delete(date);
+  else {
+    open.add(date);
+    app.ensureDay(date);
+  }
+  render();
 };
 
 app.setLevelFilter = (level) => {
@@ -489,7 +527,7 @@ async function loadDay(date) {
     app.state.dayCache.set(date, null);
     toast(e.message);
   }
-  if (app.state.tab === 'historial') render();
+  if (app.state.tab === 'historial' || app.state.tab === 'selector') render();
 }
 
 // Lee el día (una vez) aunque no esté abierto: Random Bets sortea entre sus apuestas.

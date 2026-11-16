@@ -810,6 +810,124 @@ const BETANO_TAB = {
   Tiros: { name: 'Tiros al arco Más/Menos', selections: [{ name: 'Más de 8.5', price: 1.8 }, { name: 'Menos de 8.5', price: 1.95 }] },
 };
 
+// Selector: con un día anterior en el historial (10 resultados por lado en la Liga 1:
+// ambos anotan al 80%; goles, córners y tarjetas al 20%), el análisis individual elige
+// sus picks de esos mercados (los de 20% como "elegir inversa"), los guarda en el
+// día y la pestaña Selector los sigue hasta liquidarlos.
+async function selectorScenario(browser, errors) {
+  const { DAY, files } = await fixtures();
+  const hist = await import(pathToFileURL(path.join(ROOT, 'docs/js/history.js')).href);
+  const past = new Date(`${DAY}T12:00:00Z`);
+  past.setUTCDate(past.getUTCDate() - 3);
+  const PAST = past.toISOString().slice(0, 10);
+  const events = {};
+  const picks = [];
+  const plan = [['OU', 2.5, 2], ['BTTS', null, 8], ['OU.corners', 6.5, 2], ['OU.cards', 7.5, 2]];
+  const sidesOf = (m) => (m === 'BTTS' ? ['yes', 'no'] : ['over', 'under']);
+  for (let i = 0; i < 10; i++) {
+    const id = `fs:p${i}`;
+    const start = Date.parse(`${PAST}T20:00:00Z`);
+    events[id] = { id, sport: 'football', start, league: 'Liga 1 - Clausura', country: 'PERÚ', home: `Local ${i}`, away: `Visita ${i}`, url: null };
+    for (const [market, line, won] of plan)
+      for (const sel of sidesOf(market))
+        picks.push({ key: `${market}|${sel}|${line ?? ''}`, eventId: id, sport: 'football', start, match: `Local ${i} vs Visita ${i}`, url: null, market, sel, line, label: `${market} ${sel} ${line ?? ''}`, status: i < won ? 'won' : 'lost', level: 'moderada', p: 0.6, pBase: 0.6, odds: 1.9, source: 'apuestatotal', reference: false, prices: { apuestatotal: 1.9 }, factors: [], score: null });
+  }
+  const pastDay = { date: PAST, analyses: [{ id: 'est-pasado', method: 'estadistico', created: `${PAST}T10:00:00Z`, run: `${PAST}T10:00:00Z`, date: PAST, settings: {}, version: 4, network: null, sources: {}, events, picks, combos: [] }] };
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'es-PE', timezoneId: 'America/Lima', isMobile: true, hasTouch: true });
+  await context.clock.install({ time: NOW });
+  await context.addInitScript(LOW_THRESHOLDS);
+  await context.route('**/data/fuente/**', (route) => {
+    const rel = new globalThis.URL(route.request().url()).pathname.split('/data/fuente/')[1];
+    return files[rel] ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(files[rel]) }) : route.fulfill({ status: 404, body: '' });
+  });
+  const repo = githubMock(context);
+  repo.set(`docs/data/historial/${PAST}.json`, { text: JSON.stringify(pastDay), sha: 'p1' });
+  repo.set('docs/data/historial/index.json', { text: JSON.stringify({ days: { [PAST]: hist.daySummary(pastDay) }, updated: `${PAST}T23:00:00Z` }), sha: 'p2' });
+  const page = await context.newPage();
+  page.on('pageerror', (e) => errors.push(`(selector) ${e.message}`));
+  page.on('console', (m) => m.type() === 'error' && !m.text().includes('404') && !m.text().includes('401') && errors.push(`(selector) ${m.text()}`));
+  await page.goto(URL);
+  await page.waitForSelector('.league');
+  if (!(await page.textContent('#ext-status')).includes('GitHub')) {
+    await page.click('#open-settings');
+    await page.fill('input[name="ghToken"]', 'github_pat_prueba');
+    await page.click('#gh-save');
+    await page.waitForFunction(() => document.querySelector('#gh-status').textContent.includes('Conectado'), null, { timeout: 10000 });
+    await page.click('#settings button[value="cancel"]');
+  }
+  await page.click('.league:has-text("Liga 1") .league-head input');
+  await page.click('#run-stats');
+  await page.waitForSelector('.chip:has-text("Guardado en el historial")', { timeout: 30000 });
+  await page.waitForSelector('#tab-analisis .selector-block', { timeout: 30000 });
+  const day = JSON.parse(repo.get(`docs/data/historial/${DAY}.json`).text);
+  const types = { OU: true, BTTS: false, 'OU.corners': true, 'OU.cards': true };
+  const expected = day.analyses[0].picks.filter((p) => p.market in types && p.odds >= 1.5);
+  const lineOf = { OU: 2.5, 'OU.corners': 6.5, 'OU.cards': 7.5 };
+  const general = day.selector?.general || [];
+  const linea = day.selector?.linea || [];
+  const blockText = (await page.textContent('#tab-analisis .selector-block')).replace(/\s+/g, ' ');
+  const blockItems = await page.$$eval('#tab-analisis .selector-block li', (els) => els.length);
+  check(
+    'Selector: el análisis individual elige los picks de las reglas (las inversas con la cuota del otro lado) y los guarda',
+    expected.length > 0 &&
+      general.length === expected.length &&
+      general.every((b) => b.inv === types[b.market] && b.league === 'Liga 1' && b.country === 'PERÚ' && b.from.join() === 'estadistico' && (!b.inv || b.invOdds === (b.sel === 'over' ? 1.95 : 1.8))) &&
+      general.some((b) => b.inv) &&
+      linea.length === expected.filter((p) => p.line === lineOf[p.market]).length &&
+      blockItems === general.length + linea.length &&
+      /8 reglas con todo Core/.test(blockText) &&
+      /Elegir inversa/.test(blockText),
+    `${general.length} de ${expected.length} · línea ${linea.length} · ${JSON.stringify(general.map((b) => [b.market, b.sel, b.line, b.inv, b.invOdds]))} · ${blockText.slice(0, 160)}`,
+  );
+  await page.locator('#tab-analisis .selector-block').screenshot({ path: path.join(OUT, '14-celular-selector-analisis.png') });
+  // Pestaña Selector: el día con sus apuestas, las reglas de hoy y sin desplazamiento horizontal.
+  const tabs = await page.$$eval('.tabs button', (els) => els.map((e) => e.dataset.tab));
+  await page.click('.tabs button[data-tab="selector"]');
+  await page.waitForSelector('#tab-selector .day-head');
+  await page.click('#tab-selector .day-head');
+  await page.waitForSelector('#tab-selector .day-body li');
+  const dayItems = await page.$$eval('#tab-selector .day-body li', (els) => els.length);
+  await page.click('#tab-selector .sel-rules summary');
+  await page.waitForSelector('#tab-selector .sel-rules-table tbody tr');
+  const ruleRows = await page.$$eval('#tab-selector .sel-rules-table tbody tr', (els) => els.length);
+  const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+  check('Selector: la pestaña va entre Análisis e Historial, con el día y las reglas de hoy', tabs.indexOf('selector') === tabs.indexOf('analisis') + 1 && tabs.indexOf('historial') === tabs.indexOf('selector') + 1 && dayItems === general.length && ruleRows === 8 && fits, `${tabs.join(',')} · ${dayItems} apuestas · ${ruleRows} reglas · cabe: ${fits}`);
+  await page.screenshot({ path: path.join(OUT, '15-celular-selector.png'), fullPage: true });
+  await page.click('#tab-selector .sel-sections button:has-text("Por línea")');
+  const lineaDay = await page.$$eval('#tab-selector .day-body li', (els) => els.length);
+  check('Selector: Por línea por separado', lineaDay === linea.length, `${lineaDay} de ${linea.length}`);
+  // Resultados: las inversas aciertan cuando la original pierde.
+  await page.click('.tabs button[data-tab="historial"]');
+  await page.evaluate(() => {
+    const real = Date.now.bind(Date);
+    Date.now = () => real() + 36 * 3600000;
+  });
+  await page.click('text=Actualizar resultados');
+  await page.waitForFunction(() => /Resultados:|No hay partidos|No se pudieron/.test(document.querySelector('#toast').textContent), null, { timeout: 30000 });
+  await page.waitForTimeout(500);
+  await page.click('.tabs button[data-tab="selector"]');
+  await page.click('#tab-selector .sel-sections button:has-text("General")');
+  const settled = JSON.parse(repo.get(`docs/data/historial/${DAY}.json`).text).selector.general;
+  const original = new Map(JSON.parse(repo.get(`docs/data/historial/${DAY}.json`).text).analyses[0].picks.map((p) => [`${p.eventId}|${p.market}|${p.sel}|${p.line}`, p.status]));
+  const summary = JSON.parse(repo.get('docs/data/historial/index.json').text).days[DAY].selector.general;
+  const want = hist.selectorStats(settled);
+  const pills = await page.$$eval('#tab-selector .day-body .status-pill', (els) => els.map((e) => e.textContent));
+  const shownInv = await page.$$eval('#tab-selector .day-body li', (els) => els.filter((e) => e.querySelector('.sel-tag.inv')).map((e) => e.querySelector('.status-pill').textContent));
+  check(
+    'Selector: se liquidan como los picks; la inversa acierta si la original pierde',
+    settled.every((b) => b.status !== 'pending' && b.status === original.get(`${b.eventId}|${b.market}|${b.sel}|${b.line}`)) &&
+      settled.filter((b) => b.inv).every((b) => hist.selectorStatus(b) === ({ won: 'lost', lost: 'won' }[b.status] || b.status)) &&
+      summary.inversa.won === want.inversa.won &&
+      summary.elegir.won === want.elegir.won &&
+      pills.length === settled.length &&
+      !pills.includes('Pendiente') &&
+      shownInv.length === settled.filter((b) => b.inv).length,
+    `${JSON.stringify(settled.map((b) => [b.market, b.sel, b.status, b.inv]))} · ${JSON.stringify(summary)} · ${pills.join(', ')}`,
+  );
+  await page.screenshot({ path: path.join(OUT, '16-celular-selector-liquidado.png'), fullPage: true });
+  await context.close();
+}
+
 async function betanoTabs(browser) {
   const { collectEventInPage, MARKET_TAB, NOT_MARKET_TAB } = await import(pathToFileURL(path.join(ROOT, 'extension/sources/betano.js')).href);
   const context = await browser.newContext();
@@ -1124,6 +1242,9 @@ async function betanoTabs(browser) {
 
     // 7) Sin extensión (celular): datos automáticos y token de GitHub en el navegador
     await withoutExtension(browser, errors);
+
+    // 7b) Selector: reglas de Core, elección en el análisis, pestaña y resultados
+    await selectorScenario(browser, errors);
 
     // 8) Extensión: pestañas de la página de un partido de Betano
     await betanoTabs(browser);

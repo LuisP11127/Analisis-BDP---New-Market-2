@@ -1,0 +1,252 @@
+// Pestaña "Selector" (entre Análisis e Historial) y el bloque del Selector al final de la
+// pestaña Análisis. Dos secciones por separado, General y Por línea, cada una con sus
+// totales (las elegidas tal cual y las inversas aparte), las reglas que salen hoy de Core
+// y su historial por día.
+import { lineLabel, sideName } from '../core.js';
+import { hitRate, roi, SELECTOR_SECTIONS, selectorStats, selectorStatus, totals } from '../history.js';
+import { BOOKMAKERS } from '../analysis/picks.js';
+import { HIGH, LOW, MIN_RESOLVED, rulesFromCore } from '../selector.js';
+import { sportOf } from '../sports.js';
+import { fmtDay, fmtTime, h, pct } from '../util.js';
+
+const STATUS = { won: 'Ganada', lost: 'Perdida', void: 'Nula', pending: 'Pendiente', half_won: 'Medio ganada', half_lost: 'Medio perdida' };
+const KINDS = [
+  ['elegir', 'Elegir'],
+  ['inversa', 'Elegir inversa'],
+];
+const SPORT_ORDER = ['football', 'basketball', 'baseball'];
+const METHOD_TAG = { estadistico: 'Est.', red_neuronal: 'Red', red_unica: 'RN All' };
+
+const money = (x) => h('span', { class: x > 0 ? 'pos' : x < 0 ? 'neg' : '' }, `${x > 0 ? '+' : ''}${x.toFixed(2)} u`);
+const pill = (status) => h('span', { class: `status-pill ${status}` }, STATUS[status] || status);
+const frac = ([won, res] = [0, 0]) => `${res ? Math.round((won * 100) / res) : 0}% (${won}/${res})`;
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+const SHORT_NOTE = `Elige, de los picks de cada análisis, los lados de cada liga y tipo de mercado que en Core llevan ${HIGH}% o más ("Elegir") o ${LOW}% o menos ("Elegir inversa": acierta si la original pierde).`;
+const RULES_NOTE = `Con todo Core (todos los días y los tres deportes, los % de "Por liga"): si un mercado de una liga tiene al menos ${MIN_RESOLVED} resueltas y ${HIGH}% o más, se elige su lado con mayor % (y el otro si también llega); si no llega, se elige un lado que solo tenga ${MIN_RESOLVED} resueltas y ${HIGH}% o más. Con ${LOW}% o menos, lo mismo al revés: "Elegir inversa" (se muestra la apuesta original; acierta si la original pierde). Por línea: de lo elegido en General, la línea de ese lado con mayor % (la de menor % en las inversas), sin mínimo; con empate, sin línea. Solo los picks del análisis (todos los niveles, también Baja), sin "Con valor", combinadas, Ganador ni Ambos anotan en el primer tiempo.`;
+
+// Etiqueta de lo que se apuesta: "Elegir" o "Elegir inversa".
+const kindTag = (b) => h('span', { class: `sel-tag${b.inv ? ' inv' : ''}` }, b.inv ? 'Elegir inversa' : 'Elegir');
+
+// Por qué la eligió: "Mercado 68% (28/41) · Sí 78% (21/27) · línea 3.5: 83% (5/6)".
+function reason(b) {
+  const r = b.rule || {};
+  const parts = [`Mercado ${frac(r.m)}`, `${sideName(b.sel)} ${frac(r.s)}`, r.l ? `línea ${lineLabel(b.market, r.line)}: ${frac(r.l)}` : null, r.why === 'lado' ? 'por el lado' : 'por el mercado'];
+  return h('div', { class: 'note sel-reason' }, parts.filter(Boolean).join(' · '));
+}
+
+// Una apuesta del Selector: resultado de lo que se apuesta, etiqueta, la original con su
+// cuota (y la de la inversa) y la regla que la eligió.
+function betLine(b, { status = true } = {}) {
+  const odds = Number.isFinite(b.odds) ? `@ ${b.odds.toFixed(2)} ${BOOKMAKERS[b.source] || b.source || ''}` : '';
+  const inv = b.inv ? (Number.isFinite(b.invOdds) ? ` · inversa @ ${b.invOdds.toFixed(2)} Apuesta Total` : ' · sin cuota del otro lado: cuenta en aciertos, no en ganancia') : '';
+  const original = b.inv && b.status !== 'pending' ? ` · la original: ${STATUS[b.status] || b.status}` : null;
+  return h(
+    'li',
+    { class: 'sel-bet' },
+    h('div', { class: 'sel-main' }, status ? pill(selectorStatus(b)) : null, kindTag(b), h('b', {}, b.label), (b.from || []).map((m) => h('span', { class: `method-tag ${m}` }, METHOD_TAG[m] || m))),
+    h('div', { class: 'note' }, `${b.match || ''}${b.start ? ` ${fmtTime(b.start)}` : ''} ${odds}${inv}`, original),
+    reason(b),
+  );
+}
+
+// Apuestas por deporte y liga (un bloque por liga, abierto).
+function betGroups(bets, opts) {
+  const groups = new Map();
+  for (const b of bets) {
+    const k = `${b.sport}|${b.country}|${b.league}`;
+    if (!groups.has(k)) groups.set(k, { sport: b.sport, country: b.country, league: b.league, bets: [] });
+    groups.get(k).bets.push(b);
+  }
+  const rank = (sp) => (SPORT_ORDER.includes(sp) ? SPORT_ORDER.indexOf(sp) : SPORT_ORDER.length);
+  return [...groups.values()]
+    .sort((a, b) => rank(a.sport) - rank(b.sport) || a.league.localeCompare(b.league, 'es'))
+    .map((g) =>
+      h(
+        'div',
+        { class: 'sel-group' },
+        h('div', { class: 'fold-sub' }, `${sportOf(g.sport).icon} ${g.league || 'Sin liga'}`, g.country ? h('span', { class: 'note' }, ` · ${g.country}`) : null),
+        h('ul', { class: 'leg-list' }, g.bets.sort((a, b) => (a.start || 0) - (b.start || 0) || String(a.label).localeCompare(String(b.label), 'es')).map((b) => betLine(b, opts))),
+      ),
+    );
+}
+
+// Acertadas/resueltas, % y ganancia de un grupo, en chips.
+function chips(name, s) {
+  const res = s.won + s.lost;
+  if (!s.n) return null;
+  return h(
+    'span',
+    { class: 'day-line' },
+    h('b', {}, name),
+    res ? h('span', { class: s.won >= s.lost ? 'chip ok' : 'chip err', title: 'Acertadas de las resueltas' }, `${s.won}/${res} · ${pct(s.won / res)}`) : h('span', { class: 'chip' }, plural(s.n, 'apuesta', 'apuestas')),
+    s.pending ? h('span', { class: 'chip' }, `${s.pending} ${s.pending === 1 ? 'pendiente' : 'pendientes'}`) : null,
+    s.staked ? money(s.profit) : null,
+  );
+}
+
+function statsTable(rows) {
+  return h(
+    'div',
+    { class: 'table-wrap' },
+    h(
+      'table',
+      {},
+      h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', { class: 'num' }, 'Apuestas'), h('th', { class: 'num' }, 'Resueltas'), h('th', { class: 'num' }, 'Aciertos'), h('th', { class: 'num' }, 'Ganancia'), h('th', { class: 'num' }, 'ROI'), h('th', { class: 'num hide-sm' }, 'Pendientes'))),
+      h(
+        'tbody',
+        {},
+        rows.map(([name, s, cls = '']) => {
+          const hr = hitRate(s);
+          const r = roi(s);
+          return h(
+            'tr',
+            { class: cls },
+            h('td', {}, name),
+            h('td', { class: 'num' }, `${s.n}`),
+            h('td', { class: 'num' }, `${s.won + s.lost}`),
+            h('td', { class: 'num' }, hr == null ? '–' : pct(hr)),
+            h('td', { class: 'num' }, s.staked ? money(s.profit) : '–'),
+            h('td', { class: `num ${r > 0 ? 'pos' : r < 0 ? 'neg' : ''}`.trim() }, r == null ? '–' : `${r > 0 ? '+' : ''}${Math.round(r * 100)}%`),
+            h('td', { class: 'num hide-sm' }, `${s.pending}`),
+          );
+        }),
+      ),
+    ),
+  );
+}
+
+// Reglas de hoy de una sección (General: todas; Por línea: las que tienen línea).
+function rulesPanel(app, section) {
+  const c = app.state.core;
+  const el = h('details', { class: 'fold sel-rules', open: app.state.selector.rulesOpen || false });
+  el.addEventListener('toggle', () => {
+    if (el.open === Boolean(app.state.selector.rulesOpen)) return;
+    if (el.open && !c.days) app.loadCore();
+    app.setSelector({ rulesOpen: el.open });
+  });
+  el.append(h('summary', {}, h('span', { class: 'fold-name' }, h('b', {}, 'Reglas de hoy'), h('span', { class: 'note' }, ' · con lo que hay en Core ahora'))));
+  if (!el.open) return el;
+  if (!c.days) {
+    app.loadCore();
+    el.append(h('p', { class: 'note' }, c.progress || 'Leyendo Core…'));
+    return el;
+  }
+  const rules = rulesFromCore(c.days).filter((r) => section === 'general' || r.line != null);
+  if (!rules.length) {
+    el.append(h('p', { class: 'note' }, 'Ninguna liga cumple las reglas con lo que hay en Core.'));
+    return el;
+  }
+  const rank = (sp) => (SPORT_ORDER.includes(sp) ? SPORT_ORDER.indexOf(sp) : SPORT_ORDER.length);
+  rules.sort((a, b) => rank(a.sport) - rank(b.sport) || a.league.localeCompare(b.league, 'es') || a.typeName.localeCompare(b.typeName, 'es'));
+  el.append(
+    h('p', { class: 'note' }, `${plural(rules.length, 'regla', 'reglas')}: ${rules.filter((r) => !r.inverse).length} para elegir y ${rules.filter((r) => r.inverse).length} inversas. Cambian a medida que se liquidan las apuestas.`),
+    h(
+      'div',
+      { class: 'table-wrap' },
+      h(
+        'table',
+        { class: 'core-table sel-rules-table' },
+        h('thead', {}, h('tr', {}, h('th', {}, 'Liga'), h('th', {}, 'Mercado'), h('th', {}, 'Lado'), h('th', {}, ''), h('th', { class: 'num vsep' }, 'Mercado'), h('th', { class: 'num' }, 'Lado'), section === 'linea' ? h('th', { class: 'num vsep' }, 'Línea') : null)),
+        h(
+          'tbody',
+          {},
+          rules.map((r) =>
+            h(
+              'tr',
+              {},
+              h('td', {}, `${sportOf(r.sport).icon} ${r.league}`, h('span', { class: 'note league-country' }, r.country)),
+              h('td', {}, r.typeName),
+              h('td', {}, sideName(r.sel)),
+              h('td', {}, kindTag({ inv: r.inverse }), h('span', { class: 'note' }, r.why === 'lado' ? ' por el lado' : ' por el mercado')),
+              h('td', { class: 'num vsep' }, frac(r.market)),
+              h('td', { class: 'num' }, frac(r.side)),
+              section === 'linea' ? h('td', { class: 'num vsep' }, `${lineLabel(r.type.split('|')[1], r.line)}: ${frac(r.lineStats)}`) : null,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  return el;
+}
+
+export function renderSelector(root, app) {
+  const { state } = app;
+  const sel = state.selector;
+  root.replaceChildren();
+  if (!state.index) {
+    root.append(h('p', { class: 'note' }, state.indexError ? `No se pudo leer el historial: ${state.indexError}` : 'Cargando el historial…'));
+    return;
+  }
+  const section = sel.section;
+  const t = totals(state.index).selector[section];
+  const all = { ...t.elegir };
+  for (const k of Object.keys(all)) all[k] += t.inversa[k] || 0;
+  root.append(
+    h('div', { class: 'segmented wide sel-sections', role: 'group', 'aria-label': 'Sección' }, SELECTOR_SECTIONS.map(([id, name]) => h('button', { class: id === section ? 'active' : '', 'aria-pressed': String(id === section), onclick: () => app.setSelector({ section: id }) }, name))),
+    h(
+      'div',
+      { class: 'panel' },
+      h('h3', {}, section === 'general' ? 'Selector: General' : 'Selector: Por línea'),
+      h('p', { class: 'note' }, SHORT_NOTE, ' A 1 u cada una; las inversas, a la cuota del lado contrario en Apuesta Total al momento del análisis (sin ella, cuentan en los aciertos y no en la ganancia).'),
+      h('details', { class: 'fold sel-how' }, h('summary', {}, h('span', { class: 'fold-name' }, 'Cómo elige')), h('p', { class: 'note' }, RULES_NOTE)),
+      statsTable([...KINDS.map(([id, name]) => [name, t[id]]), ['Total', all, 'total']]),
+      rulesPanel(app, section),
+    ),
+  );
+  const dates = Object.keys(state.index.days || {})
+    .filter((d) => state.index.days[d].selector?.[section] && (state.index.days[d].selector[section].elegir.n || state.index.days[d].selector[section].inversa.n))
+    .sort()
+    .reverse();
+  if (!dates.length) {
+    root.append(h('div', { class: 'empty' }, `Todavía no hay apuestas del Selector${section === 'linea' ? ' por línea' : ''}: se eligen y se guardan con cada análisis individual o Triple Análisis.`));
+    return;
+  }
+  for (const date of dates) {
+    const s = state.index.days[date].selector[section];
+    const open = sel.open.has(date);
+    const box = h(
+      'div',
+      { class: 'day' },
+      h('button', { class: 'day-head', onclick: () => app.toggleSelectorDay(date) }, h('span', { class: 'date' }, fmtDay(date)), h('span', { class: 'day-lines' }, KINDS.map(([id, name]) => chips(name, s[id])))),
+    );
+    if (open) {
+      const day = state.dayCache.get(date);
+      const bets = day?.selector?.[section] || [];
+      box.append(
+        h(
+          'div',
+          { class: 'day-body' },
+          !state.dayCache.has(date) ? h('div', { class: 'note' }, 'Cargando…') : bets.length ? betGroups(bets) : h('div', { class: 'note' }, 'No se encontró el detalle de este día.'),
+        ),
+      );
+    }
+    root.append(box);
+  }
+}
+
+// Bloque del Selector al final de la pestaña Análisis: lo que eligió en el último análisis.
+export function selectorBlock(app) {
+  const run = app.state.selector.run;
+  if (!run) return null;
+  const body = run.error
+    ? [h('p', { class: 'note' }, `No se pudo armar el Selector: ${run.error}`)]
+    : SELECTOR_SECTIONS.map(([id, name]) => {
+        const bets = run[id] || [];
+        const s = selectorStats(bets);
+        return h(
+          'div',
+          { class: 'sel-section' },
+          h('h4', {}, name, h('span', { class: 'note' }, ` · ${s.elegir.n} para elegir y ${plural(s.inversa.n, 'inversa', 'inversas')}`)),
+          bets.length ? betGroups(bets, { status: false }) : h('p', { class: 'note' }, id === 'general' ? 'Ningún pick de este análisis cumple las reglas.' : 'Ninguna de las elegidas es de la mejor línea de su lado.'),
+        );
+      });
+  return h(
+    'div',
+    { class: 'panel selector-block' },
+    h('h3', {}, 'Selector'),
+    h('p', { class: 'note' }, run.error ? '' : `${plural(run.rules || 0, 'regla', 'reglas')} con todo Core. `, SHORT_NOTE, ' Se guarda en la pestaña Selector, con las reglas y cómo elige.'),
+    body,
+  );
+}

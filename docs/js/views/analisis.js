@@ -9,6 +9,7 @@ import { BETANO_PAGES, BOOKMAKERS, DEFAULT_SETTINGS, isCalibrated, isPlayerMarke
 import { sportOf } from '../sports.js';
 import { fmtDateTime, fmtTime, groupBy, h, pct } from '../util.js';
 import { bySportAndLeague } from './grupos.js';
+import { selectorBlock } from './selector.js';
 
 const SOURCE_NAMES = { sofascore: 'Sofascore', flashscore: 'Flashscore', apuestatotal: 'Apuesta Total', betano: 'Betano', understat: 'Understat', jugadores: 'Jugadores', mlb: 'MLB', simulacion: 'Simulación' };
 const UNITS = { simulacion: 'selecciones' };
@@ -324,6 +325,9 @@ export function renderAnalisis(root, app) {
     return;
   }
   renderMethod(root, app, a);
+  // Selector: lo que eligió de los picks del último análisis (individual o Triple Análisis).
+  const block = selectorBlock(app);
+  if (block) root.append(block);
 }
 
 // Filtro por nivel: Todos, Alta, Moderada-alta, Moderada o Baja (con cuántos hay de cada uno).
