@@ -3,8 +3,6 @@
 // a partir de las listas cortas que guarda history.coreEntry.
 import { profitOf } from './analysis/outcomes.js';
 import { CORE_ORIGINS, CORE_SPORTS, CORE_STATUS_OF, marketTypeOf, playerOf } from './history.js';
-import { isPlayerMarket } from './analysis/picks.js';
-import { POSITIONS } from './analysis/players.js';
 
 // Desde este día se guardan las 18 combinaciones de los errores de cuota (número de veces).
 export const REPEAT_FROM = '2026-10-23';
@@ -292,38 +290,103 @@ export function byPair(bets) {
   return SIDE_PAIRS.map((pair) => ({ pair, name: pair.map(sideName).join(' / '), bets: bets.filter((b) => pair.includes(b.sel)) })).filter((g) => g.bets.length);
 }
 
-// ---- Jugadores: por posición y por local / visita ----
+// ---- Jugadores: por jugador, mercado, línea y fecha ----
 
-// Más/Menos de jugador (de todos los orígenes).
-export const playerBets = (bets) => bets.filter((b) => isPlayerMarket(b.market));
-
-// Por posición: base/escolta (G), alero/ala-pívot (F) y pívot (C), y aparte las que no
-// la tienen (días de antes o fuente sin posición). [{ key, name, bets }], sin los vacíos.
-export function byPosition(bets) {
-  const groups = [...POSITIONS.map(([key, name]) => ({ key, name: `${name} (${key})`, bets: [] })), { key: 'none', name: 'Sin posición', bets: [] }];
-  for (const b of bets) (groups.find((g) => g.key === b.pos) || groups[groups.length - 1]).bets.push(b);
-  return groups.filter((g) => g.bets.length);
+// Apuestas de jugador de los días elegidos (la lista pl de cada día: todo el historial, sin
+// los filtros de las demás secciones), como objetos. Con varios días, la misma apuesta
+// (mismo origen, partido, mercado, lado y línea) guardada en dos días cuenta una vez: la
+// que tiene resultado, o la del primer día.
+export function corePlayerBets(days = {}, { date = 'todos', sport = 'todos', origin = null } = {}) {
+  const dates = Object.keys(days)
+    .filter((d) => date === 'todos' || d === date)
+    .sort();
+  const out = new Map();
+  for (const d of dates) {
+    const { leagues = [], pl } = days[d] || {};
+    if (!pl) continue;
+    for (const [o, s, eventId, market, sel, line, st, odds, g, avg, avgN, mi, pos] of pl.rows || []) {
+      const from = CORE_ORIGINS[o];
+      const sp = CORE_SPORTS[s];
+      if (origin && from !== origin) continue;
+      if (sport !== 'todos' && sp !== sport) continue;
+      const key = `${o}|${eventId}|${market}|${sel}|${line}`;
+      const old = out.get(key);
+      const status = CORE_STATUS_OF[st] || 'pending';
+      if (old && (old.status !== 'pending' || status === 'pending')) continue;
+      const [country, league] = leagues[g] || ['', ''];
+      out.set(key, { date: d, origin: from, sport: sp, eventId, market, player: playerOf(market), sel, line, status, odds, country, league, avg: avg ?? null, avgN: avgN ?? null, match: pl.m?.[mi] || '', pos: pos ?? null });
+    }
+  }
+  return [...out.values()];
 }
 
-// Por el equipo del jugador: local o visita, y aparte los que no se sabe.
-export function byPlayerSide(bets) {
-  const groups = [
-    { key: 'home', name: 'Jugador local', bets: [] },
-    { key: 'away', name: 'Jugador visitante', bets: [] },
-    { key: 'none', name: 'Sin dato de local o visita', bets: [] },
-  ];
-  for (const b of bets) (groups.find((g) => g.key === b.pSide) || groups[2]).bets.push(b);
-  return groups.filter((g) => g.bets.length);
+// Acertadas y falladas a Más y a Menos (las medio ganadas cuentan como acertadas), pendientes y nulas.
+export function ouStats(bets = []) {
+  const s = { over: { won: 0, lost: 0 }, under: { won: 0, lost: 0 }, pending: 0, void: 0 };
+  for (const b of bets) {
+    if (b.status === 'pending') s.pending++;
+    else if (b.status === 'void') s.void++;
+    else if (s[b.sel]) s[b.sel][b.status === 'won' || b.status === 'half_won' ? 'won' : 'lost']++;
+  }
+  s.won = s.over.won + s.under.won;
+  s.lost = s.over.lost + s.under.lost;
+  return s;
 }
 
-// Por su rol habitual: titular (lo fue en al menos la mitad de sus últimos partidos) o
-// suplente, y aparte los que no se sabe.
-export function byStarter(bets) {
-  const groups = [
-    { key: 'titular', name: 'Titular', bets: [] },
-    { key: 'suplente', name: 'Suplente', bets: [] },
-    { key: 'none', name: 'Sin dato de titular', bets: [] },
-  ];
-  for (const b of bets) groups[b.starter === true ? 0 : b.starter === false ? 1 : 2].bets.push(b);
-  return groups.filter((g) => g.bets.length);
+const mostCommon = (list) => {
+  const n = new Map();
+  for (const x of list) if (x) n.set(x, (n.get(x) || 0) + 1);
+  return [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+};
+
+// Una ficha por jugador: [{ name, pos, league, bets, stats }] (su posición y liga, las más
+// repetidas). Orden: 'n' (más resueltas), 'pct' (mayor %), 'pctlow' (menor %) o 'name'.
+export function byPlayer(bets, sort = 'n') {
+  const groups = new Map();
+  for (const b of bets) {
+    if (!groups.has(b.player)) groups.set(b.player, []);
+    groups.get(b.player).push(b);
+  }
+  const list = [...groups.entries()].map(([name, list]) => ({ name, pos: mostCommon(list.map((b) => b.pos)), league: mostCommon(list.map((b) => b.league)), bets: list, stats: ouStats(list) }));
+  const n = (g) => g.stats.won + g.stats.lost;
+  const p = (g) => (n(g) ? g.stats.won / n(g) : -1);
+  const cmp = {
+    name: (a, b) => a.name.localeCompare(b.name, 'es'),
+    pct: (a, b) => p(b) - p(a) || n(b) - n(a),
+    pctlow: (a, b) => p(a) - p(b) || n(b) - n(a),
+    n: (a, b) => n(b) - n(a) || p(b) - p(a) || a.name.localeCompare(b.name, 'es'),
+  };
+  return list.sort(cmp[sort] || cmp.n);
+}
+
+// Por línea, de menor a mayor: [{ line, bets }].
+export function byLine(bets) {
+  const groups = new Map();
+  for (const b of bets) {
+    if (!groups.has(b.line)) groups.set(b.line, []);
+    groups.get(b.line).push(b);
+  }
+  return [...groups.entries()].sort((a, b) => a[0] - b[0]).map(([line, list]) => ({ line, bets: list }));
+}
+
+// Una fila por apuesta (partido y línea), de la más reciente a la más antigua, con el
+// resultado a Más y a Menos (null si no se apostó a ese lado) y el promedio del jugador.
+// Si la misma apuesta salió en dos orígenes, cuenta una vez (la que tiene resultado).
+export function dateRows(bets) {
+  const rows = new Map();
+  for (const b of bets) {
+    const k = `${b.date}|${b.eventId}|${b.line}`;
+    if (!rows.has(k)) rows.set(k, { date: b.date, eventId: b.eventId, line: b.line, match: b.match, avg: b.avg, avgN: b.avgN, over: null, under: null });
+    const r = rows.get(k);
+    if (r.avg == null && b.avg != null) Object.assign(r, { avg: b.avg, avgN: b.avgN });
+    if (b.sel in r && (r[b.sel] == null || r[b.sel] === 'pending')) r[b.sel] = b.status;
+  }
+  return [...rows.values()].sort((a, b) => b.date.localeCompare(a.date) || String(a.match).localeCompare(String(b.match), 'es'));
+}
+
+// Acertadas y falladas de un lado en esas filas (sin pendientes ni nulas).
+export function rowsHit(rows, side) {
+  const won = rows.filter((r) => r[side] === 'won' || r[side] === 'half_won').length;
+  const lost = rows.filter((r) => r[side] === 'lost' || r[side] === 'half_lost').length;
+  return { won, lost };
 }

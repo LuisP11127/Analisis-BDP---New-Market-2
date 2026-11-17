@@ -584,3 +584,26 @@ dialog { max-height: calc(100dvh - 32px); overflow-y: auto; }
 }
 .core-fold > summary { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .core-fold .table-wrap { margin: 6px 0 10px; }
+/* Core, Jugadores: una ficha por jugador; Más, Menos y Total en grupos de columnas. */
+.pl-tools { flex-wrap: wrap; align-items: center; gap: 10px; }
+.pl-search { font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); width: 220px; max-width: 100%; }
+.pl-summary { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 8px 0; font-variant-numeric: tabular-nums; color: var(--muted); }
+.pl-summary strong { color: var(--text); font-size: 1.1em; }
+.pl-table th.center, .pl-table td.center { text-align: center; }
+.pl-table tr.pl-groups th { font-size: 13px; color: var(--text); padding-bottom: 0; }
+.pl-table td.dash { color: var(--muted); }
+.core-table.pl-table td.pct.hi { color: var(--ok); font-weight: 600; }
+.core-table.pl-table td.pct.lo { color: var(--err); font-weight: 600; }
+.pl-table tr.sub td { font-weight: 600; }
+.pl-table tr.pl-line td { background: var(--surface-2); font-weight: 600; border-top: 2px solid var(--line); }
+.pl-table tr.pl-bet td:first-child { padding-left: 14px; }
+.pl-table .pl-date { display: block; }
+.pl-table .pl-match { display: block; font-size: 12px; }
+.pl-table .chip { font-size: 12px; padding: 1px 8px; }
+.pl-type { margin: 10px 0 2px; font-size: 14px; }
+.pl-more { display: block; margin: 12px auto 0; }
+@media (max-width: 640px) {
+  .pl-search { width: 100%; }
+  .pl-table.pl-dates td:first-child { min-width: 0; max-width: 9rem; }
+  .pl-table .chip { padding: 1px 5px; font-size: 11px; }
+}
