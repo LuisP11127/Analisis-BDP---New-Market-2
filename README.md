@@ -386,12 +386,16 @@ autorizadas).
   *General*, *Por tipo de mercado*, *Por lado* y *Por tipo de mercado y lado* (los dos
   lados de cada pareja en columnas, uno al lado del otro), *Cuota y
   ROI* con el % de la casa, *Gráfico* con la diagonal y *Modelo vs casa*, por cuántos
-  puntos el modelo le da más o menos que la casa) y *Jugadores* (solo los
-  Más/Menos de jugador, de todos los orígenes o solo picks, con valor o errores de
-  cuota: *Por posición* —G, F, C y sin posición—, *Local / visita* —el equipo del
-  jugador en ese partido—, *Titular / suplente* y las combinaciones *Posición y local
-  / visita*, *Posición y titular / suplente* y *Titular / suplente y local / visita*;
-  arriba, el total, y debajo, lo mismo en cada estadística). Las tres primeras tienen *Por mercado y liga*, *Por lado* (los
+  puntos el modelo le da más o menos que la casa) y *Jugadores* (los Más/Menos de jugador de **todo el historial**, sin los filtros de las
+  demás secciones: los de cada análisis del día —también si después se volvió a
+  analizar—, con cualquier cuota y los errores de cuota de cualquier lugar; cada apuesta
+  una vez en cada origen; de Picks, Con valor, Errores de cuota o Todos, con buscador y
+  orden por apuestas, % o nombre: una ficha por jugador con su posición y liga y, debajo,
+  *Por mercado* —cada tipo de mercado con apuestas, aciertos y % a Más, a Menos y en
+  total—, *Por línea* —lo mismo en cada línea— o *Por línea y fecha* —cada línea con su
+  acierto a Más y a Menos y debajo cada apuesta, con la fecha, el partido, lo que
+  promediaba el jugador en sus últimos 10 partidos y el resultado en la columna del lado
+  apostado—; se guardan en la lista de cada día como `pl`). Las tres primeras tienen *Por mercado y liga*, *Por lado* (los
   dos lados de cada mercado en columnas: Más/Menos, Sí/No, Local/Visita; cada liga
   con sus líneas debajo, en rangos si tiene más de 8, con un botón para separarlas);
   la global, además, *Por tipo de mercado*. Los errores de cuota

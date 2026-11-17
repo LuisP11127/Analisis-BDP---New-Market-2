@@ -1,12 +1,13 @@
 // Posición de cada jugador del básquet (ESPN y Sofascore) y su equipo (local o visita):
-// se guardan con cada apuesta de jugador, se muestran en el Historial y el Core las
-// agrupa (por posición y por local / visita).
+// se guardan con cada apuesta de jugador y se muestran en el Historial. La sección
+// Jugadores de Core: cada jugador con sus mercados, líneas y apuestas, de todo el historial.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { boxFromSummary, teamLogs } from '../extension/sources/espn.js';
 import { compactDetails, compactMatchData, expandDetails, expandMatchData } from '../docs/js/data-format.js';
 import { positionOf } from '../docs/js/analysis/players.js';
-import { byPlayerSide, byPosition, byStarter, coreBets, coreStats, playerBets } from '../docs/js/core.js';
+import { byLine, byPlayer, coreBets, corePlayerBets, dateRows, ouStats, rowsHit } from '../docs/js/core.js';
+import { isPlayerMarket } from '../docs/js/analysis/picks.js';
 import { coreEntry, dayPlayers } from '../docs/js/history.js';
 import { trackedErrors } from '../docs/js/errores.js';
 
@@ -98,7 +99,7 @@ test('dayPlayers: lo guardado con la apuesta, los factores de antes y otra apues
   assert.equal(of(bet('OU', 'over', 220.5, 'pending')), null, 'los de equipo no tienen jugador');
 });
 
-test('Core: lado y posición en las filas de jugador; por posición y por local / visita', () => {
+test('Core: lado y posición en las filas de jugador', () => {
   const entry = coreEntry(day);
   const rowOf = (market) => entry.rows.find((r) => r[3] === market);
   assert.deepEqual(rowOf('OU.pl_pts#Cade Cunningham').slice(13), ['h', 'G', 't']);
@@ -107,34 +108,80 @@ test('Core: lado y posición en las filas de jugador; por posición y por local 
   assert.equal(rowOf('OU').length, 13, 'las de equipo quedan como antes');
   assert.equal(rowOf('OU.pl_3pm#Otro Jugador').length, 11, 'sin dato del jugador, la fila queda como antes');
 
-  const bets = coreBets({ [day.date]: entry });
-  const players = playerBets(bets);
+  const players = coreBets({ [day.date]: entry }).filter((b) => isPlayerMarket(b.market));
   assert.equal(players.length, 4);
   const cade = players.find((b) => b.market === 'OU.pl_pts#Cade Cunningham');
   assert.deepEqual([cade.player, cade.pSide, cade.pos, cade.starter], ['Cade Cunningham', 'home', 'G', true]);
+});
+
+// Un día con dos análisis (el segundo cambia la línea de Alex Sarr), un pick con cuota
+// menor a 1.5 y errores de cuota de Local / Visita: Core los saca, Jugadores no.
+const ev2 = { ...ev, id: 'fs:2', home: 'Washington Wizards', away: 'Boston Celtics' };
+const fullDay = {
+  date: '2026-11-12',
+  analyses: [
+    {
+      id: 'b1',
+      method: 'estadistico',
+      created: '2026-11-12T10:00:00Z',
+      events: { 'fs:2': ev2 },
+      picks: [
+        { ...bet('OU.pl_reb#Alex Sarr', 'under', 8.5, 'won', { level: 'baja', p: 0.55, factors: ['Alex Sarr (Washington Wizards): 7.1 rebotes por partido en sus últimos 10 (desvío 2.1) · 30 min'] }), eventId: 'fs:2', match: 'Washington Wizards vs Boston Celtics' },
+        { ...bet('OU.pl_pts#Alex Sarr', 'over', 14.5, 'lost', { level: 'baja', p: 0.6, odds: 1.4, factors: ['Alex Sarr (Washington Wizards): 16.2 puntos por partido en sus últimos 7 (desvío 4) · 30 min'] }), eventId: 'fs:2', match: 'Washington Wizards vs Boston Celtics' },
+      ],
+      combos: [],
+      valuePicks: [],
+    },
+    {
+      id: 'b2',
+      method: 'estadistico',
+      created: '2026-11-12T12:00:00Z',
+      events: { 'fs:2': ev2 },
+      picks: [{ ...bet('OU.pl_reb#Alex Sarr', 'under', 9.5, 'won', { level: 'baja', p: 0.6 }), eventId: 'fs:2', match: 'Washington Wizards vs Boston Celtics' }],
+      combos: [],
+      valuePicks: [],
+    },
+  ],
+  errores: [{ ...bet('OU.pl_reb#Alex Sarr', 'over', 9.5, 'lost'), eventId: 'fs:2', match: 'Washington Wizards vs Boston Celtics', avg: 7.4, settings: { n: 10, venue: 'home', level: 'media' } }],
+  erroresGrid: [],
+};
+
+test('Core, Jugadores: todo el historial (análisis reemplazados, cuota menor a 1.5, errores de cualquier lugar) con el promedio de los últimos 10', () => {
+  const entry = coreEntry(fullDay);
+  assert.equal(entry.rows.filter((r) => isPlayerMarket(r[3])).length, 1, 'Core: solo el pick del último análisis');
+  const bets = corePlayerBets({ [fullDay.date]: entry });
   assert.deepEqual(
-    byStarter(players).map((g) => [g.name, g.bets.length]),
+    bets.map((b) => [b.origin, b.market, b.sel, b.line, b.status, b.avg, b.avgN]).sort(),
     [
-      ['Titular', 2],
-      ['Sin dato de titular', 2],
+      ['errores', 'OU.pl_reb#Alex Sarr', 'over', 9.5, 'lost', 7.1, null],
+      ['picks', 'OU.pl_pts#Alex Sarr', 'over', 14.5, 'lost', 16.2, 7],
+      ['picks', 'OU.pl_reb#Alex Sarr', 'under', 8.5, 'won', 7.1, null],
+      ['picks', 'OU.pl_reb#Alex Sarr', 'under', 9.5, 'won', 7.1, null],
     ],
+    'el promedio de los factores del pick gana al del error de cuota; con menos de 10 partidos, cuántos',
   );
-  assert.deepEqual(
-    byPosition(players).map((g) => [g.key, g.bets.length, coreStats(g.bets).won]),
-    [
-      ['G', 2, 1],
-      ['none', 2, 1],
-    ],
-  );
-  assert.deepEqual(byPosition(players)[0].name, 'Base / escolta (G)');
-  assert.deepEqual(
-    byPlayerSide(players).map((g) => [g.name, g.bets.length]),
-    [
-      ['Jugador local', 2],
-      ['Jugador visitante', 1],
-      ['Sin dato de local o visita', 1],
-    ],
-  );
+  assert.equal(bets[0].match, 'Washington Wizards vs Boston Celtics');
+  assert.equal(corePlayerBets({ [fullDay.date]: entry }, { origin: 'errores' }).length, 1);
+
+  const [sarr] = byPlayer(bets);
+  assert.equal(sarr.name, 'Alex Sarr');
+  assert.deepEqual([sarr.stats.over, sarr.stats.under], [{ won: 0, lost: 2 }, { won: 2, lost: 0 }]);
+  const reb = bets.filter((b) => b.market === 'OU.pl_reb#Alex Sarr');
+  assert.deepEqual(byLine(reb).map((l) => [l.line, l.bets.length]), [[8.5, 1], [9.5, 2]]);
+  const rows = dateRows(byLine(reb)[1].bets);
+  assert.deepEqual(rows.map((r) => [r.line, r.over, r.under, r.avg]), [[9.5, 'lost', 'won', 7.1]], 'los dos lados de la misma línea en una fila');
+  assert.deepEqual([rowsHit(rows, 'over'), rowsHit(rows, 'under')], [{ won: 0, lost: 1 }, { won: 1, lost: 0 }]);
+  assert.deepEqual(ouStats([{ sel: 'over', status: 'pending' }, { sel: 'under', status: 'void' }, { sel: 'under', status: 'half_won' }]).under, { won: 1, lost: 0 });
+});
+
+test('Core, Jugadores: la misma apuesta en dos días cuenta una vez (la que tiene resultado)', () => {
+  const a = coreEntry(fullDay);
+  const pending = JSON.parse(JSON.stringify(a));
+  for (const r of pending.pl.rows) r[6] = 'p';
+  const bets = corePlayerBets({ '2026-11-11': pending, '2026-11-12': a });
+  assert.equal(bets.length, 4);
+  assert.ok(bets.every((b) => b.status !== 'pending'));
+  assert.equal(corePlayerBets({ '2026-11-11': pending, '2026-11-12': a }, { date: '2026-11-11' }).every((b) => b.status === 'pending'), true, 'con un día, solo ese día');
 });
 
 test('errores de cuota de jugador: se guardan con su lado, equipo y posición', () => {

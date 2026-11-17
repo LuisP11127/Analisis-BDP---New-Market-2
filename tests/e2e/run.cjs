@@ -592,16 +592,18 @@ async function withoutExtension(browser, errors) {
   const pctHead = await page.$$eval('#tab-core .core-table th', (els) => els.map((e) => e.textContent).join('|'));
   await page.click('#tab-core .core-divisions button:has-text("Gráfico")');
   const pctDots = await page.$$eval('#tab-core .calib-chart .dot', (els) => els.length);
-  // Jugadores: aciertos por posición y por local / visita (solo Más/Menos de jugador).
+  // Jugadores: cada jugador con sus mercados, líneas y apuestas (Más y Menos en columnas).
   await page.click('#tab-core .core-sections button:has-text("Jugadores")');
   const playerDivs = await page.$$eval('#tab-core .core-divisions button', (els) => els.map((e) => e.textContent));
-  const playerOrigins = await page.$$eval('#tab-core .core-body .toolbar .segmented button', (els) => els.map((e) => e.textContent));
-  const playerHead = await page.$$eval('#tab-core .core-body > .table-wrap .core-table th', (els) => els.map((e) => e.textContent).join('|')).catch(() => '');
+  const playerOrigins = await page.$$eval('#tab-core .core-body .pl-tools .segmented button', (els) => els.map((e) => e.textContent));
+  const playerSearch = await page.$('#core-pl-q');
+  const playerHead = await page.$$eval('#tab-core .pl-table thead tr:last-child th', (els) => els.map((e) => e.textContent).join('|')).catch(() => '');
   check(
-    'Core: sección Jugadores por posición, local / visita y titular, con Más y Menos',
-    playerDivs.join() === 'Por posición,Local / visita,Titular / suplente,Posición y local / visita,Posición y titular / suplente,Titular / suplente y local / visita' &&
-      playerOrigins.join() === 'Todos,Picks,Con valor,Errores de cuota,Más / Menos,Totales' &&
-      (!playerHead || /^Posición\|Más\|%\|ROI\|Menos\|%\|ROI\|Total\|%\|ROI\|Pendientes$/.test(playerHead)),
+    'Core: sección Jugadores por mercado, por línea y por línea y fecha, con Más y Menos en columnas',
+    playerDivs.join() === 'Por mercado,Por línea,Por línea y fecha' &&
+      playerOrigins.join() === 'Picks,Con valor,Errores de cuota,Todos' &&
+      Boolean(playerSearch) &&
+      (!playerHead || /^Mercado\|Apuestas\|Aciertos\|%\|Apuestas\|Aciertos\|%\|Apuestas\|Aciertos\|%\|Pendientes$/.test(playerHead)),
     `${playerDivs.join()} · ${playerOrigins.join()} · ${playerHead}`,
   );
   check(
