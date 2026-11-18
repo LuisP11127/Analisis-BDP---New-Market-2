@@ -6,7 +6,7 @@ import test from 'node:test';
 import { boxFromSummary, teamLogs } from '../extension/sources/espn.js';
 import { compactDetails, compactMatchData, expandDetails, expandMatchData } from '../docs/js/data-format.js';
 import { positionOf } from '../docs/js/analysis/players.js';
-import { byLine, byPlayer, coreBets, corePlayerBets, dateRows, ouStats, rowsHit } from '../docs/js/core.js';
+import { byLine, byPlayer, byTeam, coreBets, corePlayerBets, dateRows, NO_TEAM, ouStats, rowsHit } from '../docs/js/core.js';
 import { isPlayerMarket } from '../docs/js/analysis/picks.js';
 import { coreEntry, dayPlayers } from '../docs/js/history.js';
 import { trackedErrors } from '../docs/js/errores.js';
@@ -257,4 +257,29 @@ test('extensión vieja: posición y titular/suplente se completan con los datos 
   assert.equal(out.players[0].games, games, 'los partidos son los de la extensión');
   assert.equal(fillPlayerInfo(fromExt, null), fromExt, 'sin datos publicados queda igual');
   assert.deepEqual(playerInfoCount({ home: out, away: { players: [] } }), { n: 4, pos: 3, starts: 2 });
+});
+
+test('Core, Jugadores: el equipo de cada jugador (el más reciente) y los jugadores agrupados por equipo', () => {
+  const bets = corePlayerBets({ [day.date]: coreEntry(day), [fullDay.date]: coreEntry(fullDay) });
+  assert.ok(bets.filter((b) => b.player === 'Cade Cunningham').every((b) => b.team === 'Detroit Pistons'), 'del pick o de otra apuesta del mismo jugador');
+  assert.equal(bets.find((b) => b.player === 'Otro Jugador').team, null);
+  // Si cambió de equipo, va con el de su apuesta más reciente.
+  const moved = [
+    { player: 'X', team: 'A', date: '2026-11-01', sel: 'over', status: 'won' },
+    { player: 'X', team: 'B', date: '2026-11-05', sel: 'under', status: 'won' },
+    { player: 'Y', team: 'A', date: '2026-11-02', sel: 'under', status: 'lost' },
+    { player: 'Z', team: null, date: '2026-11-02', sel: 'under', status: 'won' },
+  ];
+  const players = byPlayer(moved);
+  assert.equal(players.find((g) => g.name === 'X').team, 'B');
+  const teams = byTeam(players);
+  assert.deepEqual(
+    teams.map((t) => [t.name, t.players.map((g) => g.name), t.stats.won, t.stats.lost]),
+    [
+      ['B', ['X'], 2, 0],
+      ['A', ['Y'], 0, 1],
+      [NO_TEAM, ['Z'], 1, 0],
+    ],
+    'por más apuestas; sin equipo, al final',
+  );
 });
