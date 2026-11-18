@@ -390,12 +390,14 @@ autorizadas).
   demás secciones: los de cada análisis del día —también si después se volvió a
   analizar—, con cualquier cuota y los errores de cuota de cualquier lugar; cada apuesta
   una vez en cada origen; de Picks, Con valor, Errores de cuota o Todos, con buscador y
-  orden por apuestas, % o nombre: una ficha por jugador con su posición y liga y, debajo,
+  filtro de equipo y orden por apuestas, % o nombre: los jugadores agrupados por **equipo**
+  —el de su apuesta más reciente—, cada equipo con su total a Más y a Menos; una ficha por
+  jugador con su posición y liga y, debajo,
   *Por mercado* —cada tipo de mercado con apuestas, aciertos y % a Más, a Menos y en
   total—, *Por línea* —lo mismo en cada línea— o *Por línea y fecha* —cada línea con su
   acierto a Más y a Menos y debajo cada apuesta, con la fecha, el partido, lo que
   promediaba el jugador en sus últimos 10 partidos y el resultado en la columna del lado
-  apostado—; se guardan en la lista de cada día como `pl`). Las tres primeras tienen *Por mercado y liga*, *Por lado* (los
+  apostado—; se guardan en la lista de cada día como `pl`, con el equipo del jugador). Las tres primeras tienen *Por mercado y liga*, *Por lado* (los
   dos lados de cada mercado en columnas: Más/Menos, Sí/No, Local/Visita; cada liga
   con sus líneas debajo, en rangos si tiene más de 8, con un botón para separarlas);
   la global, además, *Por tipo de mercado*. Los errores de cuota

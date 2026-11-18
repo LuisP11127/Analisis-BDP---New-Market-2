@@ -602,6 +602,9 @@ dialog { max-height: calc(100dvh - 32px); overflow-y: auto; }
 .pl-table .chip { font-size: 12px; padding: 1px 8px; }
 .pl-type { margin: 10px 0 2px; font-size: 14px; }
 .pl-more { display: block; margin: 12px auto 0; }
+.core-fold.pl-team { margin: 10px 0; }
+.core-fold.pl-team > summary .pl-team-name { font-size: 1.1rem; font-weight: 700; }
+.pl-team-body { display: grid; gap: 6px; }
 @media (max-width: 640px) {
   .pl-search { width: 100%; }
   .pl-table.pl-dates td:first-child { min-width: 0; max-width: 9rem; }

@@ -2,7 +2,7 @@
 // de todos juntos. Cuatro secciones: todas las apuestas por tipo de mercado (global), los
 // errores de cuota (por mercado y liga, por lado y por número de repeticiones), las
 // apuestas con valor (por mercado y liga y por lado) y todas por liga.
-import { byEdge, byLeague, byLine, byPair, byPlayer, byProb, byRepeat, byType, clvBeatOf, clvOf, coreBets, corePlayerBets, coreStats, dateRows, FEW, hitOf, MAX_LINES, meanOddsOf, ouStats, probBets, probStats, REPEAT_FROM, resolvedOf, roiOf, rowsHit, sideName, sideRows } from '../core.js';
+import { byEdge, byLeague, byLine, byPair, byPlayer, byProb, byTeam, byRepeat, byType, clvBeatOf, clvOf, coreBets, corePlayerBets, coreStats, dateRows, FEW, hitOf, MAX_LINES, meanOddsOf, ouStats, probBets, probStats, REPEAT_FROM, resolvedOf, roiOf, rowsHit, sideName, sideRows } from '../core.js';
 import { CORE_FROM } from '../history.js';
 import { ACTIVE_SPORTS, sportOf } from '../sports.js';
 import { fmtDay, h, pct } from '../util.js';
@@ -549,7 +549,7 @@ const OU_GROUPS = [
   ['under', 'Menos'],
   ['total', 'Total'],
 ];
-const PL_PAGE = 30;
+const PL_PAGE = 8; // equipos por página
 const plPctCell = (won, lost) => {
   const n = won + lost;
   const p = n ? won / n : null;
@@ -642,17 +642,21 @@ function playerSection(app, all) {
   const query = (c.plQuery || '').trim().toLowerCase();
   const shown = c.plShown || PL_PAGE;
   const bets = origin === 'todos' ? all : all.filter((b) => b.origin === origin);
-  const players = byPlayer(bets, c.plSort || 'n');
-  const list = query ? players.filter((g) => g.name.toLowerCase().includes(query)) : players;
+  const sort = c.plSort || 'n';
+  const players = byPlayer(bets, sort);
+  const teamNames = [...new Set(players.map((g) => g.team).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+  const team = teamNames.includes(c.plTeam) ? c.plTeam : '';
+  const list = players.filter((g) => (!team || g.team === team) && (!query || g.name.toLowerCase().includes(query) || (g.team || '').toLowerCase().includes(query)));
+  const teams = byTeam(list, sort);
   const s = ouStats(list.flatMap((g) => g.bets));
   const n = s.won + s.lost;
   const search = h('input', {
     type: 'search',
     id: 'core-pl-q',
     class: 'pl-search',
-    placeholder: 'Buscar jugador…',
+    placeholder: 'Buscar jugador o equipo…',
     value: c.plQuery || '',
-    'aria-label': 'Buscar jugador',
+    'aria-label': 'Buscar jugador o equipo',
     oninput: (e) => {
       const el = e.target;
       const pos = el.selectionStart;
@@ -661,19 +665,37 @@ function playerSection(app, all) {
       if (again) (again.focus(), again.setSelectionRange(pos, pos));
     },
   });
+  const sideChip = (name, x) => (x.won + x.lost ? h('span', { class: 'chip' }, `${name} ${x.won}/${x.won + x.lost} · ${pct(x.won / (x.won + x.lost))}`) : null);
+  const playerFold = (g) =>
+    fold(app, `core|jugadores|${g.name}`, h('span', {}, h('strong', {}, g.name), g.pos ? h('span', { class: 'pos-tag' }, g.pos) : null, g.league ? h('span', { class: 'note' }, ` · ${g.league}`) : null), g.bets, playerBody(g.bets, d), true);
+  // Cada equipo, plegable, con su total (también a Más y a Menos) y sus jugadores dentro.
+  const teamFold = (t) => {
+    const id = `core|jugadores|equipo|${t.name}`;
+    const saved = app.state.folds.get(id);
+    const el = h(
+      'details',
+      { class: 'fold core-fold pl-team', open: saved ?? true },
+      h('summary', {}, h('span', { class: 'fold-name pl-team-name' }, t.name), h('span', { class: 'note' }, `${t.players.length} ${t.players.length === 1 ? 'jugador' : 'jugadores'}`), headStats(t.bets), sideChip('Más', t.stats.over), sideChip('Menos', t.stats.under)),
+      h('div', { class: 'pl-team-body' }, t.players.map(playerFold)),
+    );
+    el.addEventListener('toggle', (e) => e.target === el && app.state.folds.set(id, el.open));
+    return el;
+  };
   return [
     h(
       'div',
       { class: 'toolbar pl-tools' },
       segmented('Origen', PLAYER_ORIGINS, origin, (id) => app.setCore({ plOrigin: id, plShown: PL_PAGE })),
       search,
-      h('label', { class: 'grid-select' }, h('span', { class: 'note' }, 'Ordenar'), h('select', { onchange: (e) => app.setCore({ plSort: e.target.value, plShown: PL_PAGE }) }, PL_SORTS.map(([id, name]) => h('option', { value: id, selected: id === (c.plSort || 'n') }, name)))),
+      h('label', { class: 'grid-select' }, h('span', { class: 'note' }, 'Equipo'), h('select', { onchange: (e) => app.setCore({ plTeam: e.target.value, plShown: PL_PAGE }) }, h('option', { value: '', selected: !team }, 'Todos los equipos'), teamNames.map((name) => h('option', { value: name, selected: name === team }, name)))),
+      h('label', { class: 'grid-select' }, h('span', { class: 'note' }, 'Ordenar'), h('select', { onchange: (e) => app.setCore({ plSort: e.target.value, plShown: PL_PAGE }) }, PL_SORTS.map(([id, name]) => h('option', { value: id, selected: id === sort }, name)))),
     ),
-    h('p', { class: 'note' }, PL_NOTES[d], ` Apuestas: resueltas (acertadas y falladas); las pendientes y nulas no entran en el %. En verde, 55 % o más; en rojo, menos de 45 %.${d === 'fecha' ? '' : ` En gris, las filas con menos de ${FEW} resueltas.`}`, origin === 'todos' && d !== 'fecha' ? ' Con "Todos", una apuesta que salió en dos orígenes cuenta en cada uno.' : ''),
+    h('p', { class: 'note' }, PL_NOTES[d], ` Los jugadores van agrupados por su equipo (el de su apuesta más reciente: si cambió de equipo, todas sus apuestas van con el nuevo); el orden elegido vale para los equipos y para los jugadores de cada uno. Apuestas: resueltas (acertadas y falladas); las pendientes y nulas no entran en el %. En verde, 55 % o más; en rojo, menos de 45 %.${d === 'fecha' ? '' : ` En gris, las filas con menos de ${FEW} resueltas.`}`, origin === 'todos' && d !== 'fecha' ? ' Con "Todos", una apuesta que salió en dos orígenes cuenta en cada uno.' : ''),
     list.length
       ? h(
           'div',
           { class: 'pl-summary' },
+          h('span', {}, h('strong', {}, `${teams.length}`), ` ${teams.length === 1 ? 'equipo' : 'equipos'}`),
           h('span', {}, h('strong', {}, `${list.length}`), ` ${list.length === 1 ? 'jugador' : 'jugadores'}`),
           h('span', {}, h('strong', {}, `${n}`), ' apuestas'),
           h('span', {}, h('strong', {}, `${s.won}`), ' aciertos'),
@@ -682,12 +704,10 @@ function playerSection(app, all) {
           h('span', {}, h('strong', {}, `${s.under.won}/${s.under.won + s.under.lost}`), ' a Menos'),
           s.pending ? h('span', {}, h('strong', {}, `${s.pending}`), ' pendientes') : null,
         )
-      : h('p', { class: 'note' }, query ? `Ningún jugador con "${c.plQuery.trim()}".` : 'No hay apuestas de jugador con lo elegido.'),
+      : h('p', { class: 'note' }, query ? `Ningún jugador ni equipo con "${c.plQuery.trim()}".` : 'No hay apuestas de jugador con lo elegido.'),
     list.length ? foldAllBar() : null,
-    ...list.slice(0, shown).map((g) =>
-      fold(app, `core|jugadores|${g.name}`, h('span', {}, h('strong', {}, g.name), g.pos ? h('span', { class: 'pos-tag' }, g.pos) : null, g.league ? h('span', { class: 'note' }, ` · ${g.league}`) : null), g.bets, playerBody(g.bets, d), true),
-    ),
-    list.length > shown ? h('button', { class: 'btn pl-more', onclick: () => app.setCore({ plShown: shown + PL_PAGE }) }, `Mostrar más jugadores (${list.length - shown} más)`) : null,
+    ...teams.slice(0, shown).map(teamFold),
+    teams.length > shown ? h('button', { class: 'btn pl-more', onclick: () => app.setCore({ plShown: shown + PL_PAGE }) }, `Mostrar más equipos (${teams.length - shown} más)`) : null,
   ];
 }
 

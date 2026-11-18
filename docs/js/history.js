@@ -660,7 +660,7 @@ async function refreshIndex(days) {
 // data/historial/core/<mes>.json: una fila por apuesta y origen (picks de los dos
 // métodos, "Con valor" y errores de cuota con el lugar Todos), sin combinadas ni Random Bets.
 export const CORE_FROM = '2026-10-18';
-export const CORE_VERSION = 8; // 8: apuestas de jugador de todo el historial (pl); 7: % de RN All; 6: sin las de cuota menor a 1.5; 2: % de cada método en los picks; 3: lado y posición de los jugadores; 4: titular o suplente; 5: cuota final
+export const CORE_VERSION = 9; // 9: equipo del jugador en pl; 8: apuestas de jugador de todo el historial (pl); 7: % de RN All; 6: sin las de cuota menor a 1.5; 2: % de cada método en los picks; 3: lado y posición de los jugadores; 4: titular o suplente; 5: cuota final
 export const corePath = (month) => `data/historial/core/${month}.json`;
 export const CORE_SPORTS = ['football', 'basketball', 'baseball'];
 export const CORE_ORIGINS = ['picks', 'valor', 'errores'];
@@ -786,9 +786,9 @@ export function coreEntry(day, summary = daySummary(day)) {
 // Cada apuesta (origen, partido, mercado, lado y línea) una vez: la que tiene resultado o la
 // primera. Con el promedio del jugador en esa estadística en sus últimos 10 partidos (de
 // los factores del pick, si no del error de cuota con últimos 10) y el partido.
-// → { m: [partidos], rows: [[origen, deporte, partido, mercado, lado, línea, resultado,
-// cuota, liga, promedio, partidos del promedio (null si son 10), índice del partido en m,
-// posición]] }.
+// → { m: [partidos], t: [equipos], rows: [[origen, deporte, partido, mercado, lado, línea,
+// resultado, cuota, liga, promedio, partidos del promedio (null si son 10), índice del
+// partido en m, posición, índice del equipo del jugador en t (null si no se sabe)]] }.
 const PL_AVG = /^.+? \(.+?\): (-?[\d.]+) .+? por partido en sus últimos (\d+)\b/;
 export function corePlayers(day, events = {}, leagueOf = () => null) {
   const info = dayPlayers(day);
@@ -831,14 +831,22 @@ export function corePlayers(day, events = {}, leagueOf = () => null) {
     if (!mIdx.has(name)) (mIdx.set(name, m.length), m.push(name));
     return mIdx.get(name);
   };
+  const t = [];
+  const tIdx = new Map();
+  const teamOf = (b) => {
+    const name = b.pl?.team || info(b)?.team;
+    if (!name) return null;
+    if (!tIdx.has(name)) (tIdx.set(name, t.length), t.push(name));
+    return tIdx.get(name);
+  };
   const rows = [];
   for (const { origin, b } of seen.values()) {
     const sport = CORE_SPORTS.indexOf(b.sport);
     if (sport < 0) continue;
     const avg = avgs.get(`${b.eventId}|${b.market}`);
-    rows.push([CORE_ORIGINS.indexOf(origin), sport, b.eventId, b.market, b.sel, b.line ?? null, CORE_STATUS[b.status] || 'p', Number.isFinite(b.odds) ? b.odds : null, leagueOf(b.eventId), avg?.x ?? null, avg && avg.n !== 10 ? avg.n : null, matchOf(b), b.pl?.pos || info(b)?.pos || null]);
+    rows.push([CORE_ORIGINS.indexOf(origin), sport, b.eventId, b.market, b.sel, b.line ?? null, CORE_STATUS[b.status] || 'p', Number.isFinite(b.odds) ? b.odds : null, leagueOf(b.eventId), avg?.x ?? null, avg && avg.n !== 10 ? avg.n : null, matchOf(b), b.pl?.pos || info(b)?.pos || null, teamOf(b)]);
   }
-  return { m, rows };
+  return { m, t, rows };
 }
 
 // Guarda las listas de Core de esos días ({ fecha: lista }), un archivo por mes.

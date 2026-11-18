@@ -304,7 +304,7 @@ export function corePlayerBets(days = {}, { date = 'todos', sport = 'todos', ori
   for (const d of dates) {
     const { leagues = [], pl } = days[d] || {};
     if (!pl) continue;
-    for (const [o, s, eventId, market, sel, line, st, odds, g, avg, avgN, mi, pos] of pl.rows || []) {
+    for (const [o, s, eventId, market, sel, line, st, odds, g, avg, avgN, mi, pos, ti] of pl.rows || []) {
       const from = CORE_ORIGINS[o];
       const sp = CORE_SPORTS[s];
       if (origin && from !== origin) continue;
@@ -314,7 +314,7 @@ export function corePlayerBets(days = {}, { date = 'todos', sport = 'todos', ori
       const status = CORE_STATUS_OF[st] || 'pending';
       if (old && (old.status !== 'pending' || status === 'pending')) continue;
       const [country, league] = leagues[g] || ['', ''];
-      out.set(key, { date: d, origin: from, sport: sp, eventId, market, player: playerOf(market), sel, line, status, odds, country, league, avg: avg ?? null, avgN: avgN ?? null, match: pl.m?.[mi] || '', pos: pos ?? null });
+      out.set(key, { date: d, origin: from, sport: sp, eventId, market, player: playerOf(market), sel, line, status, odds, country, league, avg: avg ?? null, avgN: avgN ?? null, match: pl.m?.[mi] || '', pos: pos ?? null, team: pl.t?.[ti] ?? null });
     }
   }
   return [...out.values()];
@@ -339,15 +339,8 @@ const mostCommon = (list) => {
   return [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
 };
 
-// Una ficha por jugador: [{ name, pos, league, bets, stats }] (su posición y liga, las más
-// repetidas). Orden: 'n' (más resueltas), 'pct' (mayor %), 'pctlow' (menor %) o 'name'.
-export function byPlayer(bets, sort = 'n') {
-  const groups = new Map();
-  for (const b of bets) {
-    if (!groups.has(b.player)) groups.set(b.player, []);
-    groups.get(b.player).push(b);
-  }
-  const list = [...groups.entries()].map(([name, list]) => ({ name, pos: mostCommon(list.map((b) => b.pos)), league: mostCommon(list.map((b) => b.league)), bets: list, stats: ouStats(list) }));
+// Orden de las fichas: 'n' (más resueltas), 'pct' (mayor %), 'pctlow' (menor %) o 'name'.
+function compareGroups(sort) {
   const n = (g) => g.stats.won + g.stats.lost;
   const p = (g) => (n(g) ? g.stats.won / n(g) : -1);
   const cmp = {
@@ -356,7 +349,40 @@ export function byPlayer(bets, sort = 'n') {
     pctlow: (a, b) => p(a) - p(b) || n(b) - n(a),
     n: (a, b) => n(b) - n(a) || p(b) - p(a) || a.name.localeCompare(b.name, 'es'),
   };
-  return list.sort(cmp[sort] || cmp.n);
+  return cmp[sort] || cmp.n;
+}
+
+// Equipo de un jugador: el de su apuesta más reciente que lo tiene (si cambió de equipo, el nuevo).
+const latestTeam = (list) => list.filter((b) => b.team).sort((a, b) => b.date.localeCompare(a.date))[0]?.team || null;
+
+// Una ficha por jugador: [{ name, team, pos, league, bets, stats }] (su posición y liga, las
+// más repetidas; su equipo, el más reciente), en el orden elegido.
+export function byPlayer(bets, sort = 'n') {
+  const groups = new Map();
+  for (const b of bets) {
+    if (!groups.has(b.player)) groups.set(b.player, []);
+    groups.get(b.player).push(b);
+  }
+  const list = [...groups.entries()].map(([name, list]) => ({ name, team: latestTeam(list), pos: mostCommon(list.map((b) => b.pos)), league: mostCommon(list.map((b) => b.league)), bets: list, stats: ouStats(list) }));
+  return list.sort(compareGroups(sort));
+}
+
+// Los jugadores (de byPlayer) agrupados por su equipo: [{ name, players, bets, stats }],
+// en el mismo orden que los jugadores; los que no tienen equipo, al final en "Sin equipo".
+export const NO_TEAM = 'Sin equipo';
+export function byTeam(players, sort = 'n') {
+  const groups = new Map();
+  for (const g of players) {
+    const k = g.team || NO_TEAM;
+    if (!groups.has(k)) groups.set(k, { name: k, players: [], bets: [] });
+    const t = groups.get(k);
+    t.players.push(g);
+    t.bets.push(...g.bets);
+  }
+  const cmp = compareGroups(sort);
+  return [...groups.values()]
+    .map((t) => ({ ...t, stats: ouStats(t.bets) }))
+    .sort((a, b) => (a.name === NO_TEAM) - (b.name === NO_TEAM) || cmp(a, b));
 }
 
 // Por línea, de menor a mayor: [{ line, bets }].
