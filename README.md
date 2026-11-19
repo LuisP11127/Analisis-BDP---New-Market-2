@@ -310,8 +310,17 @@ autorizadas).
   solo los picks de la línea de ese lado con mayor % (la de menor % en las inversas)
   en esa liga, sin mínimo; con empate no hay línea. Lo elegido aparece al final de la
   pestaña Análisis y se guarda en el día (`selector.general` y `selector.linea`);
-  la pestaña Selector tiene las dos secciones por separado, con los totales de las
+  la pestaña Selector tiene las secciones por separado, con los totales de las
   elegidas tal cual y de las inversas aparte, las reglas de hoy y el historial por día.
+  **Jugadores** (aparte, sin tocar General): con Core → Jugadores, solo picks, por
+  jugador y estadística; si un lado (Más o Menos) tiene al menos 10 resueltas y 66 % o
+  más, se elige ese lado solo en una línea más exigente que todas las de su historial
+  (a Menos, igual o más alta que la más alta; a Más, igual o más baja que la más baja).
+  Con 34 % o menos, "Elegir inversa": el pick de hoy de ese lado en una línea que
+  favorezca al contrario. Una línea sola con 10 resueltas o más también vale, con esa
+  línea de referencia. **Jugadores (últimos 5)**: lo mismo, si además cumplió lo que se
+  apuesta en sus últimos 5 partidos con dato, con más peso los recientes (5, 4, 3, 2 y
+  1): al menos 9 de 15. Al costado de cada apuesta van esos 5 valores.
 - **Historial**: cada análisis se guarda con sus picks y se sigue **por
   separado**: el botón *Actualizar resultados* los marca como ganados o
   perdidos (o medio ganados/perdidos en líneas asiáticas) y calcula aciertos,

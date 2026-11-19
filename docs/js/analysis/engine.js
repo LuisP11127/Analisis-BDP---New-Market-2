@@ -627,6 +627,12 @@ export function baseCandidates(ev, d, offers, { xg, simulations = SIMULATIONS } 
       const pos = positionOf(c.player.pos);
       const starts = Array.isArray(c.player.starts) && c.player.starts[1] ? c.player.starts : null;
       cand.pl = { side: c.player.side, team: c.player.side === 'home' ? ev.home.name : ev.away.name, ...(pos ? { pos } : {}), ...(starts ? { starter: starts[0] * 2 >= starts[1], starts } : {}) };
+      // Sus últimos 5 partidos con dato en esa estadística, del más reciente al más antiguo (Selector).
+      cand.last5 = (c.player.games || [])
+        .filter((g) => g && !g.dnp && !(Number(g.min) <= 0))
+        .map((g) => statValue(g, c.spec.stat))
+        .filter((v) => v != null)
+        .slice(0, 5);
     }
     out.push(cand);
   }

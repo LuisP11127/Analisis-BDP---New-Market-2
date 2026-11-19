@@ -1227,6 +1227,8 @@ export async function updateResults({ onProgress = () => {} } = {}) {
 export const SELECTOR_SECTIONS = [
   ['general', 'General'],
   ['linea', 'Por línea'],
+  ['jugadores', 'Jugadores'],
+  ['jugadores5', 'Jugadores (últimos 5)'],
 ];
 const INVERSE_STATUS = { won: 'lost', lost: 'won', half_won: 'half_lost', half_lost: 'half_won', void: 'void', pending: 'pending' };
 // Resultado de lo que se apuesta: el de la original o, en una inversa, el contrario.

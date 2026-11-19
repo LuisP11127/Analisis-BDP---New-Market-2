@@ -157,3 +157,60 @@ test('Selector: se guarda en el día sin repetir, entra en el resumen y en los t
   const t = totals({ days: { a: s, b: s } });
   assert.equal(t.selector.general.inversa.n, 2);
 });
+
+// ---- Jugadores ----
+import { playerRules, recentScore } from '../docs/js/selector.js';
+
+// Apuestas de jugador de Core (corePlayerBets): n acertadas y m falladas en un lado y línea.
+const pl = (player, stat, sel, line, won, lost) => [
+  ...Array.from({ length: won }, () => ({ sport: 'basketball', market: `OU.pl_${stat}#${player}`, player, sel, line, status: 'won', odds: 1.85, origin: 'picks', team: 'Equipo' })),
+  ...Array.from({ length: lost }, () => ({ sport: 'basketball', market: `OU.pl_${stat}#${player}`, player, sel, line, status: 'lost', odds: 1.85, origin: 'picks', team: 'Equipo' })),
+];
+
+test('Jugadores: Menos con 66% o más → solo en la línea más alta de su historial o más arriba', () => {
+  // Como la imagen de puntos: Menos 12/16 (75%), líneas de 20.5 a 26.5.
+  const bets = [...pl('A', 'pts', 'under', 20.5, 0, 1), ...pl('A', 'pts', 'under', 21.5, 1, 2), ...pl('A', 'pts', 'under', 22.5, 6, 0), ...pl('A', 'pts', 'under', 23.5, 4, 1), ...pl('A', 'pts', 'under', 26.5, 1, 0), ...pl('A', 'pts', 'over', 23.5, 1, 0)];
+  const rules = playerRules(bets);
+  assert.deepEqual(rules.map((r) => [r.sel, r.inverse, r.why, r.stats, r.ref]), [['under', false, 'total', [12, 16], 26.5]]);
+});
+
+test('Jugadores: Menos con 34% o menos → inversa, el Menos de hoy en la línea más baja o menos', () => {
+  // Como la imagen de rebotes: Menos 2/12 (17%), líneas 4.5, 5.5 y 6.5.
+  const bets = [...pl('B', 'reb', 'under', 4.5, 0, 2), ...pl('B', 'reb', 'under', 5.5, 2, 7), ...pl('B', 'reb', 'under', 6.5, 0, 1)];
+  assert.deepEqual(playerRules(bets).map((r) => [r.sel, r.inverse, r.ref]), [['under', true, 4.5]]);
+  // Más con 66%: la línea más baja; una línea sola con 10 resueltas también cuenta.
+  const more = [...pl('C', 'ast', 'over', 5.5, 3, 1), ...pl('C', 'ast', 'over', 6.5, 8, 3)];
+  assert.deepEqual(playerRules(more).map((r) => [r.sel, r.why, r.ref]), [['over', 'total', 5.5], ['over', 'linea', 6.5]]);
+  // Con menos de 10 resueltas no hay regla.
+  assert.equal(playerRules(pl('D', 'pts', 'under', 20.5, 8, 1)).length, 0);
+});
+
+test('Jugadores: últimos 5 con más peso los recientes (9 de 15)', () => {
+  assert.deepEqual(recentScore([30, 28, 25, 20, 22], 'over', 24.5), { hits: [true, true, true, false, false], score: 12, ok: true });
+  assert.equal(recentScore([20, 22, 25, 28, 30], 'over', 24.5).ok, false, 'los 3 más viejos: 6 de 15');
+  assert.equal(recentScore([20, 30, 30, 30, 30], 'over', 24.5).ok, true, '10 de 15');
+  assert.equal(recentScore([30, 30, 30], 'over', 24.5).ok, false, 'menos de 5 partidos');
+  assert.equal(recentScore([3, 4, 6, 2, 5], 'under', 4.5).score, 5 + 4 + 2);
+});
+
+test('Jugadores: elige los picks de hoy en una línea al menos tan exigente, aparte de General', () => {
+  const plRules = [
+    { key: 'LeBron James|basketball|OU.pl_pts|under', inverse: false, why: 'total', stats: [12, 16], ref: 26.5, sel: 'under' },
+    { key: 'Anthony Davis|basketball|OU.pl_reb|under', inverse: true, why: 'total', stats: [2, 12], ref: 4.5, sel: 'under' },
+  ];
+  const c = (player, stat, sel, line, price, last5) => ({ ...cand('e1', `OU.pl_${stat}#${player}`, sel, line, price), sport: 'basketball', last5 });
+  const r1 = c('LeBron James', 'pts', 'under', 27.5, 1.9, [22, 25, 30, 20, 26]);
+  const r2 = c('LeBron James', 'pts', 'under', 24.5, 1.9, [22, 25, 30, 20, 26]); // más baja que 26.5: no
+  const r3 = c('Anthony Davis', 'reb', 'under', 4.5, 2.1, [6, 7, 3, 8, 9]);
+  const r3o = c('Anthony Davis', 'reb', 'over', 4.5, 1.7, [6, 7, 3, 8, 9]);
+  const res = { ...result('estadistico', [r1, r2, r3], [r1, r2, r3, r3o]), events: { e1: { id: 'e1', sport: 'basketball', league: 'NBA', country: 'ESTADOS UNIDOS', home: 'A', away: 'B' } } };
+  const out = selectBets([res], [], plRules);
+  assert.deepEqual(out.general, []);
+  assert.deepEqual(out.jugadores.map((b) => [b.market, b.line, b.inv, b.invOdds ?? null, b.rule.ref]), [
+    ['OU.pl_pts#LeBron James', 27.5, false, null, 26.5],
+    ['OU.pl_reb#Anthony Davis', 4.5, true, 1.7, 4.5],
+  ]);
+  // Últimos 5: LeBron a Menos 27.5 cumplió en 22, 25, 20 y 26 (5+4+2+1 = 12); Davis a Más 4.5 en 6, 7, 8 y 9 (5+4+2+1 = 12).
+  assert.deepEqual(out.jugadores.map((b) => b.recent.score), [12, 12]);
+  assert.equal(out.jugadores5.length, 2);
+});

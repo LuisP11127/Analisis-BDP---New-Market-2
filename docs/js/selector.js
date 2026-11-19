@@ -13,8 +13,8 @@
 // menor % en las inversas) en la misma liga, sin mínimo de resueltas; si hay empate, no
 // hay línea y la apuesta queda solo en General.
 // Los % se comparan redondeados como se ven en Core (2/3 = 67%).
-import { byLeague, byType, coreBets, coreStats, hitOf, resolvedOf, SIDE_PAIRS, sideName } from './core.js';
-import { compactAnalysis, coreLeagueOf, countsInStats, marketTypeOf } from './history.js';
+import { byLeague, byLine, byType, coreBets, corePlayerBets, coreStats, hitOf, resolvedOf, SIDE_PAIRS, sideName } from './core.js';
+import { compactAnalysis, coreLeagueOf, countsInStats, marketTypeOf, playerOf } from './history.js';
 
 export const MIN_RESOLVED = 10;
 export const HIGH = 67;
@@ -99,12 +99,17 @@ export const rulesFromCore = (days) => selectorRules(coreBets(days));
 // Triple Análisis): { general: [...], linea: [...] }, cada apuesta una vez (con los
 // métodos que la mandaron), como copia del pick con la regla que la eligió. Todos los
 // niveles (también Baja); sin "Con valor", combinadas ni las de cuota menor a 1.5.
-export function selectBets(results, rules) {
+export function selectBets(results, rules, plRules = []) {
   const byKey = new Map(rules.map((r) => [r.key, r]));
   const picks = new Map();
   const price = new Map(); // cuota de Apuesta Total de cada selección (para las inversas)
+  const last5 = new Map(); // últimos 5 valores del jugador en esa estadística (jugadores)
   for (const r of results) {
-    for (const c of r.candidates || []) if (Number.isFinite(c.prices?.apuestatotal)) price.set(`${c.eventId}|${c.market}|${c.sel}|${c.line}`, c.prices.apuestatotal);
+    for (const c of r.candidates || []) {
+      const k = `${c.eventId}|${c.market}|${c.sel}|${c.line}`;
+      if (Number.isFinite(c.prices?.apuestatotal)) price.set(k, c.prices.apuestatotal);
+      if (Array.isArray(c.last5)) last5.set(k, c.last5);
+    }
     const stored = compactAnalysis(r);
     for (const p of stored.picks) {
       if (!countsInStats(p)) continue;
@@ -119,13 +124,30 @@ export function selectBets(results, rules) {
   }
   const general = [];
   const linea = [];
+  const jugadores = [];
+  const jugadores5 = [];
+  const plByKey = new Map();
+  for (const r of plRules) {
+    if (!plByKey.has(r.key)) plByKey.set(r.key, []);
+    plByKey.get(r.key).push(r);
+  }
   for (const { p, from, events, run } of picks.values()) {
     const ev = events?.[p.eventId] || {};
     const { country, league } = coreLeagueOf(ev);
     const type = marketTypeOf(p.sport, p.market).key;
+    const { factors: _f, prices: _pr, pBase: _pb, reference: _r, score: _s, ...bet } = p;
+    // Jugadores (aparte de General): la primera regla del jugador que cumple la línea de hoy.
+    const plRule = (plByKey.get(`${playerOf(p.market)}|${type}|${p.sel}`) || []).find((x) => lineOk(x, p.line));
+    if (plRule) {
+      const invOdds = plRule.inverse ? (price.get(`${p.eventId}|${p.market}|${OPPOSITE[p.sel]}|${p.line}`) ?? null) : undefined;
+      const values = last5.get(`${p.eventId}|${p.market}|${p.sel}|${p.line}`) || [];
+      const recent = recentScore(values, betSide(plRule), p.line);
+      const item = { ...bet, from, run, country, league, inv: plRule.inverse, ...(plRule.inverse ? { invOdds } : {}), rule: { why: plRule.why, s: plRule.stats, ref: plRule.ref, ...(plRule.line != null ? { line: plRule.line } : {}) }, last5: values, recent };
+      jugadores.push(item);
+      if (recent.ok) jugadores5.push(item);
+    }
     const rule = byKey.get(`${country}|${league}|${type}|${p.sel}`);
     if (!rule) continue;
-    const { factors: _f, prices: _pr, pBase: _pb, reference: _r, score: _s, ...bet } = p;
     const invOdds = rule.inverse ? (price.get(`${p.eventId}|${p.market}|${OPPOSITE[p.sel]}|${p.line}`) ?? null) : undefined;
     const base = {
       ...bet,
@@ -140,8 +162,81 @@ export function selectBets(results, rules) {
     general.push(base);
     if (rule.line != null && p.line === rule.line) linea.push({ ...base, rule: { ...base.rule, line: rule.line, l: rule.lineStats } });
   }
-  return { general, linea };
+  return { general, linea, jugadores, jugadores5 };
 }
+
+// ---- Jugadores ----
+//
+// Con Core → Jugadores, solo los picks (todas las líneas de cada jugador y estadística):
+// - Si un lado (Más o Menos) tiene al menos 10 resueltas y 66% o más, se elige ese lado
+//   en una línea más exigente que todas las de su historial: Menos, igual o más alta
+//   que la más alta; Más, igual o más baja que la más baja.
+// - Con 34% o menos, "elegir inversa": el pick de hoy de ese mismo lado, en una línea que
+//   favorezca al contrario (Menos con 17% → el Menos de hoy en la línea más baja o menos,
+//   que se cuenta como Más).
+// - Una línea sola con 10 o más resueltas que llega a 66% (o 34% o menos) también vale,
+//   tomando esa línea como referencia.
+// "Últimos 5": además, que haya cumplido lo que se apuesta en sus últimos 5 partidos con
+// dato, con más peso los recientes (5, 4, 3, 2 y 1): al menos 9 de 15 (3/5 del peso).
+export const PL_HIGH = 66;
+export const PL_LOW = 34;
+export const RECENT_WEIGHTS = [5, 4, 3, 2, 1];
+export const RECENT_MIN = 9;
+
+// Lado que se apuesta con una regla: el de la regla o, en una inversa, el contrario.
+const betSide = (r) => (r.inverse ? OPPOSITE[r.sel] : r.sel);
+// ¿La línea de hoy es al menos tan exigente como la referencia? A Menos, igual o más alta; a Más, igual o más baja.
+const lineOk = (r, line) => line != null && (betSide(r) === 'under' ? line >= r.ref : line <= r.ref);
+
+// Últimos partidos frente a la línea, del más reciente al más antiguo: { hits: [true...], score, ok }.
+export function recentScore(values = [], side, line) {
+  const hits = values.slice(0, RECENT_WEIGHTS.length).map((v) => (side === 'under' ? v < line : v > line));
+  const score = hits.reduce((n, hit, i) => n + (hit ? RECENT_WEIGHTS[i] : 0), 0);
+  return { hits, score, ok: hits.length === RECENT_WEIGHTS.length && score >= RECENT_MIN };
+}
+
+// Reglas de jugadores con sus apuestas de Core (corePlayerBets, solo picks):
+// [{ key, player, sport, type, typeName, sel, inverse, why: 'total' | 'linea', stats, ref, line }].
+export function playerRules(bets) {
+  const groups = new Map();
+  for (const b of bets) {
+    const t = marketTypeOf(b.sport, b.market);
+    const k = `${b.player}|${t.key}`;
+    if (!groups.has(k)) groups.set(k, { player: b.player, team: b.team, type: t.key, typeName: t.name, sport: b.sport, bets: [] });
+    const g = groups.get(k);
+    g.bets.push(b);
+    if (b.team) g.team = b.team;
+  }
+  const out = [];
+  for (const g of groups.values()) {
+    for (const sel of ['over', 'under']) {
+      const side = g.bets.filter((b) => b.sel === sel);
+      const lines = byLine(side)
+        .map((l) => ({ line: l.line, stats: coreStats(l.bets) }))
+        .filter((l) => l.line != null && resolvedOf(l.stats) > 0);
+      if (!lines.length) continue;
+      const total = coreStats(side);
+      const add = (stats, inverse, why, line = null) => {
+        const r = { key: `${g.player}|${g.type}|${sel}`, player: g.player, team: g.team, sport: g.sport, type: g.type, typeName: g.typeName, sel, inverse, why, stats: brief(stats), line };
+        // Referencia: la línea más alta (a Menos) o más baja (a Más) del lado; con una línea sola, esa.
+        const bet = inverse ? OPPOSITE[sel] : sel;
+        r.ref = line != null ? line : bet === 'under' ? Math.max(...lines.map((l) => l.line)) : Math.min(...lines.map((l) => l.line));
+        out.push(r);
+      };
+      const check = (stats, why, line) => {
+        if (resolvedOf(stats) < MIN_RESOLVED) return;
+        if (shownPct(stats) >= PL_HIGH) add(stats, false, why, line);
+        else if (shownPct(stats) <= PL_LOW) add(stats, true, why, line);
+      };
+      check(total, 'total', null);
+      for (const l of lines) check(l.stats, 'linea', l.line);
+    }
+  }
+  return out;
+}
+
+// Reglas de jugadores con las listas de Core de cada día (solo picks).
+export const playerRulesFromCore = (days) => playerRules(corePlayerBets(days, { origin: 'picks' }));
 
 // Texto de un lado para las reglas: "Menos", "Sí", "Local".
 export const ruleSide = (r) => sideName(r.sel);

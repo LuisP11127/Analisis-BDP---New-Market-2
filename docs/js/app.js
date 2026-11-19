@@ -351,7 +351,7 @@ async function runAnalysis(methods) {
     // Selector: los picks de este análisis que cumplen las reglas de Core (se guardan con él).
     busy('Selector', 'Leyendo Core…', 1);
     app.state.selector.run = await app.selectorFor(Object.values(results)).catch((e) => ({ error: e.message }));
-    if (app.state.selector.run?.general) for (const r of Object.values(results)) r.selector = { general: app.state.selector.run.general, linea: app.state.selector.run.linea };
+    if (app.state.selector.run?.general) for (const r of Object.values(results)) r.selector = Object.fromEntries(history.SELECTOR_SECTIONS.map(([id]) => [id, app.state.selector.run[id] || []]));
     idle();
     if (store.canWrite()) {
       busy('Guardando en el historial…', '', 1);
@@ -454,7 +454,8 @@ app.selectorFor = async (results) => {
   if (!app.state.index) app.state.index = await history.loadIndex();
   await app.loadCore();
   const rules = selector.rulesFromCore(app.state.core.days || {});
-  return { date: results[0]?.date, created: results[0]?.created, rules: rules.length, ...selector.selectBets(results, rules) };
+  const plRules = selector.playerRulesFromCore(app.state.core.days || {});
+  return { date: results[0]?.date, created: results[0]?.created, rules: rules.length, plRules: plRules.length, ...selector.selectBets(results, rules, plRules) };
 };
 
 app.setSelector = (patch) => {

@@ -1,11 +1,12 @@
 // Pestaña "Selector" (entre Análisis e Historial) y el bloque del Selector al final de la
-// pestaña Análisis. Dos secciones por separado, General y Por línea, cada una con sus
+// pestaña Análisis. Cuatro secciones por separado (General, Por línea, Jugadores y
+// Jugadores con los últimos 5 partidos), cada una con sus
 // totales (las elegidas tal cual y las inversas aparte), las reglas que salen hoy de Core
 // y su historial por día.
 import { lineLabel, sideName } from '../core.js';
 import { hitRate, roi, SELECTOR_SECTIONS, selectorStats, selectorStatus, totals } from '../history.js';
 import { BOOKMAKERS } from '../analysis/picks.js';
-import { HIGH, LOW, MIN_RESOLVED, rulesFromCore } from '../selector.js';
+import { HIGH, LOW, MIN_RESOLVED, PL_HIGH, PL_LOW, playerRulesFromCore, RECENT_MIN, RECENT_WEIGHTS, rulesFromCore } from '../selector.js';
 import { sportOf } from '../sports.js';
 import { fmtDay, fmtTime, h, pct } from '../util.js';
 
@@ -25,14 +26,43 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const SHORT_NOTE = `Elige, de los picks de cada análisis, los lados de cada liga y tipo de mercado que en Core llevan ${HIGH}% o más ("Elegir") o ${LOW}% o menos ("Elegir inversa": acierta si la original pierde).`;
 const RULES_NOTE = `Con todo Core (todos los días y los tres deportes, los % de "Por liga"): si un mercado de una liga tiene al menos ${MIN_RESOLVED} resueltas y ${HIGH}% o más, se elige su lado con mayor % (y el otro si también llega); si no llega, se elige un lado que solo tenga ${MIN_RESOLVED} resueltas y ${HIGH}% o más. Con ${LOW}% o menos, lo mismo al revés: "Elegir inversa" (se muestra la apuesta original; acierta si la original pierde). Por línea: de lo elegido en General, la línea de ese lado con mayor % (la de menor % en las inversas), sin mínimo; con empate, sin línea. Solo los picks del análisis (todos los niveles, también Baja), sin "Con valor", combinadas, Ganador ni Ambos anotan en el primer tiempo.`;
 
+const PL_SHORT = `Elige, de los picks de jugador de cada análisis, los lados de cada jugador y estadística que en Core (Jugadores, solo picks) llevan ${PL_HIGH}% o más ("Elegir") o ${PL_LOW}% o menos ("Elegir inversa"), solo en una línea más exigente que las de su historial.`;
+const PL_RULES = `Con Core → Jugadores, solo picks, todos los días: si un lado (Más o Menos) de un jugador en una estadística tiene al menos ${MIN_RESOLVED} resueltas y ${PL_HIGH}% o más, se elige ese lado solo en una línea igual o más alta que la más alta de su historial a Menos, o igual o más baja que la más baja a Más. Con ${PL_LOW}% o menos, "Elegir inversa": el pick de hoy de ese lado en una línea que favorezca al contrario (por ejemplo, Menos con 17% → el Menos de hoy en la línea más baja de su historial o menos, que se cuenta como Más). Una línea sola con ${MIN_RESOLVED} resueltas o más que llega a esos % también vale, con esa línea de referencia.`;
+const RECENT_NOTE = ` Últimos 5: además, que haya cumplido lo que se apuesta en sus últimos 5 partidos con dato, con más peso los recientes (${RECENT_WEIGHTS.join(', ')}): al menos ${RECENT_MIN} de ${RECENT_WEIGHTS.reduce((a, b) => a + b, 0)}, que es 3/5 del peso.`;
+const isPlayerSection = (id) => id === 'jugadores' || id === 'jugadores5';
+const shortNote = (id) => (isPlayerSection(id) ? PL_SHORT + (id === 'jugadores5' ? ' Además, sus últimos 5 partidos con más peso los recientes.' : '') : SHORT_NOTE);
+const rulesNote = (id) => (isPlayerSection(id) ? PL_RULES + RECENT_NOTE : RULES_NOTE);
+const fmtLine = (x) => String(x).replace('.', ',');
+
 // Etiqueta de lo que se apuesta: "Elegir" o "Elegir inversa".
 const kindTag = (b) => h('span', { class: `sel-tag${b.inv ? ' inv' : ''}` }, b.inv ? 'Elegir inversa' : 'Elegir');
 
 // Por qué la eligió: "Mercado 68% (28/41) · Sí 78% (21/27) · línea 3.5: 83% (5/6)".
 function reason(b) {
   const r = b.rule || {};
+  if (r.ref != null) {
+    // Jugadores: el lado (todas las líneas o una sola) y la línea de referencia; los últimos 5.
+    const bet = b.inv ? (b.sel === 'under' ? 'over' : 'under') : b.sel;
+    const where = r.why === 'linea' ? ` en la línea ${fmtLine(r.line)}` : ' (todas las líneas)';
+    const ref = `línea ${bet === 'under' ? 'igual o más alta que' : 'igual o más baja que'} ${fmtLine(r.ref)}`;
+    return h('div', { class: 'note sel-reason' }, `${sideName(b.sel)} ${frac(r.s)}${where} · ${ref}`, recentLine(b));
+  }
   const parts = [`Mercado ${frac(r.m)}`, `${sideName(b.sel)} ${frac(r.s)}`, r.l ? `línea ${lineLabel(b.market, r.line)}: ${frac(r.l)}` : null, r.why === 'lado' ? 'por el lado' : 'por el mercado'];
   return h('div', { class: 'note sel-reason' }, parts.filter(Boolean).join(' · '));
+}
+
+// Últimos 5 partidos frente a la línea, del más reciente al más antiguo, con lo que suma.
+function recentLine(b) {
+  if (!Array.isArray(b.last5)) return null;
+  if (!b.last5.length) return h('div', { class: 'sel-recent' }, 'Últimos 5: sin datos');
+  const hits = b.recent?.hits || [];
+  return h(
+    'div',
+    { class: 'sel-recent' },
+    'Últimos 5: ',
+    b.last5.map((v, i) => h('span', { class: `sel-game ${hits[i] ? 'ok' : 'err'}`, title: hits[i] ? 'Cumplió' : 'No cumplió' }, fmtLine(v))),
+    b.recent ? h('span', { class: `note${b.recent.ok ? ' pos' : ''}` }, ` ${b.recent.score}/${RECENT_WEIGHTS.reduce((a, x) => a + x, 0)}${b.last5.length < RECENT_WEIGHTS.length ? ` (solo ${b.last5.length} partidos)` : ''}`) : null,
+  );
 }
 
 // Una apuesta del Selector: resultado de lo que se apuesta, etiqueta, la original con su
@@ -132,6 +162,10 @@ function rulesPanel(app, section) {
     el.append(h('p', { class: 'note' }, c.progress || 'Leyendo Core…'));
     return el;
   }
+  if (isPlayerSection(section)) {
+    el.append(playerRulesTable(c.days));
+    return el;
+  }
   const rules = rulesFromCore(c.days).filter((r) => section === 'general' || r.line != null);
   if (!rules.length) {
     el.append(h('p', { class: 'note' }, 'Ninguna liga cumple las reglas con lo que hay en Core.'));
@@ -171,6 +205,41 @@ function rulesPanel(app, section) {
   return el;
 }
 
+// Reglas de jugadores de hoy: jugador, estadística, lado, si es inversa, su % y la línea de referencia.
+function playerRulesTable(days) {
+  const rules = playerRulesFromCore(days).sort((a, b) => a.player.localeCompare(b.player, 'es') || a.typeName.localeCompare(b.typeName, 'es') || a.sel.localeCompare(b.sel));
+  if (!rules.length) return h('p', { class: 'note' }, 'Ningún jugador cumple las reglas con lo que hay en Core.');
+  return [
+    h('p', { class: 'note' }, `${plural(rules.length, 'regla', 'reglas')}: ${rules.filter((r) => !r.inverse).length} para elegir y ${rules.filter((r) => r.inverse).length} inversas. Cambian a medida que se liquidan las apuestas.`),
+    h(
+      'div',
+      { class: 'table-wrap' },
+      h(
+        'table',
+        { class: 'core-table sel-rules-table' },
+        h('thead', {}, h('tr', {}, h('th', {}, 'Jugador'), h('th', {}, 'Estadística'), h('th', {}, 'Lado'), h('th', {}, ''), h('th', { class: 'num vsep' }, '%'), h('th', { class: 'num vsep' }, 'Línea de hoy'))),
+        h(
+          'tbody',
+          {},
+          rules.map((r) => {
+            const bet = r.inverse ? (r.sel === 'under' ? 'over' : 'under') : r.sel;
+            return h(
+              'tr',
+              {},
+              h('td', {}, `${sportOf(r.sport).icon} ${r.player}`, r.team ? h('span', { class: 'note league-country' }, r.team) : null),
+              h('td', {}, r.typeName.replace(/^Jugador:\s*/, '')),
+              h('td', {}, sideName(r.sel)),
+              h('td', {}, kindTag({ inv: r.inverse })),
+              h('td', { class: 'num vsep' }, frac(r.stats), h('span', { class: 'note' }, r.why === 'linea' ? ` en ${fmtLine(r.line)}` : ' en todas')),
+              h('td', { class: 'num vsep' }, `${sideName(r.sel)} ${bet === 'under' ? '≥' : '≤'} ${fmtLine(r.ref)}`),
+            );
+          }),
+        ),
+      ),
+    ),
+  ];
+}
+
 export function renderSelector(root, app) {
   const { state } = app;
   const sel = state.selector;
@@ -188,9 +257,9 @@ export function renderSelector(root, app) {
     h(
       'div',
       { class: 'panel' },
-      h('h3', {}, section === 'general' ? 'Selector: General' : 'Selector: Por línea'),
-      h('p', { class: 'note' }, SHORT_NOTE, ' A 1 u cada una; las inversas, a la cuota del lado contrario en Apuesta Total al momento del análisis (sin ella, cuentan en los aciertos y no en la ganancia).'),
-      h('details', { class: 'fold sel-how' }, h('summary', {}, h('span', { class: 'fold-name' }, 'Cómo elige')), h('p', { class: 'note' }, RULES_NOTE)),
+      h('h3', {}, `Selector: ${SELECTOR_SECTIONS.find(([id]) => id === section)?.[1] || section}`),
+      h('p', { class: 'note' }, shortNote(section), ' A 1 u cada una; las inversas, a la cuota del lado contrario en Apuesta Total al momento del análisis (sin ella, cuentan en los aciertos y no en la ganancia).'),
+      h('details', { class: 'fold sel-how' }, h('summary', {}, h('span', { class: 'fold-name' }, 'Cómo elige')), h('p', { class: 'note' }, rulesNote(section))),
       statsTable([...KINDS.map(([id, name]) => [name, t[id]]), ['Total', all, 'total']]),
       rulesPanel(app, section),
     ),
@@ -200,7 +269,7 @@ export function renderSelector(root, app) {
     .sort()
     .reverse();
   if (!dates.length) {
-    root.append(h('div', { class: 'empty' }, `Todavía no hay apuestas del Selector${section === 'linea' ? ' por línea' : ''}: se eligen y se guardan con cada análisis individual o Triple Análisis.`));
+    root.append(h('div', { class: 'empty' }, `Todavía no hay apuestas del Selector en ${SELECTOR_SECTIONS.find(([id]) => id === section)?.[1] || section}: se eligen y se guardan con cada análisis individual o Triple Análisis.`));
     return;
   }
   for (const date of dates) {
@@ -227,6 +296,13 @@ export function renderSelector(root, app) {
 }
 
 // Bloque del Selector al final de la pestaña Análisis: lo que eligió en el último análisis.
+const EMPTY = {
+  general: 'Ningún pick de este análisis cumple las reglas.',
+  linea: 'Ninguna de las elegidas es de la mejor línea de su lado.',
+  jugadores: 'Ningún pick de jugador de este análisis cumple las reglas (o su línea no es más exigente que las de su historial).',
+  jugadores5: 'Ninguno de los elegidos en Jugadores cumplió en sus últimos 5 partidos.',
+};
+
 export function selectorBlock(app) {
   const run = app.state.selector.run;
   if (!run) return null;
@@ -239,14 +315,14 @@ export function selectorBlock(app) {
           'div',
           { class: 'sel-section' },
           h('h4', {}, name, h('span', { class: 'note' }, ` · ${s.elegir.n} para elegir y ${plural(s.inversa.n, 'inversa', 'inversas')}`)),
-          bets.length ? betGroups(bets, { status: false }) : h('p', { class: 'note' }, id === 'general' ? 'Ningún pick de este análisis cumple las reglas.' : 'Ninguna de las elegidas es de la mejor línea de su lado.'),
+          bets.length ? betGroups(bets, { status: false }) : h('p', { class: 'note' }, EMPTY[id] || 'Ningún pick de este análisis cumple las reglas.'),
         );
       });
   return h(
     'div',
     { class: 'panel selector-block' },
     h('h3', {}, 'Selector'),
-    h('p', { class: 'note' }, run.error ? '' : `${plural(run.rules || 0, 'regla', 'reglas')} con todo Core. `, SHORT_NOTE, ' Se guarda en la pestaña Selector, con las reglas y cómo elige.'),
+    h('p', { class: 'note' }, run.error ? '' : `${plural(run.rules || 0, 'regla', 'reglas')} de ligas y ${plural(run.plRules || 0, 'regla', 'reglas')} de jugadores con todo Core. `, SHORT_NOTE, ' Jugadores: lo mismo por jugador y estadística, en una línea más exigente que las de su historial. Se guarda en la pestaña Selector, con las reglas y cómo elige.'),
     body,
   );
 }

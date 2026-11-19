@@ -877,7 +877,7 @@ async function selectorScenario(browser, errors) {
       general.some((b) => b.inv) &&
       linea.length === expected.filter((p) => p.line === lineOf[p.market]).length &&
       blockItems === general.length + linea.length &&
-      /8 reglas con todo Core/.test(blockText) &&
+      /8 reglas de ligas y 0 reglas de jugadores con todo Core/.test(blockText) &&
       /Elegir inversa/.test(blockText),
     `${general.length} de ${expected.length} · línea ${linea.length} · ${JSON.stringify(general.map((b) => [b.market, b.sel, b.line, b.inv, b.invOdds]))} · ${blockText.slice(0, 160)}`,
   );
@@ -898,6 +898,14 @@ async function selectorScenario(browser, errors) {
   await page.click('#tab-selector .sel-sections button:has-text("Por línea")');
   const lineaDay = await page.$$eval('#tab-selector .day-body li', (els) => els.length);
   check('Selector: Por línea por separado', lineaDay === linea.length, `${lineaDay} de ${linea.length}`);
+  // Jugadores: una apuesta de jugador guardada en el día (inversa de un Menos 2.5) con
+  // sus últimos 5 partidos; la sección la muestra con los 5 valores y lo que suman.
+  const { recentScore } = await import(pathToFileURL(path.join(ROOT, 'docs/js/selector.js')).href);
+  const plBet = { key: 'OU.pl_shots#Hernán Barcos|under|2.5', eventId: 'fs:e1', sport: 'football', start: day.analyses[0].picks[0].start, match: 'Alianza Lima vs Sporting Cristal', url: null, market: 'OU.pl_shots#Hernán Barcos', sel: 'under', line: 2.5, label: 'Hernán Barcos: Menos de 2.5 remates', status: 'pending', odds: 1.9, source: 'apuestatotal', from: ['estadistico'], country: 'PERÚ', league: 'Liga 1', inv: true, invOdds: 1.85, rule: { why: 'total', s: [2, 12], ref: 2.5 }, last5: [3, 1, 4, 2, 3], recent: recentScore([3, 1, 4, 2, 3], 'over', 2.5) };
+  const withPlayer = JSON.parse(repo.get(`docs/data/historial/${DAY}.json`).text);
+  withPlayer.selector.jugadores = [plBet];
+  withPlayer.selector.jugadores5 = [plBet];
+  repo.set(`docs/data/historial/${DAY}.json`, { text: JSON.stringify(withPlayer), sha: 'pl1' });
   // Resultados: las inversas aciertan cuando la original pierde.
   await page.click('.tabs button[data-tab="historial"]');
   await page.evaluate(() => {
@@ -927,6 +935,18 @@ async function selectorScenario(browser, errors) {
     `${JSON.stringify(settled.map((b) => [b.market, b.sel, b.status, b.inv]))} · ${JSON.stringify(summary)} · ${pills.join(', ')}`,
   );
   await page.screenshot({ path: path.join(OUT, '16-celular-selector-liquidado.png'), fullPage: true });
+  await page.click('#tab-selector .sel-sections button:text-is("Jugadores (últimos 5)")');
+  await page.waitForSelector('#tab-selector .day-body .sel-recent');
+  const games = await page.$$eval('#tab-selector .day-body .sel-game', (els) => els.map((e) => `${e.textContent}${e.classList.contains('ok') ? '✓' : '✗'}`));
+  const recentText = await page.textContent('#tab-selector .day-body .sel-recent');
+  const plSummary = JSON.parse(repo.get('docs/data/historial/index.json').text).days[DAY].selector.jugadores5;
+  const plFits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+  check(
+    'Selector: Jugadores (últimos 5) con los 5 partidos, del más reciente, y lo que suman',
+    games.join() === '3✓,1✗,4✓,2✗,3✓' && /9\/15/.test(recentText) && plSummary?.inversa?.n === 1 && (await page.textContent('#tab-selector .day-body')).includes('Menos 17% (2/12) (todas las líneas) · línea igual o más baja que 2,5') && plFits,
+    `${games.join()} · ${recentText} · ${JSON.stringify(plSummary)} · cabe: ${plFits}`,
+  );
+  await page.screenshot({ path: path.join(OUT, '17-celular-selector-jugadores.png'), fullPage: true });
   await context.close();
 }
 

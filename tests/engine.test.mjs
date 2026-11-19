@@ -371,6 +371,8 @@ test('jugadores: el nombre de la casa se busca en los datos y la línea más par
   // Su equipo (local o visita) y su posición (SF → F), para el Historial y el Core.
   assert.deepEqual(over.pl, { side: 'home', team: 'Lakers', pos: 'F', starter: true, starts: [9, 10] });
   assert.equal(candidates.find((c) => c.market === 'OU')?.pl, undefined, 'los de equipo no lo llevan');
+  // Sus últimos 5 partidos en esa estadística, del más reciente al más antiguo (Selector).
+  assert.deepEqual(over.last5, [31, 28, 35, 27, 30]);
   // Baja anunciada (Davis), pocos partidos (Tatum: 2) o sin datos (Durant): no se analizan.
   assert.ok(!keys.some((k) => /Davis|Tatum|Durant/.test(k)));
 });

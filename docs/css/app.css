@@ -509,6 +509,17 @@ dialog { max-height: calc(100dvh - 32px); overflow-y: auto; }
 .sel-main { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
 .sel-reason { font-size: 12px; }
 .sel-how { margin: 6px 0 10px; }
+/* Secciones del Selector: 4 en fila en la PC y 2 × 2 en el celular. */
+.segmented.sel-sections { display: grid; grid-template-columns: repeat(4, 1fr); }
+.segmented.sel-sections button { white-space: normal; }
+@media (max-width: 640px) {
+  .segmented.sel-sections { grid-template-columns: repeat(2, 1fr); }
+}
+/* Jugadores: los últimos 5 partidos (el más reciente primero), en verde si cumplió. */
+.sel-recent { display: flex; flex-wrap: wrap; gap: 4px; align-items: baseline; margin-top: 2px; }
+.sel-game { font-size: 12px; font-weight: 700; border-radius: 6px; padding: 0 6px; font-variant-numeric: tabular-nums; }
+.sel-game.ok { color: var(--ok); background: var(--ok-bg); }
+.sel-game.err { color: var(--err); background: var(--err-bg); }
 .sel-group + .sel-group { margin-top: 10px; }
 .sel-section + .sel-section { margin-top: 14px; }
 .selector-block { margin-top: 14px; }
