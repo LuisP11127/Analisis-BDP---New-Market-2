@@ -711,11 +711,22 @@ async function withoutExtension(browser, errors) {
   const errPanel = await page.textContent('#tab-historial .market-panel h3');
   check(
     'Por tipo de mercado: el botón Errores de cuota deja solo los errores de cuota',
-    expectedErr.length > 0 && JSON.stringify(shownErr) === JSON.stringify(expectedErr) && errOrigins && errPanel === 'Por tipo de mercado · errores de cuota' && (await page.$$('.day-line b:text-is("Errores de cuota por mercado")')).length > 0,
+    expectedErr.length > 0 && JSON.stringify(shownErr) === JSON.stringify(expectedErr) && errOrigins && errPanel === 'Por tipo de mercado · Errores de cuota' && (await page.$$('.day-line b:text-is("Errores de cuota por mercado")')).length > 0,
     `${shownErr.join(', ')} · esperado ${expectedErr.join(', ')} · ${errPanel}`,
   );
   await page.locator('#tab-historial .toolbar.bet-filters').screenshot({ path: path.join(OUT, '12d-celular-por-mercado-errores.png') });
-  await page.click('#tab-historial .bet-filters button:text-is("Errores de cuota")');
+  // Botones de cada método al costado: solo los picks de ese método (tocarlo otra vez, todas).
+  await page.click('#tab-historial .bet-filters button:text-is("Estadístico")');
+  const expectedEst = hist.byMarketType(hist.marketBets(savedDay).filter((b) => b.from.includes('estadistico'))).map((g) => `${g.name}|${g.bets.length}`);
+  const shownEst = await page.$$eval('.day-body .market-group', (els) => els.map((e) => `${e.querySelector('h4').firstChild.textContent.replace(/^\S+\s/, '')}|${e.querySelectorAll('li').length}`));
+  const estMarketPanel = await page.textContent('#tab-historial .market-panel h3');
+  const originButtons = await page.$$eval('#tab-historial .bet-filters .market-origins button', (els) => els.map((e) => e.textContent).join('|'));
+  check(
+    'Por tipo de mercado: los botones Estadístico, Red neuronal y RN All dejan solo los picks de ese método',
+    originButtons === 'Errores de cuota|Estadístico|Red neuronal|RN All' && expectedEst.length > 0 && JSON.stringify(shownEst) === JSON.stringify(expectedEst) && estMarketPanel === 'Por tipo de mercado · Estadístico',
+    `${originButtons} · ${shownEst.join(', ')} · esperado ${expectedEst.join(', ')} · ${estMarketPanel}`,
+  );
+  await page.click('#tab-historial .bet-filters button:text-is("Estadístico")');
   await page.locator('#tab-historial .market-panel').screenshot({ path: path.join(OUT, '12-celular-por-mercado.png') });
   await page.locator('#tab-historial .day').first().screenshot({ path: path.join(OUT, '12b-celular-por-mercado-dia.png') });
   await page.locator('#tab-historial .toolbar:has(.day-views)').screenshot({ path: path.join(OUT, '12c-celular-detalle-de-cada-dia.png') });
