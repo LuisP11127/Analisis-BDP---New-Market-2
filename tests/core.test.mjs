@@ -117,3 +117,17 @@ test('byPair: Más/Menos, Sí/No y Local/Visita juntos para ponerlos lado a lado
   const pairs = byPair([b('under'), b('over'), b('home'), b('draw'), b('yes')]);
   assert.deepEqual(pairs.map((g) => [g.name, g.bets.length]), [['Más / Menos', 2], ['Sí / No', 1], ['Local / Visita', 1]]);
 });
+
+test('Core: con los dos lados del mismo pick cuenta el de mayor %; con valor y errores de cuota no se tocan', async () => {
+  const { oneSidePerPick } = await import('../docs/js/core.js');
+  const b = (origin, sel, p, line = 2.5, eventId = 'e1') => ({ origin, eventId, market: 'OU', sel, line, pE: p });
+  const prob = (x) => x.pE;
+  const keep = (list) => oneSidePerPick(list, prob).map((x) => `${x.origin}:${x.sel}:${x.line}`);
+  // Más 55% (RN All) frente a Menos 53%: queda el Más.
+  assert.deepEqual(keep([b('picks', 'over', 0.55), b('picks', 'under', 0.53)]), ['picks:over:2.5']);
+  // Otra línea u otro partido no compiten; con el mismo %, los dos.
+  assert.deepEqual(keep([b('picks', 'over', 0.55), b('picks', 'under', 0.6, 3.5), b('picks', 'under', 0.53, 2.5, 'e2')]).length, 3);
+  assert.deepEqual(keep([b('picks', 'over', 0.5), b('picks', 'under', 0.5)]).length, 2);
+  // "Con valor" y errores de cuota del otro lado: quedan todos.
+  assert.deepEqual(keep([b('picks', 'over', 0.55), b('valor', 'under', 0.6), b('errores', 'under', null)]), ['picks:over:2.5', 'valor:under:2.5', 'errores:under:2.5']);
+});

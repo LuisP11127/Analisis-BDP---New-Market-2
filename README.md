@@ -381,7 +381,10 @@ autorizadas).
   también *Todos* o *Solo Baja*) y por **resultado** (*Pendientes*, *Ganadas* o
   *Perdidas*).
 - **Core**: suma todo lo guardado desde el 18/10, de un día o de todos los días
-  juntos, con filtro por deporte. Seis secciones: *Aciertos por tipo de mercado*
+  juntos, con filtro por deporte. Si los métodos mandaron los dos lados del mismo partido,
+  mercado y línea (por ejemplo Más 2.5 de RN All y Menos 2.5 del estadístico), en los
+  picks cuenta solo el lado al que le dieron más % (con el mismo %, los dos); "Con valor"
+  y los errores de cuota se cuentan como siempre. El Historial no cambia. Seis secciones: *Aciertos por tipo de mercado*
   (todas las apuestas: picks de los dos métodos de todos los niveles, con valor y
   errores de cuota; sin combinadas ni Random Bets; si una apuesta salió en dos
   orígenes cuenta en cada uno), *Errores de cuota* (lugar Todos, cualquier

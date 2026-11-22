@@ -767,7 +767,9 @@ async function withoutExtension(browser, errors) {
   const index = JSON.parse(repo.get('docs/data/historial/index.json').text).days[DAY];
   check('el resumen guarda los resultados de cada método', index.methods.estadistico.won + index.methods.estadistico.lost > 0 && index.methods.red_neuronal.won + index.methods.red_neuronal.lost > 0, JSON.stringify(index.methods).slice(0, 160));
   await page.click('#tab-historial .segmented button:has-text("Red neuronal")');
-  check('el detalle del día se filtra por método', (await page.$$('.day-body .method-tag.estadistico')).length === 0 && (await page.$$('.day-body .method-tag.red_neuronal')).length === 1);
+  // Solo los de la red, cada uno con su etiqueta (también los de nivel Baja).
+  const redLines = await page.$$eval('.day-body .leg-list li:has(.status-pill)', (els) => els.filter((e) => !e.closest('.errores-block, .value-block, .combo-item')).map((e) => [...e.querySelectorAll('.method-tag')].map((t) => t.className).join(' ')));
+  check('el detalle del día se filtra por método (con la etiqueta de la red en cada apuesta)', (await page.$$('.day-body .method-tag.estadistico')).length === 0 && redLines.length > 0 && redLines.every((c) => /red_neuronal/.test(c)), `est: ${(await page.$$('.day-body .method-tag.estadistico')).length} · sin red: ${JSON.stringify(redLines.filter((c) => !/red_neuronal/.test(c)).slice(0, 3))} · ${redLines.length}`);
   // Aciertos del día por nivel de confianza: en la cabecera y en la tabla del día abierto.
   const levelChips = await page.$$eval('.day-line .chip.lvl', (els) => els.map((e) => e.textContent.trim()));
   // "Mod-alta 2/3 · 67%": acertadas de las resueltas y su porcentaje (sin resueltas, sin porcentaje).

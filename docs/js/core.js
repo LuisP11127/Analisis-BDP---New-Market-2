@@ -33,7 +33,31 @@ export function coreBets(days = {}, { date = 'todos', sport = 'todos', origin = 
       out.set(key, { date: d, origin: from, sport: sp, eventId, market, sel, line, status, odds, country, league, rn: rn ?? null, rl: rl ?? null, pE: pE ?? null, pR: pR ?? null, pU: pU ?? null, cl: cl ?? null, ...ext });
     }
   }
-  return [...out.values()];
+  return oneSidePerPick([...out.values()], (b) => maxProb(b));
+}
+
+// Mayor % que le dio algún método a un pick (estadístico, red neuronal o RN All).
+const maxProb = (b) => Math.max(...[b.pE, b.pR, b.pU].filter(Number.isFinite));
+
+// Picks con los dos lados del mismo partido, mercado y línea (un método mandó Más y otro
+// Menos): cuenta solo el lado con mayor %; con el mismo %, los dos. Solo en los picks:
+// "Con valor" y los errores de cuota quedan como están. prob(b): el % de cada apuesta.
+export function oneSidePerPick(bets, prob) {
+  const best = new Map();
+  for (const b of bets) {
+    if (b.origin !== 'picks') continue;
+    const p = prob(b);
+    if (!Number.isFinite(p)) continue;
+    const k = `${b.eventId}|${b.market}|${b.line}`;
+    const cur = best.get(k);
+    if (!cur || p > cur.p) best.set(k, { p, sels: new Set([b.sel]) });
+    else if (p === cur.p) cur.sels.add(b.sel);
+  }
+  return bets.filter((b) => {
+    if (b.origin !== 'picks') return true;
+    const cur = best.get(`${b.eventId}|${b.market}|${b.line}`);
+    return !cur || cur.sels.has(b.sel) || !Number.isFinite(prob(b));
+  });
 }
 
 // Aciertos, ganancia (a 1 u por apuesta), cuota media de las resueltas y pendientes. CLV
@@ -317,7 +341,10 @@ export function corePlayerBets(days = {}, { date = 'todos', sport = 'todos', ori
       out.set(key, { date: d, origin: from, sport: sp, eventId, market, player: playerOf(market), sel, line, status, odds, country, league, avg: avg ?? null, avgN: avgN ?? null, match: pl.m?.[mi] || '', pos: pos ?? null, team: pl.t?.[ti] ?? null });
     }
   }
-  return [...out.values()];
+  // Un solo lado por partido y línea en los picks, con el % de cada uno (de la lista principal del día).
+  const probs = new Map();
+  for (const d of dates) for (const [o, , eventId, market, sel, line, , , , , , pE, pR, , , , , pU] of days[d]?.rows || []) if (CORE_ORIGINS[o] === 'picks') probs.set(`${eventId}|${market}|${sel}|${line}`, Math.max(...[pE, pR, pU].filter(Number.isFinite)));
+  return oneSidePerPick([...out.values()], (b) => probs.get(`${b.eventId}|${b.market}|${b.sel}|${b.line}`));
 }
 
 // Acertadas y falladas a Más y a Menos (las medio ganadas cuentan como acertadas), pendientes y nulas.

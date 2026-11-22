@@ -786,7 +786,8 @@ function betLine(b, name = '', ambos = false) {
   const same = methods.every((m) => b.by[m].level === first.level && Math.abs(b.by[m].p - first.p) < 0.005);
   const opinions = same
     ? [
-        ambos && methods.length === 1 ? h('span', { class: `method-tag ${methods[0]}` }, `solo ${TAG[methods[0]] || methods[0]}`) : null,
+        // Las etiquetas de los métodos que la mandaron, siempre (también en Baja y si coinciden).
+        ambos && methods.length === 1 ? h('span', { class: `method-tag ${methods[0]}` }, `solo ${TAG[methods[0]] || methods[0]}`) : methods.map((m) => h('span', { class: `method-tag ${m}` }, TAG[m] || m)),
         levelTag(first.level),
         h('span', { class: 'note' }, pct(first.p)),
       ]
@@ -931,7 +932,7 @@ function valueFold(app, date, picks, combos, ambos) {
   if (!picks.length && !combos.length) return null;
   const lines = byStart(picks).map((p) => {
     const m = Object.values(p.by)[0];
-    return legLine(p, ambos ? Object.keys(p.by).map((id) => h('span', { class: `method-tag ${id}` }, TAG[id] || id)) : [], [
+    return legLine(p, Object.keys(p.by).map((id) => h('span', { class: `method-tag ${id}` }, TAG[id] || id)), [
       h('span', { class: 'note' }, `@ ${p.odds.toFixed(2)} ${BOOKMAKERS[p.source] || p.source} · ${pct(m.p)}${p.pMarket != null ? ` (la casa: ${pct(p.pMarket)})` : ''}`),
       h('span', { class: 'value-chip' }, `+${Math.round(p.value * 100)}% de valor`),
     ]);
