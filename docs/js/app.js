@@ -16,6 +16,8 @@ import { renderHistorial } from './views/historial.js';
 import { renderCore } from './views/core.js';
 import { renderSelector } from './views/selector.js';
 import * as selector from './selector.js';
+import * as gemini from './gemini.js';
+import * as analista from './analista.js';
 
 const $ = (sel) => document.querySelector(sel);
 const LS = {
@@ -86,6 +88,8 @@ const app = {
     core: { section: 'global', div: { global: 'mercado', errores: 'liga', valor: 'liga', pct: 'general', jugadores: 'mercado' }, plOrigin: 'picks', plSort: 'n', plQuery: '', plTeam: '', plShown: 8, method: 'ambos', bins: 'grupo', date: 'todos', sport: 'todos', split: [], splitAll: false, days: null, loading: false, progress: '' },
     // Pestaña Selector: sección (General o Por línea) y días abiertos; run: lo que eligió en el último análisis.
     selector: { section: 'general', open: new Set(), run: null },
+    // Analista (IA) del último análisis: estado, avance y veredictos (se guardan al terminar).
+    analista: { status: 'idle', date: null, results: null, total: 0, done: 0, match: '', items: [], errors: [], error: null },
     randomN: LS.get('bdp:random-n', 5), // cuántas apuestas sortea Random Bets (Historial)
     settings: savedSettings(),
   },
@@ -357,6 +361,8 @@ async function runAnalysis(methods) {
       busy('Guardando en el historial…', '', 1);
       await app.saveAnalyses(Object.values(results));
     }
+    // Analista (IA): sigue en segundo plano con lo que ya está guardado.
+    app.runAnalista(Object.values(results));
     // Analizados: se desmarcan (el análisis queda en la pestaña Análisis y en el Historial).
     app.state.selected.clear();
     saveSelection();
@@ -456,6 +462,85 @@ app.selectorFor = async (results) => {
   const rules = selector.rulesFromCore(app.state.core.days || {});
   const plRules = selector.playerRulesFromCore(app.state.core.days || {});
   return { date: results[0]?.date, created: results[0]?.created, rules: rules.length, plRules: plRules.length, ...selector.selectBets(results, rules, plRules) };
+};
+
+// Veredictos del Analista de días anteriores (para la memoria de la IA): los últimos
+// días del índice que tienen apuestas del Analista.
+async function analistaHistory(before, days = 30) {
+  const dates = Object.entries(app.state.index?.days || {})
+    .filter(([d, s]) => d < before && Object.values(s.selector?.analista || {}).some((x) => x.n))
+    .map(([d]) => d)
+    .sort()
+    .slice(-days);
+  const out = [];
+  for (const d of dates) {
+    try {
+      const day = app.state.dayCache.get(d) || (await store.read(history.dayPath(d)));
+      out.push(...(day?.selector?.analista || []));
+    } catch {
+      // un día que no se puede leer no frena al Analista
+    }
+  }
+  return out;
+}
+
+// Analista: elige las mejores del día entre los picks de estos análisis y la IA (Gemini)
+// dice Apostar o No apostar. Corre en segundo plano; al terminar, se guarda en el día.
+app.runAnalista = async (results) => {
+  const st = app.state.analista;
+  const date = results?.[0]?.date;
+  if (!date) return;
+  if (st.status === 'running') return toast('El Analista ya está trabajando');
+  if (!gemini.hasKey()) {
+    Object.assign(st, { status: 'sin-clave', date, results, total: 0, done: 0, items: [], errors: [], error: null });
+    return render();
+  }
+  Object.assign(st, { status: 'running', date, results, total: 0, done: 0, match: 'Eligiendo las candidatas…', items: [], errors: [], error: null });
+  render();
+  try {
+    // Lo ya analizado ese día no se repite; el top es por día.
+    let day = null;
+    try {
+      day = await store.read(history.dayPath(date));
+    } catch {
+      // sin el día guardado: se analizan todas
+    }
+    const before = day?.selector?.analista || [];
+    const cands = analista.analystCandidates(results, { taken: new Set(before.map(history.selectorKey)), already: before.length });
+    st.total = cands.length;
+    if (!cands.length) {
+      st.status = 'done';
+      st.match = before.length >= analista.ANALYST_TOP ? `Ya hay ${before.length} apuestas analizadas hoy.` : 'Ninguna apuesta de este análisis pasa el filtro.';
+      return render();
+    }
+    st.match = 'Leyendo la memoria…';
+    render();
+    const memory = analista.memoryText(await analistaHistory(date));
+    const out = await analista.runAnalyst(cands, {
+      ask: gemini.ask,
+      research: gemini.RESEARCH_MODELS,
+      verdict: gemini.VERDICT_MODELS,
+      memory,
+      onProgress: ({ done, match, items }) => {
+        Object.assign(st, { done, match, items: [...items] });
+        render();
+      },
+    });
+    Object.assign(st, { items: out.items, errors: out.errors });
+    if (out.items.length && store.canWrite()) {
+      await history.saveSelectorAdd(date, { analista: out.items });
+      app.state.index = await history.loadIndex();
+      app.state.dayCache.delete(date);
+      if (app.state.selector.open.has(date)) loadDay(date);
+    }
+    st.status = 'done';
+    const apostar = out.items.filter((b) => b.ia.veredicto === 'apostar').length;
+    toast(`Analista: ${apostar} para apostar de ${out.items.length}${out.errors.length ? ` · ${out.errors.length} sin analizar` : ''}`, 5000);
+  } catch (e) {
+    Object.assign(st, { status: 'error', error: e.message });
+    toast(`Analista: ${e.message}`, 7000);
+  }
+  render();
 };
 
 app.setSelector = (patch) => {
@@ -643,7 +728,41 @@ function openSettings() {
   f.betanoAllMarkets.checked = s.betanoAllMarkets !== false;
   f.ghToken.value = '';
   renderGithubStatus();
+  f.geminiKey.value = '';
+  renderGeminiStatus();
   $('#settings').showModal();
+}
+
+// ---- Clave de Gemini (Analista) en el navegador ----
+
+function renderGeminiStatus(text, cls = 'note') {
+  const el = $('#gemini-status');
+  el.className = cls;
+  el.textContent = text || (gemini.hasKey() ? 'Clave guardada en este navegador. El Analista corre después de cada análisis.' : 'Sin clave: el Analista no corre.');
+  $('#gemini-forget').hidden = !gemini.hasKey();
+}
+
+async function saveGeminiKey() {
+  const input = $('#settings-form').geminiKey;
+  const key = input.value.trim();
+  if (!key) return renderGeminiStatus('Pega la clave primero.');
+  renderGeminiStatus('Probando la clave…');
+  try {
+    const found = await gemini.testKey(key);
+    gemini.setKey(key);
+    input.value = '';
+    if (!found.research.length || !found.verdict.length) return renderGeminiStatus(`Clave guardada, pero faltan modelos: investigación ${found.research.join(', ') || 'ninguno'}; veredicto ${found.verdict.join(', ') || 'ninguno'}.`, 'note err');
+    renderGeminiStatus(`Clave guardada. Investigación: ${found.research.join(', ')}. Veredicto: ${found.verdict.join(', ')}.`, 'note ok');
+  } catch (e) {
+    renderGeminiStatus(`La clave no funciona: ${e.message}`, 'note err');
+  }
+}
+
+function forgetGeminiKey() {
+  gemini.forget();
+  gemini.resetModels();
+  renderGeminiStatus();
+  toast('Clave de Gemini borrada de este navegador');
 }
 
 // ---- Token de GitHub en el navegador ----
@@ -743,6 +862,8 @@ async function init() {
 
   $('#gh-save').addEventListener('click', saveToken);
   $('#gh-forget').addEventListener('click', forgetToken);
+  $('#gemini-save').addEventListener('click', saveGeminiKey);
+  $('#gemini-forget').addEventListener('click', forgetGeminiKey);
 
   loadSelection();
   renderHeader();

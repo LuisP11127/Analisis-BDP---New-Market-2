@@ -597,7 +597,7 @@ export function daySummary(day) {
         if (m !== 'errores') addResult((((out.byMarketFrom ||= {})[m] ||= {})[marketTypeOf(b.sport, b.market).key] ||= emptyStats()), b.status, b.odds);
   }
   // Selector: las elegidas tal cual y las inversas, por separado, en General y Por línea.
-  if (selectorBetsOf(day).length) out.selector = Object.fromEntries(SELECTOR_SECTIONS.map(([id]) => [id, selectorStats(day.selector[id])]));
+  if (selectorBetsOf(day).length) out.selector = Object.fromEntries(SELECTOR_SECTIONS.map(([id]) => [id, selectorStats(day.selector[id], id)]));
   const valorPending = Object.values(out.methods).reduce((n, m) => n + m.valor.pending + m.valorCombos.pending, 0);
   const gridPending = (day.erroresGrid || []).filter((e) => e.status === 'pending').length;
   const selectorPending = selectorBetsOf(day).filter((b) => b.status === 'pending').length;
@@ -872,7 +872,7 @@ export async function saveCore(entries) {
 // niveles y combinadas), en conjunto, errores de cuota (también los de cada
 // combinación de lugar, partidos y exigencia), Random Bets y tipo de mercado.
 export function totals(index, { from = null } = {}) {
-  const out = { all: emptyStats(), byLevel: {}, byMethod: {}, combos: emptyStats(), methods: {}, errores: { ...emptyStats(), bySport: {} }, erroresGrid: {}, random: { ...emptyStats(), bySport: {}, byKind: {} }, byMarket: {}, byMarketErrores: {}, byMarketFrom: {}, selector: Object.fromEntries(SELECTOR_SECTIONS.map(([id]) => [id, { elegir: emptyStats(), inversa: emptyStats() }])) };
+  const out = { all: emptyStats(), byLevel: {}, byMethod: {}, combos: emptyStats(), methods: {}, errores: { ...emptyStats(), bySport: {} }, erroresGrid: {}, random: { ...emptyStats(), bySport: {}, byKind: {} }, byMarket: {}, byMarketErrores: {}, byMarketFrom: {}, selector: Object.fromEntries(SELECTOR_SECTIONS.map(([id]) => [id, Object.fromEntries(selectorKinds(id).map(([k]) => [k, emptyStats()]))])) };
   const add = (a, b) => {
     for (const k of Object.keys(emptyStats())) a[k] += b[k] || 0;
   };
@@ -896,7 +896,7 @@ export function totals(index, { from = null } = {}) {
     for (const [m, types] of Object.entries(s.byMarketFrom || {})) for (const [k, v] of Object.entries(types)) add(((out.byMarketFrom[m] ||= {})[k] ||= emptyStats()), v);
     for (const [k, v] of Object.entries(s.byLevel || {})) add((out.byLevel[k] ||= emptyStats()), v);
     for (const [k, v] of Object.entries(s.byMethod || {})) add((out.byMethod[k] ||= emptyStats()), v);
-    for (const [id] of SELECTOR_SECTIONS) for (const kind of ['elegir', 'inversa']) add(out.selector[id][kind], s.selector?.[id]?.[kind] || {});
+    for (const [id] of SELECTOR_SECTIONS) for (const [kind] of selectorKinds(id)) add(out.selector[id][kind], s.selector?.[id]?.[kind] || {});
     for (const [method, m] of Object.entries(s.methods || {})) {
       const t = (out.methods[method] ||= methodStats());
       add(t, m);
@@ -1232,6 +1232,7 @@ export async function updateResults({ onProgress = () => {} } = {}) {
 export const SELECTOR_SECTIONS = [
   ['general', 'General'],
   ['linea', 'Por línea'],
+  ['analista', 'Analista'],
   ['jugadores', 'Jugadores'],
   ['jugadores5', 'Jugadores (últimos 5)'],
 ];
@@ -1241,11 +1242,26 @@ export const selectorStatus = (b) => (b?.inv ? INVERSE_STATUS[b.status] || 'pend
 export const selectorBetsOf = (day) => SELECTOR_SECTIONS.flatMap(([id]) => day?.selector?.[id] || []);
 export const selectorKey = (b) => `${b.eventId}|${b.market}|${b.sel}|${b.line}`;
 
-// Resultados de una lista del Selector: { elegir, inversa } por separado, a 1 u cada una.
-export function selectorStats(bets = []) {
-  const out = { elegir: emptyStats(), inversa: emptyStats() };
+// Grupos de cada sección: Elegir y Elegir inversa; en Analista, lo que la IA dijo
+// (Apostar o No apostar; las dos se liquidan, para ver si el filtro sirve).
+export const selectorKinds = (section) =>
+  section === 'analista'
+    ? [
+        ['apostar', 'Apostar'],
+        ['no_apostar', 'No apostar'],
+      ]
+    : [
+        ['elegir', 'Elegir'],
+        ['inversa', 'Elegir inversa'],
+      ];
+const kindOf = (b, section) => (section === 'analista' ? (b.ia?.veredicto === 'apostar' ? 'apostar' : 'no_apostar') : b.inv ? 'inversa' : 'elegir');
+
+// Resultados de una lista del Selector: { elegir, inversa } por separado (en Analista,
+// { apostar, no_apostar }), a 1 u cada una.
+export function selectorStats(bets = [], section = 'general') {
+  const out = Object.fromEntries(selectorKinds(section).map(([id]) => [id, emptyStats()]));
   for (const b of bets) {
-    const s = out[b.inv ? 'inversa' : 'elegir'];
+    const s = out[kindOf(b, section)];
     const status = selectorStatus(b);
     const odds = b.inv ? b.invOdds : b.odds;
     if (Number.isFinite(odds) || status === 'pending' || status === 'void') addResult(s, status, odds);
@@ -1270,6 +1286,23 @@ export function mergeSelector(old = {}, add = {}) {
     if (list.length) out[id] = list;
   }
   return out;
+}
+
+// Guarda en el día lo que el Analista (IA) dijo de sus candidatas, cuando termina (va
+// después del análisis, que ya se guardó). Cada apuesta una vez: se queda la primera.
+export async function saveSelectorAdd(date, add, what = 'Analista') {
+  if (!Object.values(add || {}).some((l) => l?.length)) return null;
+  const day = await store.update(
+    dayPath(date),
+    (old) => {
+      const next = old || { date, analyses: [] };
+      next.selector = mergeSelector(next.selector, add);
+      return next;
+    },
+    `Historial: ${what} del ${date}`,
+  );
+  await refreshIndex([day]);
+  return day;
 }
 
 // ---- Random Bets ----
