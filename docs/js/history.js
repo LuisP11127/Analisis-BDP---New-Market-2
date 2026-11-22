@@ -36,7 +36,7 @@ export const dayPath = (date) => `data/historial/${date}.json`;
 export const rowsPath = (month) => `data/entrenamiento/${month}.json`;
 
 const METHOD_NAME = { estadistico: 'estadístico', red_neuronal: 'red neuronal', red_unica: 'RN All' };
-const SUMMARY_VERSION = 9; // 9: sin los lados (vs), que ya no se muestran; 8: sin las apuestas de cuota menor a 1.5; 7: errores de cuota por tipo de mercado; 3: nivel Baja fuera de los totales; 4: por tipo de mercado; 5: sin los mercados que ya no se analizan; 6: lados de cada tipo de mercado (vs) (los anteriores se recalculan)
+const SUMMARY_VERSION = 10; // 10: por tipo de mercado de cada método (byMarketFrom); 9: 9: sin los lados (vs), que ya no se muestran; 8: sin las apuestas de cuota menor a 1.5; 7: errores de cuota por tipo de mercado; 3: nivel Baja fuera de los totales; 4: por tipo de mercado; 5: sin los mercados que ya no se analizan; 6: lados de cada tipo de mercado (vs) (los anteriores se recalculan)
 
 // Versiones del análisis: los resultados de una no dicen nada de otra (otras líneas,
 // otro modelo), así que el Historial cuenta por defecto desde la actual. `from`: primer
@@ -591,6 +591,10 @@ export function daySummary(day) {
       out.byMarketErrores = {};
       for (const b of errors) addResult((out.byMarketErrores[marketTypeOf(b.sport, b.market).key] ||= emptyStats()), b.status, b.odds);
     }
+    // Solo las de cada método (botones Estadístico, Red neuronal y RN All de la vista).
+    for (const b of bets)
+      for (const m of b.from)
+        if (m !== 'errores') addResult((((out.byMarketFrom ||= {})[m] ||= {})[marketTypeOf(b.sport, b.market).key] ||= emptyStats()), b.status, b.odds);
   }
   // Selector: las elegidas tal cual y las inversas, por separado, en General y Por línea.
   if (selectorBetsOf(day).length) out.selector = Object.fromEntries(SELECTOR_SECTIONS.map(([id]) => [id, selectorStats(day.selector[id])]));
@@ -868,7 +872,7 @@ export async function saveCore(entries) {
 // niveles y combinadas), en conjunto, errores de cuota (también los de cada
 // combinación de lugar, partidos y exigencia), Random Bets y tipo de mercado.
 export function totals(index, { from = null } = {}) {
-  const out = { all: emptyStats(), byLevel: {}, byMethod: {}, combos: emptyStats(), methods: {}, errores: { ...emptyStats(), bySport: {} }, erroresGrid: {}, random: { ...emptyStats(), bySport: {}, byKind: {} }, byMarket: {}, byMarketErrores: {}, selector: Object.fromEntries(SELECTOR_SECTIONS.map(([id]) => [id, { elegir: emptyStats(), inversa: emptyStats() }])) };
+  const out = { all: emptyStats(), byLevel: {}, byMethod: {}, combos: emptyStats(), methods: {}, errores: { ...emptyStats(), bySport: {} }, erroresGrid: {}, random: { ...emptyStats(), bySport: {}, byKind: {} }, byMarket: {}, byMarketErrores: {}, byMarketFrom: {}, selector: Object.fromEntries(SELECTOR_SECTIONS.map(([id]) => [id, { elegir: emptyStats(), inversa: emptyStats() }])) };
   const add = (a, b) => {
     for (const k of Object.keys(emptyStats())) a[k] += b[k] || 0;
   };
@@ -889,6 +893,7 @@ export function totals(index, { from = null } = {}) {
     for (const [k, v] of Object.entries(s.random?.byKind || (s.random?.n ? { general: s.random } : {}))) add((out.random.byKind[k] ||= emptyStats()), v);
     for (const [k, v] of Object.entries(s.byMarket || {})) add((out.byMarket[k] ||= emptyStats()), v);
     for (const [k, v] of Object.entries(s.byMarketErrores || {})) add((out.byMarketErrores[k] ||= emptyStats()), v);
+    for (const [m, types] of Object.entries(s.byMarketFrom || {})) for (const [k, v] of Object.entries(types)) add(((out.byMarketFrom[m] ||= {})[k] ||= emptyStats()), v);
     for (const [k, v] of Object.entries(s.byLevel || {})) add((out.byLevel[k] ||= emptyStats()), v);
     for (const [k, v] of Object.entries(s.byMethod || {})) add((out.byMethod[k] ||= emptyStats()), v);
     for (const [id] of SELECTOR_SECTIONS) for (const kind of ['elegir', 'inversa']) add(out.selector[id][kind], s.selector?.[id]?.[kind] || {});

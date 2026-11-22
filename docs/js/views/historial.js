@@ -355,18 +355,31 @@ function viewDrawPanel(app, view) {
 
 // Por tipo de mercado: resultados de todos los días (cada apuesta una vez, de
 // cualquier método o error de cuota, de todos los niveles).
-function marketPanel(byMarket, sport = 'todos', onlyErrors = false) {
+// Orígenes que se pueden elegir en "Por tipo de mercado" (uno a la vez; tocarlo otra vez muestra todas).
+const MARKET_ORIGINS = [
+  ['errores', 'Errores de cuota'],
+  ['estadistico', 'Estadístico'],
+  ['red_neuronal', 'Red neuronal'],
+  ['red_unica', 'RN All'],
+];
+const ORIGIN_NAME = Object.fromEntries(MARKET_ORIGINS);
+const byMarketOf = (t, origin) => (!origin ? t.byMarket : origin === 'errores' ? t.byMarketErrores : t.byMarketFrom?.[origin]) || {};
+
+function marketPanel(byMarket, sport = 'todos', origin = null) {
+  const onlyErrors = origin === 'errores';
   const types = sortedMarketTypes(byMarket).filter((t) => sport === 'todos' || t.sport === sport);
   return h(
     'div',
     { class: 'panel market-panel' },
-    h('h3', {}, onlyErrors ? 'Por tipo de mercado · errores de cuota' : 'Por tipo de mercado'),
+    h('h3', {}, origin ? `Por tipo de mercado · ${ORIGIN_NAME[origin]}` : 'Por tipo de mercado'),
     h(
       'p',
       { class: 'note' },
       onlyErrors
         ? 'Solo los errores de cuota de cada día (los de la combinación elegida en la pestaña Errores de cuota), por tipo de mercado, a 1 u cada uno. Si un error de cuota también salió como pick, cuenta aquí igual.'
-        : `Todas las apuestas de cada día: las del estadístico, las de la red neuronal y los errores de cuota, de todos los niveles (también Baja), una vez cada una y a 1 u. Las de Random Bets van en su pestaña. Los mercados "sin calibrar" se calibran solos con ${CALIBRATION_RESULTS} resultados con la línea real de la casa (de todos los partidos con cuotas que guarda el archivo diario, no solo los analizados): al lado, cuántos van.`,
+        : origin
+          ? `Solo los picks de ${ORIGIN_NAME[origin]} de cada día, de todos los niveles, por tipo de mercado, a 1 u cada uno. Si otro método o un error de cuota mandó la misma apuesta, cuenta aquí igual.`
+          : `Todas las apuestas de cada día: las del estadístico, las de la red neuronal y los errores de cuota, de todos los niveles (también Baja), una vez cada una y a 1 u. Las de Random Bets van en su pestaña. Los mercados "sin calibrar" se calibran solos con ${CALIBRATION_RESULTS} resultados con la línea real de la casa (de todos los partidos con cuotas que guarda el archivo diario, no solo los analizados): al lado, cuántos van.`,
     ),
     types.length
       ? statsTable(
@@ -425,9 +438,9 @@ const marketLine = (b) =>
 // en un bloque plegable con sus resultados.
 function marketDayBody(app, date, day, sport = 'todos', ok = () => true) {
   if (!day) return h('div', { class: 'note' }, 'No se encontró el detalle de este día.');
-  const onlyErrors = app.state.histOnlyErrors;
-  const groups = byMarketType(marketBets(day).filter((b) => (sport === 'todos' || b.sport === sport) && ok(b) && (!onlyErrors || b.from.includes('errores'))));
-  if (!groups.length) return h('div', { class: 'note' }, `Sin ${onlyErrors ? 'errores de cuota' : 'apuestas'}${sport === 'todos' ? '' : ` de ${sportOf(sport).name.toLowerCase()}`} este día${filtersNote(app, false)}.`);
+  const origin = app.state.histOrigin;
+  const groups = byMarketType(marketBets(day).filter((b) => (sport === 'todos' || b.sport === sport) && ok(b) && (!origin || b.from.includes(origin))));
+  if (!groups.length) return h('div', { class: 'note' }, `Sin ${origin === 'errores' ? 'errores de cuota' : origin ? `picks de ${ORIGIN_NAME[origin]}` : 'apuestas'}${sport === 'todos' ? '' : ` de ${sportOf(sport).name.toLowerCase()}`} este día${filtersNote(app, false)}.`);
   return groups.map((g) =>
     fold(
       app,
@@ -982,12 +995,12 @@ function betFilters(app, filter) {
     ['nivel', 'mercado', 'errores', 'random'].includes(filter) ? null : [h('span', { class: 'note' }, 'Nivel:'), group('Nivel de las apuestas', LEVEL_FILTERS, app.state.histLevel, app.setHistLevel)],
     h('span', { class: 'note' }, 'Resultado:'),
     group('Resultado de las apuestas', STATUS_FILTERS, app.state.histStatus, app.setHistStatus),
-    // Por tipo de mercado: solo los errores de cuota (se combina con el resultado).
+    // Por tipo de mercado: solo las de un origen (se combina con el resultado); tocarlo otra vez, todas.
     filter === 'mercado'
       ? h(
           'div',
-          { class: 'segmented levels', role: 'group', 'aria-label': 'Solo los errores de cuota' },
-          h('button', { class: app.state.histOnlyErrors ? 'active' : '', 'aria-pressed': String(Boolean(app.state.histOnlyErrors)), onclick: () => app.setHistOnlyErrors(!app.state.histOnlyErrors) }, 'Errores de cuota'),
+          { class: 'segmented levels market-origins', role: 'group', 'aria-label': 'Solo las de un origen' },
+          MARKET_ORIGINS.map(([id, name]) => h('button', { class: app.state.histOrigin === id ? 'active' : '', 'aria-pressed': String(app.state.histOrigin === id), onclick: () => app.setHistOrigin(id) }, name)),
         )
       : null,
   );
@@ -1078,7 +1091,7 @@ export function renderHistorial(root, app) {
     betFilters(app, filter),
   );
   const okStatus = betFilter({ level: 'todos', status: state.histStatus });
-  if (filter === 'mercado') root.append(state.histOnlyErrors ? marketPanel(t.byMarketErrores, sport, true) : marketPanel(t.byMarket, sport));
+  if (filter === 'mercado') root.append(marketPanel(byMarketOf(t, state.histOrigin), sport, state.histOrigin));
   if (filter === 'errores') root.append(erroresGridPanel(app, t.erroresGrid, sport));
   if (filter === 'nivel') root.append(levelPanel(app, t));
   if (DRAW_VIEWS.has(filter)) root.append(viewDrawPanel(app, filter));
@@ -1092,7 +1105,7 @@ export function renderHistorial(root, app) {
     const byMethod = filter === 'ambos' || filter === 'mercado' ? () => true : (id) => filter === id;
     const pm = state.pickMethod;
     const lines = filter === 'nivel' ? (s.methods?.[pm] ? [[SHORT[pm], s.methods[pm]]] : []) : ['random', 'errores'].includes(filter) ? [] : s.methods ? METHODS.filter(([id]) => s.methods[id] && byMethod(id)).map(([id]) => [SHORT[id], s.methods[id]]) : [['', s]];
-    const markets = filter === 'mercado' ? marketChips(state.histOnlyErrors ? s.byMarketErrores : s.byMarket, sport) : [];
+    const markets = filter === 'mercado' ? marketChips(byMarketOf(s, state.histOrigin), sport) : [];
     const combos = filter === 'errores' ? gridChips(s.erroresGrid, sport, gridSelected(state.grid)) : [];
     const head = h(
       'button',
@@ -1123,7 +1136,7 @@ export function renderHistorial(root, app) {
               s.errores.staked ? money(s.errores.profit) : null,
             )
           : null,
-        markets.length ? h('span', { class: 'day-line' }, h('b', {}, state.histOnlyErrors ? 'Errores de cuota por mercado' : 'Por mercado'), ...markets) : null,
+        markets.length ? h('span', { class: 'day-line' }, h('b', {}, state.histOrigin ? `${ORIGIN_NAME[state.histOrigin]} por mercado` : 'Por mercado'), ...markets) : null,
         combos.length ? h('span', { class: 'day-line' }, h('b', {}, 'Por combinación'), ...combos) : null,
         s.random?.n && filter === 'random'
           ? h(
