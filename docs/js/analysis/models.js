@@ -231,11 +231,19 @@ export function pointsModel(ev, d, cfg, ctx = {}, opts = {}) {
   const fa = venueForm(d.lastAway || [], false, o);
   if (!fh || !fa) return null;
   const n = Math.min(fh.n, fa.n);
-  const total = (fh.gf + fa.ga) / 2 + (fa.gf + fh.ga) / 2;
-  const margin = (((fh.gf - fh.ga) - (fa.gf - fa.ga)) / 2) * (n / (n + o.marginShrink)) + (cfg.neutral ? 0 : o.ha);
+  // Ajuste por fatiga Back-to-Back (<= 32 h desde el partido anterior) en básquet.
+  const isB2B = (list) => ev.sport === 'basketball' && Number.isFinite(ev.start) && Number.isFinite(list?.[0]?.start) && ev.start > list[0].start && (ev.start - list[0].start) / 3600000 <= 32;
+  const b2bH = isB2B(d.lastHome) ? 1 : 0;
+  const b2bA = isB2B(d.lastAway) ? 1 : 0;
+  const total = (fh.gf + fa.ga) / 2 + (fa.gf + fh.ga) / 2 - 0.9 * (b2bH + b2bA);
+  // Conservamos / 2 en el margen base (protege HCP frente a hándicaps locales inflados).
+  const margin = (((fh.gf - fh.ga) - (fa.gf - fa.ga)) / 2) * (n / (n + o.marginShrink)) + (cfg.neutral ? 0 : o.ha) + 1.2 * (b2bA - b2bH);
   const sdM = cfg.sdMarginAbs || Math.max(4, o.sdMargin * total);
   const sdT = cfg.sdTotalAbs || Math.max(5, o.sdTotal * total);
-  const pHome = calibrate(normCdf(margin / sdM), o.mlT ?? 1, o.mlShift ?? 0);
+  // NCAA tiene mucha mayor varianza que NBA/Euroliga: evitar sobreconfianza en ML.
+  const leagueName = `${ev.category?.name || ev.country || ''} ${ev.tournament?.name || ev.league || ''}`;
+  const mlT = ev.sport === 'basketball' && opts.mlT == null && /NCAA/i.test(leagueName) ? 0.9 : (o.mlT ?? 1);
+  const pHome = calibrate(normCdf(margin / sdM), mlT, o.mlShift ?? 0);
   const c = [
     ['ML', 'home', null, pHome],
     ['ML', 'away', null, 1 - pHome],

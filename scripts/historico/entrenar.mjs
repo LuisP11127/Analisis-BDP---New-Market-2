@@ -51,10 +51,9 @@ const buffers = new Map();
 const bySport = {};
 let imported = 0;
 for (const [sport, gen, keep = () => true] of [
-  ['futbol', replayFootball({ from: cutoff - 3 * YEAR, to: cutoff })],
-  ['mlb', replayMlb({ to: cutoff })],
-  ['nba', replayNba({ from: cutoff - 8 * YEAR, to: cutoff, players: false })],
-  ['nba', replayNba({ from: cutoff - 2 * YEAR, to: cutoff }), (r) => PROPS.test(r.market)],
+  ['futbol', replayFootball({ from: cutoff - 3 * YEAR, to: cutoff, onlyReal: true })],
+  ['mlb', replayMlb({ to: cutoff, onlyReal: true })],
+  ['nba', replayNba({ from: cutoff - 4 * YEAR, to: cutoff, players: false, onlyReal: true, simulations: 600 })],
 ]) {
   let n = 0;
   for (const { rows } of gen) {
@@ -93,7 +92,7 @@ fs.writeFileSync(outUnique, JSON.stringify(unique.toJSON()));
 }
 if (onlyUnique) process.exit(0);
 
-const set = NetworkSet.train(rows);
+const set = NetworkSet.train(rows, { onlyReal: true, minGainAbs: 0.0008, minT: 1.96 });
 // Filas que usó cada red (las 15 000 más recientes de su mercado), propias e históricas.
 const used = set.status().reduce((s, n) => s + n.samples, 0);
 set.info = info(used);

@@ -278,12 +278,14 @@ export function* footballCases({ from = 0, to = Infinity, lastCount = 30 } = {})
 
 export function* replayFootball(range = {}) {
   for (const { m, ev, d, xg, real, synthetic } of footballCases(range)) {
-    const { candidates } = analyzeReplay(ev, d, synthetic, { real, xg });
+    if (range.onlyReal && !real.length) continue;
+    const syn = range.onlyReal ? [] : synthetic;
+    const { candidates } = analyzeReplay(ev, d, syn, { real, xg });
     if (!candidates.length) continue;
     const record = { per: m.ls || undefined, nReg: 2, final: m.ft, stats: m.stats };
     if (!m.ls) delete record.per;
     const res = finished(m.ft, record);
-    const rows = rowsOf(ev, candidates, res, { src: m.id.startsWith('sf:') ? 'sofascore' : 'espn', comp: m.code }, new Set(synthetic.map((p) => p.market)));
+    const rows = rowsOf(ev, candidates, res, { src: m.id.startsWith('sf:') ? 'sofascore' : 'espn', comp: m.code }, new Set(syn.map((p) => p.market)));
     yield { ev, rows, candidates };
   }
 }

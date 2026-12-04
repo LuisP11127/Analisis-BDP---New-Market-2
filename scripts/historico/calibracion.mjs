@@ -156,8 +156,8 @@ export function marketEntry(rows, { calibrated, old = null, weekly = false }) {
   const held = check ? { holdout: { n: check.test, loss: check.loss, raw: check.raw } } : {};
   if (!calibrated) {
     if (!enough) return { ...fit, apply: false };
-    // Si la calibración no se sostiene con resultados nuevos, la probabilidad tal cual.
-    return check.ok ? { ...fit, ...held, apply: fit.loss < fit.raw } : { ...fit, ...held, t: 1, shift: 0, loss: fit.raw, apply: true };
+    // Si la calibración no se sostiene en holdout, el mercado sigue sin aprobarse (apply: false).
+    return check.ok ? { ...fit, ...held, apply: fit.loss < fit.raw } : { ...fit, ...held, t: 1, shift: 0, loss: fit.raw, apply: false };
   }
   if (!weekly && old) return old;
   return { ...fit, ...held, apply: weekly && rows.length >= RECAL_RESULTS && fit.raw - fit.loss >= RECAL_GAIN && Boolean(check?.ok) };

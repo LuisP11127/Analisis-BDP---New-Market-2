@@ -154,11 +154,13 @@ export class Corrector {
   // cap: filas más recientes que usa (15 000 en las redes de cada mercado). onTest(fila,
   // pBase, pRed): cada apuesta de cuotas reales del examen con lo que dijo la red ajustada
   // con lo anterior, apruebe o no (para simular la red aplicada siempre).
-  train(rows, { epochs = 300, lr = 0.01, l2 = 0.003, patience = 40, cap = 15000, onTest = null } = {}) {
-    const data = rows
-      .filter((r) => isResult(r.y) && r.x?.length === this.inputs && r.pBase > 0 && r.pBase < 1)
-      .sort((a, b) => (a.start || 0) - (b.start || 0))
-      .slice(-cap);
+  train(rows, { epochs = 300, lr = 0.01, l2 = 0.003, patience = 40, cap = 15000, onTest = null, onlyReal = false, stratifyBy = null, minGainAbs = null, minT = MIN_T } = {}) {
+    let filtered = rows.filter((r) => isResult(r.y) && r.x?.length === this.inputs && r.pBase > 0 && r.pBase < 1);
+    if (onlyReal) {
+      const realOnly = filtered.filter((r) => r.real !== false);
+      if (realOnly.length >= MIN_SAMPLES + MIN_REAL_TEST) filtered = realOnly;
+    }
+    const data = filtered.sort((a, b) => (a.start || 0) - (b.start || 0)).slice(-cap);
     if (data.length < MIN_SAMPLES) {
       this.trained = false;
       this.scale = 0;
@@ -166,18 +168,15 @@ export class Corrector {
       return this.meta;
     }
     const opts = { epochs, lr, l2, patience };
-    const cuts = [...CUTS.map((f) => Math.round(data.length * f)), data.length];
     const diffs = [];
     let baseSum = 0;
     let nnSum = 0;
     let baseHits = 0;
     let nnHits = 0;
     const folds = [];
-    for (let i = 0; i < CUTS.length; i++) {
-      const fold = this.fitPast(data.slice(0, cuts[i]), opts);
-      folds.push(fold);
-      // El examen, solo con las apuestas de cuotas reales del bloque.
-      for (const row of data.slice(cuts[i], cuts[i + 1]).filter((x) => x.real !== false)) {
+
+    const scoreTest = (testRows, fold) => {
+      for (const row of testRows.filter((x) => x.real !== false)) {
         const r = this.prep(row);
         const pb = sigmoid(r.b);
         const pn = sigmoid(r.b + fold.scale * this.forward(r.xn).out);
@@ -188,6 +187,36 @@ export class Corrector {
         nnSum += bce(pn, r.y);
         baseHits += (pb >= 0.5 ? 1 : 0) === r.y ? 1 : 0;
         nnHits += (pn >= 0.5 ? 1 : 0) === r.y ? 1 : 0;
+      }
+    };
+
+    if (stratifyBy) {
+      const groups = new Map();
+      for (const r of data) {
+        const g = stratifyBy(r);
+        if (!groups.has(g)) groups.set(g, []);
+        groups.get(g).push(r);
+      }
+      for (let i = 0; i < CUTS.length; i++) {
+        const past = [];
+        const testRows = [];
+        for (const list of groups.values()) {
+          const c0 = Math.round(list.length * CUTS[i]);
+          const c1 = i + 1 < CUTS.length ? Math.round(list.length * CUTS[i + 1]) : list.length;
+          past.push(...list.slice(0, c0));
+          testRows.push(...list.slice(c0, c1));
+        }
+        past.sort((a, b) => (a.start || 0) - (b.start || 0));
+        const fold = this.fitPast(past, opts);
+        folds.push(fold);
+        scoreTest(testRows, fold);
+      }
+    } else {
+      const cuts = [...CUTS.map((f) => Math.round(data.length * f)), data.length];
+      for (let i = 0; i < CUTS.length; i++) {
+        const fold = this.fitPast(data.slice(0, cuts[i]), opts);
+        folds.push(fold);
+        scoreTest(data.slice(cuts[i], cuts[i + 1]), fold);
       }
     }
     const n = diffs.length;
@@ -202,7 +231,8 @@ export class Corrector {
     const t = tStat(diffs);
     const scale = median(folds.map((f) => f.scale));
     const bestEpoch = Math.round(median(folds.map((f) => f.epoch)));
-    const accepted = scale > 0 && testLoss <= baseLoss * (1 - MIN_GAIN) && t >= MIN_T;
+    const gainOk = minGainAbs != null ? baseLoss - testLoss >= minGainAbs : testLoss <= baseLoss * (1 - MIN_GAIN);
+    const accepted = scale > 0 && gainOk && t >= minT;
     const metrics = {
       baseLoss,
       nnLoss: accepted ? testLoss : baseLoss,

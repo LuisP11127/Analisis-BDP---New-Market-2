@@ -130,6 +130,8 @@ export function findErrors(analysis, dataOf, { n = 10, venue = 'all', level = 'm
       const [up, down] = s.kind === 'margin' ? ['home', 'away'] : ['over', 'under'];
       const sel = r.z >= L.z && r.up >= L.hit ? up : r.z <= -L.z && r.down >= L.hit ? down : null;
       if (!sel || !g.sides[sel]) continue;
+      // Filtro HCA en hándicap de básquet: evitar errores de local en líneas grandes sin margen real tras encogimiento.
+      if (ev.sport === 'basketball' && g.market === 'HCP' && sel === 'home' && g.line <= -4.5 && r.avg * 0.65 + g.line < 3.0) continue;
       // Los enfrentamientos no pueden decir lo contrario.
       if (!h2hSamples.has(g.market)) h2hSamples.set(g.market, h2hSampleOf(data, ev.sport, g.market, { n }));
       const hs = h2hSamples.get(g.market);

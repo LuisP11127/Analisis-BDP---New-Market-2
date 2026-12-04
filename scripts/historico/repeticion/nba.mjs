@@ -41,14 +41,14 @@ const view = (g, teamId) => {
 };
 
 // cases: solo lo que se sabía antes de cada partido ({ g, ev, d, plan }), sin analizar.
-export function* replayNba({ from = 0, to = Infinity, players: withProps = true, cases = false } = {}) {
+export function* replayNba({ from = 0, to = Infinity, players: withProps = true, cases = false, onlyReal = false, simulations = 10000 } = {}) {
   const games = loadGames();
   log(`básquet: ${games.length} partidos (${Object.entries(games.reduce((s, g) => ({ ...s, [g.league]: (s[g.league] || 0) + 1 }), {})).map(([k, v]) => `${k} ${v}`).join(', ')})`);
   const byTeam = new Map();
   const byPlayer = new Map(); // id → [{ t, row }]
   for (const g of games) {
     for (const id of [g.h.id, g.a.id]) (byTeam.get(id) || byTeam.set(id, []).get(id)).push(g);
-    for (const side of g.players) for (const p of side) if (p.min > 0) (byPlayer.get(p.id) || byPlayer.set(p.id, []).get(p.id)).push({ t: g.t, row: p });
+    if (withProps) for (const side of g.players) for (const p of side) if (p.min > 0) (byPlayer.get(p.id) || byPlayer.set(p.id, []).get(p.id)).push({ t: g.t, row: p });
   }
   for (const g of games) {
     if (g.t < from || g.t >= to) continue;
@@ -103,13 +103,15 @@ export function* replayNba({ from = 0, to = Infinity, players: withProps = true,
     }
     // Cuotas reales (Sofascore o Flashscore) donde las hay; el resto, sintéticas.
     const { real, plan: synthetic } = withReal(ev, plan, g.k);
-    const { candidates } = analyzeReplay(ev, d, synthetic, { real, simulations: 10000 });
+    if (onlyReal && !real.length) continue;
+    const syn = onlyReal ? [] : synthetic;
+    const { candidates } = analyzeReplay(ev, d, syn, { real, simulations });
     if (!candidates.length) continue;
     const per = g.q[0].length >= 4 && g.q[0].length === g.q[1].length ? g.q[0].map((v, i) => [v, g.q[1][i]]) : null;
     const box = {};
     for (const side of g.players) for (const p of side) box[p.name] = p.min > 0 ? p : { min: 0, dnp: true };
     const base = finished(g.g);
     const res = withPlayers(per ? { ...base, per } : base, box, 'basketball');
-    yield { ev, rows: rowsOf(ev, candidates, res, { src: g.league === 'nba' ? 'espn' : 'sofascore', comp: g.league }, new Set(synthetic.map((p) => p.market))), candidates };
+    yield { ev, rows: rowsOf(ev, candidates, res, { src: g.league === 'nba' ? 'espn' : 'sofascore', comp: g.league }, new Set(syn.map((p) => p.market))), candidates };
   }
 }

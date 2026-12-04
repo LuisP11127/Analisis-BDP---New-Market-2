@@ -6,6 +6,7 @@ import * as store from './storage.js';
 import * as history from './history.js';
 import { analyzeMany } from './analysis/engine.js';
 import { DEFAULT_SETTINGS, MARKETS } from './analysis/picks.js';
+import { applyUltraMode, openingProbsFromAnalysis } from './analysis/ultra.js';
 import { isActiveSport, sportOf } from './sports.js';
 import { addDays, h, limaToday, versionBefore } from './util.js';
 import { PartidosView } from './views/partidos.js';
@@ -73,7 +74,7 @@ const app = {
     grid: { venue: 'all', n: 'todos', level: 'todas' },
     pickMethod: 'estadistico', // Historial, vista "Nivel de confianza": método elegido
     // Historial: lo elegido en el sorteo de cada vista del detalle (history.randomPool, scope).
-    draw: { sport: 'todos', level: 'todos', type: '', venue: 'all', n: '10', exig: 'media' },
+    draw: { sport: 'todos', level: 'todos', type: '', venue: 'all', n: '5', exig: 'alta' },
     index: null,
     network: null,
     openDays: new Set(),
@@ -83,7 +84,7 @@ const app = {
     // Pestaña Datos: partido abierto, cuántos partidos, local/visita, estadística, de
     // quién y líneas elegidas con − y +; jugadores (básquet) y abridores (béisbol).
     datos: { id: null, n: 10, venue: 'all', comp: false, stat: null, who: 'total', line: {}, search: '', onlyOdds: false, open: {}, player: null, playerStat: null, playerN: 10, playerVs: false, playerVenue: false, playerQ1: false, pitcherStat: 'k', pitcherN: 10 },
-    errores: { n: 10, venue: 'all', level: 'media' },
+    errores: { n: 5, venue: 'all', level: 'alta' },
     // Pestaña Core: sección, división de cada sección, día y deporte; days: listas de Core por fecha.
     core: { section: 'global', div: { global: 'mercado', errores: 'liga', valor: 'liga', pct: 'general', jugadores: 'mercado' }, plOrigin: 'picks', plSort: 'n', plQuery: '', plTeam: '', plShown: 8, method: 'ambos', bins: 'grupo', date: 'todos', sport: 'todos', split: [], splitAll: false, days: null, loading: false, progress: '' },
     // Pestaña Selector: sección (General o Por línea) y días abiertos; run: lo que eligió en el último análisis.
@@ -356,6 +357,26 @@ async function runAnalysis(methods) {
     busy('Selector', 'Leyendo Core…', 1);
     app.state.selector.run = await app.selectorFor(Object.values(results)).catch((e) => ({ error: e.message }));
     if (app.state.selector.run?.general) for (const r of Object.values(results)) r.selector = Object.fromEntries(history.SELECTOR_SECTIONS.map(([id]) => [id, app.state.selector.run[id] || []]));
+    // Modo A+ Ultra (Misma Línea, Sin Bajas de máxima precisión): reclasifica picks usando
+    // erroresGrid, cuotas de apertura del día (Steam >= +4 %) y Jugadores 5 Inversa sin borrar mercados.
+    const firstResult = Object.values(results)[0];
+    const openKey = firstResult?.date ? `bdp:apertura:${firstResult.date}` : null;
+    const savedOpen = openKey ? LS.get(openKey, {}) : {};
+    const openingProbs = new Map(Object.entries(savedOpen));
+    const freshOpen = openingProbsFromAnalysis(firstResult);
+    let openChanged = false;
+    for (const [k, p] of freshOpen) {
+      if (!openingProbs.has(k)) {
+        openingProbs.set(k, p);
+        savedOpen[k] = Math.round(p * 10000) / 10000;
+        openChanged = true;
+      }
+    }
+    if (openKey && openChanged) LS.set(openKey, savedOpen);
+    for (const r of Object.values(results)) {
+      applyUltraMode(r, { erroresGrid, openingProbs, selectorRun: app.state.selector.run, settings: app.state.settings });
+    }
+    render();
     idle();
     if (store.canWrite()) {
       busy('Guardando en el historial…', '', 1);

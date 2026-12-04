@@ -198,13 +198,17 @@ function goalsByPeriod(P, r) {
 }
 
 // Básquet: puntos por cuarto con un ritmo común a ambos equipos.
+// P.h1Share: fracción real del total anotada en la 1.ª mitad (0.50 NBA, 0.474 NCAA, 0.481 NCAAW, 0.491 FIBA).
 function basketball(P, r) {
   const per = [];
-  const quarter = () => {
+  const h1 = P.h1Share ?? 0.5;
+  const shareOf = (qIdx) => (qIdx < 2 ? h1 / 2 : (1 - h1) / 2);
+  const quarter = (qIdx) => {
+    const scale = shareOf(qIdx) * 4;
     const c = P.sdPace * normal(r);
-    return [Math.max(0, Math.round(P.qh + c + P.sdTeam * normal(r))), Math.max(0, Math.round(P.qa + c + P.sdTeam * normal(r)))];
+    return [Math.max(0, Math.round(P.qh * scale + c + P.sdTeam * normal(r))), Math.max(0, Math.round(P.qa * scale + c + P.sdTeam * normal(r)))];
   };
-  for (let i = 0; i < 4; i++) per.push(quarter());
+  for (let i = 0; i < 4; i++) per.push(quarter(i));
   let tot = per.reduce((s, p) => [s[0] + p[0], s[1] + p[1]], [0, 0]);
   let ot = false;
   while (tot[0] === tot[1]) {
@@ -644,7 +648,12 @@ export function simParams(ev, cfg, model, { teamStats = null, winProb = null, fo
     const sdPace = Math.sqrt(Math.max(0, e.sdTotal ** 2 - e.sdMargin ** 2) / 16);
     const stats = {};
     if (sport === 'basketball') for (const [name, mean] of Object.entries(BASKET_STATS)) stats[name] = { h: teamMean(teamStats, name, 0, mean), a: teamMean(teamStats, name, 1, mean) };
-    return { sport, qh: e.home / 4, qa: e.away / 4, sdTeam, sdPace, otShare: 5 / 12, stats };
+    const leagueStr = `${ev.category?.name || ev.country || ''} ${ev.tournament?.name || ev.league || ''}`;
+    const isNCAAW = /NCAA.*(Femen|\bW\b)|Femen.*NCAA/i.test(leagueStr);
+    const isNCAAM = !isNCAAW && /NCAA/i.test(leagueStr);
+    const isNBA = /\b(NBA|WNBA)\b/i.test(leagueStr);
+    const h1Share = sport === 'basketball' ? (isNCAAM ? 0.474 : isNCAAW ? 0.481 : isNBA ? 0.5 : 0.491) : 0.5;
+    return { sport, qh: e.home / 4, qa: e.away / 4, h1Share, sdTeam, sdPace, otShare: 5 / 12, stats };
   }
   if (sport === 'american-football') {
     if (!e) return null;
