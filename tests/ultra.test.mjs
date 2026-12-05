@@ -46,8 +46,10 @@ test('Modo A+ Ultra: Steam >= +4% con apoyo del modelo (>=52%) promueve a Alta',
     mkCand('e1', 'football', 'OU', 'over', 2.5, 1.78, 0.54, 0.56),
     mkCand('e1', 'football', 'OU', 'under', 2.5, 1.98, 0.46, 0.44),
   ];
-  const open = new Map([['e1|OU|over|2.5', 0.51]]); // +5% de steam
-  const res = evaluateUltraMarket(pair, { openingProbs: open });
+  // Apertura y ahora en la misma casa (la de la mejor cuota): +5 % de steam.
+  const open = new Map([['e1|apuestatotal|OU|over|2.5', 0.51]]);
+  const now = new Map([['e1|apuestatotal|OU|over|2.5', 0.56]]);
+  const res = evaluateUltraMarket(pair, { openingProbs: open, currentProbs: now });
   assert.equal(res.level, 'alta');
   assert.equal(res.pick.sel, 'over');
   assert.equal(res.ultraRule, 'steam_4');

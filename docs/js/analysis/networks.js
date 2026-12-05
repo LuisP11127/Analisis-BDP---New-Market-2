@@ -137,7 +137,8 @@ export class NetworkSet {
   }
 
   // rows: [{ sport, market, x, pBase, y, start }] (filas de entrenamiento con resultado).
-  static train(rows) {
+  // opts: lo que recibe Corrector.train de cada red (onlyReal, minGainAbs, minT…).
+  static train(rows, opts = {}) {
     const byNet = new Map(NETWORKS.map((n) => [n.id, []]));
     for (const r of rows) {
       const id = networkOf(r.sport, r.market);
@@ -146,7 +147,7 @@ export class NetworkSet {
     const nets = {};
     for (const [id, list] of byNet) {
       const net = new Corrector({ inputs: FEATURES.length });
-      net.train(list.map((r) => ({ x: r.x, pBase: r.pBase, y: r.y, start: r.start, real: r.realOdds !== 0 })));
+      net.train(list.map((r) => ({ x: r.x, pBase: r.pBase, y: r.y, start: r.start, real: r.realOdds !== 0 })), opts);
       nets[id] = net;
     }
     return new NetworkSet(nets);
