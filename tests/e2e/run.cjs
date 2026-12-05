@@ -24,7 +24,10 @@ function check(name, ok, detail = '') {
 
 // La página corre con el reloj a las 08:00 (Lima) de hoy, antes de los partidos de
 // prueba (11:00 a 18:00): así la prueba da lo mismo a cualquier hora del día.
-const DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date());
+// Si la versión actual del Historial empieza después de hoy, el día de prueba es ese.
+const TODAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date());
+const VERSION_FROM = [...fs.readFileSync(path.join(ROOT, 'docs/js/history.js'), 'utf8').matchAll(/from: '(\d{4}-\d{2}-\d{2})'/g)].map((m) => m[1]).sort().pop();
+const DAY = VERSION_FROM > TODAY ? VERSION_FROM : TODAY;
 const NOW = Date.parse(`${DAY}T13:00:00Z`);
 
 async function fixtures() {
@@ -763,9 +766,11 @@ async function withoutExtension(browser, errors) {
   const savedIndex = JSON.parse(repo.get('docs/data/historial/index.json').text).days[DAY];
   check('Historial sin la vista vs', !dayViews.includes('vs') && dayViews.includes('Nivel de confianza') && savedIndex.methods.red_neuronal.vs === undefined, dayViews.join(', '));
   await page.click('#tab-historial .day-views button:text-is("Todos")');
-  await page.click('#tab-historial .bet-filters button:text-is("Sin Baja")');
+  await page.click('#tab-historial .bet-filters button:text-is("Todos")');
   const index = JSON.parse(repo.get('docs/data/historial/index.json').text).days[DAY];
-  check('el resumen guarda los resultados de cada método', index.methods.estadistico.won + index.methods.estadistico.lost > 0 && index.methods.red_neuronal.won + index.methods.red_neuronal.lost > 0, JSON.stringify(index.methods).slice(0, 160));
+  // Con Ultra los picks de la prueba quedan en Baja: el resumen los guarda en byLevel.baja.
+  const settled = (m) => m.won + m.lost + (m.byLevel?.baja?.won || 0) + (m.byLevel?.baja?.lost || 0);
+  check('el resumen guarda los resultados de cada método (también los de Baja)', settled(index.methods.estadistico) > 0 && settled(index.methods.red_neuronal) > 0, JSON.stringify(index.methods).slice(0, 160));
   await page.click('#tab-historial .segmented button:has-text("Red neuronal")');
   // Solo los de la red, cada uno con su etiqueta (también los de nivel Baja).
   const redLines = await page.$$eval('.day-body .leg-list li:has(.status-pill)', (els) => els.filter((e) => !e.closest('.errores-block, .value-block, .combo-item')).map((e) => [...e.querySelectorAll('.method-tag')].map((t) => t.className).join(' ')));
@@ -922,10 +927,11 @@ async function selectorScenario(browser, errors) {
       /Elegir inversa/.test(blockText),
     `${general.length} de ${expected.length} · línea ${linea.length} · ${JSON.stringify(general.map((b) => [b.market, b.sel, b.line, b.inv, b.invOdds]))} · ${blockText.slice(0, 160)}`,
   );
-  await page.locator('#tab-analisis .selector-block').screenshot({ path: path.join(OUT, '14-celular-selector-analisis.png') });
   // Analista: corre solo después del análisis, guarda los veredictos en el día y los muestra.
   await page.waitForFunction(() => /apuestas? analizadas?|El Analista falló|Ninguna apuesta/.test(document.querySelector('#tab-analisis .ai-section')?.textContent || ''), null, { timeout: 60000 });
   await page.waitForFunction(() => /Analista:/.test(document.querySelector('#toast').textContent), null, { timeout: 30000 });
+  // La captura, con el bloque ya quieto (el Analista lo vuelve a dibujar al terminar).
+  await page.locator('#tab-analisis .selector-block').screenshot({ path: path.join(OUT, '14-celular-selector-analisis.png') });
   const { analystCandidates } = await import(pathToFileURL(path.join(ROOT, 'docs/js/analista.js')).href);
   const analyzed = JSON.parse(repo.get(`docs/data/historial/${DAY}.json`).text);
   const an = analyzed.selector?.analista || [];
@@ -1151,10 +1157,13 @@ async function betanoTabs(browser) {
     const levels = await page.$$eval('#tab-analisis .mrow', (rows) => rows.map((c) => c.className));
     const combos = await page.$$('#tab-analisis .card.combo');
     const matchCards = await page.$$('#tab-analisis .match-card');
+    const noComboNote = (await page.textContent('#tab-analisis')).includes('No se pudo armar una combinada');
+    // Modo A+ Ultra: sin una regla que lo suba, cada pick queda en Baja, y las combinadas
+    // salen solo de los picks que subieron (si no hay, se dice por qué).
     check(
-      'cada partido con todos sus mercados y su nivel (también Baja), y combinadas',
-      levels.some((c) => / alta$/.test(c)) && levels.some((c) => c.includes('baja')) && combos.length > 0 && matchCards.length > 0,
-      `${matchCards.length} partidos · ${levels.length} mercados · ${combos.length} combinadas`,
+      'cada partido con todos sus mercados y su nivel (también Baja), y combinadas o el aviso de que no hay',
+      levels.some((c) => c.includes('baja')) && matchCards.length > 0 && (combos.length > 0) !== noComboNote,
+      `${matchCards.length} partidos · ${levels.length} mercados · ${combos.length} combinadas · aviso: ${noComboNote}`,
     );
     // Por deporte y, dentro, por liga (en orden alfabético).
     const sportHeads = await page.$$eval('#tab-analisis .grp-sport', (els) => els.map((e) => e.firstChild.textContent.trim()));
@@ -1181,7 +1190,7 @@ async function betanoTabs(browser) {
     check('el filtro por nivel muestra solo ese nivel', onlyLow.length > 0 && onlyLow.every((c) => c.includes('baja')), `${onlyLow.length} filas`);
     await page.click('#tab-analisis .segmented.levels:not(.sports) button:has-text("Todos")');
     const comboText = await page.$$eval('.card.combo .odds', (els) => els.map((e) => Number(e.textContent)));
-    check('las combinadas alcanzan la cuota objetivo', comboText.length > 0 && comboText.every((o) => o >= 5), comboText.join(', '));
+    check('las combinadas alcanzan la cuota objetivo', comboText.every((o) => o >= 5), comboText.join(', ') || 'sin combinadas');
     await page.screenshot({ path: path.join(OUT, '2-analisis.png'), fullPage: true });
     await page.click('text=Copiar picks');
     const copied = await page.evaluate(() => navigator.clipboard.readText());

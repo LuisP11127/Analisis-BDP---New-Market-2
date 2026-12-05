@@ -48,7 +48,7 @@ export const VERSIONS = [
   { id: 4, from: '2026-10-18', name: 'Fútbol con los últimos 30 partidos de cada equipo' },
   // Desde aquí los niveles salen de las reglas del Modo A+ Ultra (no del % del modelo):
   // no se mezclan con los de antes en los totales por nivel.
-  { id: 5, from: '2026-12-04', name: 'Modo A+ Ultra: niveles por reglas (Steam, errores 5|alta, inversas)' },
+  { id: 5, from: '2026-12-05', name: 'Modo A+ Ultra: niveles por reglas (Steam y errores de cuota 5|alta)' },
 ];
 export const CURRENT_VERSION = VERSIONS[VERSIONS.length - 1];
 // Versión de un día (por su fecha).

@@ -12,11 +12,11 @@
 //      2) Trampa 10/10 en sensibilidad baja (all|5|baja con hits === of >= 10 sin all|5|alta):
 //         se invierte al lado contrario si su cuota es >= 1.65.
 //      3) Fútbol OU Menos con error all|10|media y cuota >= 1.62.
-//      4) Jugadores 5 Inversa (del Selector) con cuota contraria >= 1.72.
+//      (Jugadores 5 Inversa se quitó: 52.9 % en 17 apuestas, sin ventaja.)
 //  - Nivel Moderada-alta:
-//      5) Córners de fútbol (OU.corners, OU.corners@h1, HCP.corners) con error all|5|alta
+//      4) Córners de fútbol (OU.corners, OU.corners@h1, HCP.corners) con error all|5|alta
 //         y modelo >= 47 %.
-//      6) Convergencia neutra all|5|alta (resto de mercados salvo OU.cards, ML y BTTS@h1):
+//      5) Convergencia neutra all|5|alta (resto de mercados salvo OU.cards, ML y BTTS@h1):
 //         modelo entre 47 % y 53 %, mercado >= 50 % y filtro HCA (errores.hcaBlocked).
 //  - Nivel Baja:
 //      El resto de selecciones cae a Baja usando el lado con mayor probabilidad fusionada
@@ -58,16 +58,6 @@ export function indexErrorsGrid(erroresGrid = []) {
   return map;
 }
 
-// Índice de apuestas inversas de "Jugadores 5" del Selector por "eventId|market|line".
-export function indexPlayer5Inverses(selectorRun) {
-  const map = new Map();
-  for (const b of selectorRun?.jugadores5 || []) {
-    if (!b?.inv) continue;
-    map.set(lineKeyOf(b.eventId, b.market, b.line), b);
-  }
-  return map;
-}
-
 // Probabilidad sin margen de cada selección en CADA casa, con la misma función del motor
 // (markets.marketProbabilities): Map("eventId|casa|market|sel|line" -> p). Sirve para la
 // apertura (lo del primer análisis del día) y para lo de ahora: comparar casa con casa
@@ -92,16 +82,13 @@ export function fusedProb(c) {
 const priceOf = (c) => (Number.isFinite(c?.best?.price) ? c.best.price : Number.isFinite(c?.odds) ? c.odds : 0);
 const bestFused = (list) => list.reduce((a, b) => (fusedProb(b) > fusedProb(a) || (fusedProb(b) === fusedProb(a) && priceOf(b) > priceOf(a)) ? b : a));
 
-// Una sola línea por mercado: la del error de cuota o de la inversa del Selector si hay;
-// si no, la más pareja según el mercado (pMarket más cerca de 50 %). Con dos casas en
-// líneas distintas, las reglas nunca mezclan selecciones de dos líneas.
-export function ultraLine(list, { errIndex = null, pl5Index = null } = {}) {
+// Una sola línea por mercado: la del error de cuota si hay; si no, la más pareja según el
+// mercado (pMarket más cerca de 50 %). Con dos casas en líneas distintas, las reglas nunca
+// mezclan selecciones de dos líneas.
+export function ultraLine(list, { errIndex = null } = {}) {
   const lines = [...groupBy(list, (c) => String(c.line ?? '')).values()];
   if (lines.length === 1) return lines[0];
-  const flagged = lines.find((l) => {
-    const k = lineKeyOf(l[0].eventId, l[0].market, l[0].line);
-    return errIndex?.has(k) || pl5Index?.has(k);
-  });
+  const flagged = lines.find((l) => errIndex?.has(lineKeyOf(l[0].eventId, l[0].market, l[0].line)));
   if (flagged) return flagged;
   const balance = (l) => Math.min(...l.map((c) => Math.abs((Number.isFinite(c.pMarket) ? c.pMarket : 0.5) - 0.5)));
   return lines.reduce((a, b) => (balance(b) < balance(a) ? b : a));
@@ -110,7 +97,7 @@ export function ultraLine(list, { errIndex = null, pl5Index = null } = {}) {
 // Evalúa las selecciones de UNA línea de un mercado bajo las reglas Modo A+ Ultra.
 // openingProbs / currentProbs: de openingProbsFromAnalysis (apertura y ahora, casa por casa).
 // Devuelve { pick, level, ultraRule, reason, steam } o null si la lista está vacía.
-export function evaluateUltraMarket(list, { err = null, openingProbs = null, currentProbs = null, pl5Inv = null } = {}) {
+export function evaluateUltraMarket(list, { err = null, openingProbs = null, currentProbs = null } = {}) {
   if (!list?.length) return null;
   const first = list[0];
   const { sport, market, eventId } = first;
@@ -165,12 +152,6 @@ export function evaluateUltraMarket(list, { err = null, openingProbs = null, cur
     if (under && priceOf(under) >= 1.62) return pack(under, 'alta', 'futbol_ou_under', 'Modo A+ Ultra (Alta): Menos goles con desajuste sostenido (10 partidos)');
   }
 
-  // 1D. Jugadores 5 Inversa (del Selector) con cuota contraria >= 1.72.
-  if (pl5Inv) {
-    const opp = otherOf(pl5Inv.sel);
-    if (opp && priceOf(opp) >= 1.72) return pack(opp, 'alta', 'jugadores5_inversa', 'Modo A+ Ultra (Alta · Inversa): sesgo histórico de jugador confirmado en últimos 5');
-  }
-
   // ---- PRIORIDAD 2: NIVEL MODERADA-ALTA ----
   // 2A. Córners de fútbol (OU.corners, OU.corners@h1, HCP.corners) con error all|5|alta y modelo >= 47 %.
   if (sport === 'football' && ULTRA_CORNER_MARKETS.has(market) && err?.in5A) {
@@ -192,10 +173,9 @@ export function evaluateUltraMarket(list, { err = null, openingProbs = null, cur
 
 // Aplica Modo A+ Ultra a un análisis ya calculado (reclasificando picks y combinadas sin borrar mercados).
 // openingProbs: la apertura de cada casa (openingProbsFromAnalysis del primer análisis del día).
-export function applyUltraMode(analysis, { erroresGrid = [], openingProbs = null, selectorRun = null, settings = DEFAULT_SETTINGS } = {}) {
+export function applyUltraMode(analysis, { erroresGrid = [], openingProbs = null, settings = DEFAULT_SETTINGS } = {}) {
   if (!analysis?.candidates?.length) return analysis;
   const errIndex = indexErrorsGrid(erroresGrid);
-  const pl5Index = indexPlayer5Inverses(selectorRun);
   const currentProbs = openingProbsFromAnalysis(analysis);
   const off = new Set(settings?.marketsOff || []);
 
@@ -208,9 +188,9 @@ export function applyUltraMode(analysis, { erroresGrid = [], openingProbs = null
   const picks = [];
   const promoted = [];
   for (const all of byMarket.values()) {
-    const list = ultraLine(all, { errIndex, pl5Index });
+    const list = ultraLine(all, { errIndex });
     const k = lineKeyOf(list[0].eventId, list[0].market, list[0].line);
-    const res = evaluateUltraMarket(list, { err: errIndex.get(k) || null, openingProbs, currentProbs, pl5Inv: pl5Index.get(k) || null });
+    const res = evaluateUltraMarket(list, { err: errIndex.get(k) || null, openingProbs, currentProbs });
     if (!res) continue;
     const baseFactors = Array.isArray(res.pick.factors) ? res.pick.factors.filter((f) => !String(f).startsWith('Modo A+ Ultra')) : [];
     const pick = {

@@ -64,7 +64,7 @@ test('Steam: se mide en la casa de la mejor cuota (+5 % en Apuesta Total) y se g
   assert.deepEqual([stored.picks[0].ultraRule, stored.picks[0].steam], ['steam_4', pick.steam]);
 });
 
-test('Varias líneas en un mercado (Apuesta Total 24.5, Betano 25.5): la inversa y el error no cambian de línea', () => {
+test('Varias líneas en un mercado (Apuesta Total 24.5, Betano 25.5): el error no cambia de línea', () => {
   const c = (sel, line, price, p, source) => cand('e2', 'basketball', 'OU.pl_pts#X', sel, line, price, p, 0.5, source);
   const lists = [
     [c('over', 25.5, 2.0, 0.48, 'betano'), c('under', 25.5, 1.8, 0.52, 'betano'), c('over', 24.5, 1.8, 0.5, 'apuestatotal'), c('under', 24.5, 1.95, 0.5, 'apuestatotal')],
@@ -72,9 +72,10 @@ test('Varias líneas en un mercado (Apuesta Total 24.5, Betano 25.5): la inversa
   ];
   for (const candidates of lists) {
     const analysis = { candidates, lines: {}, picks: [], combos: [] };
-    applyUltraMode(analysis, { selectorRun: { jugadores5: [{ inv: true, eventId: 'e2', market: 'OU.pl_pts#X', sel: 'under', line: 24.5 }] } });
+    // Error de cuota (5 partidos, exigencia alta) a Más 24.5, modelo 50 % y mercado 50 %: convergencia neutra.
+    applyUltraMode(analysis, { erroresGrid: [{ eventId: 'e2', sport: 'basketball', market: 'OU.pl_pts#X', sel: 'over', line: 24.5, combos: { 'all|5|alta': [28, 5, 5] } }] });
     assert.equal(analysis.picks.length, 1, 'un pick por mercado');
-    assert.deepEqual([analysis.picks[0].sel, analysis.picks[0].line, analysis.picks[0].ultraRule], ['over', 24.5, 'jugadores5_inversa']);
+    assert.deepEqual([analysis.picks[0].sel, analysis.picks[0].line, analysis.picks[0].ultraRule], ['over', 24.5, 'convergencia_neutra_5_alta']);
   }
   // Error de córners en 9.5 con otra línea (10.5) en el mismo mercado: se usa la 9.5.
   const k = (sel, line, price, p) => cand('e3', 'football', 'OU.corners', sel, line, price, p);
@@ -170,4 +171,11 @@ test('Validación en el tiempo: con grupos de fechas distintas, nada del examen 
     assert.ok(Math.min(...f.test) > f.maxPast, 'el examen empieza después de lo último entrenado');
   }
   assert.ok(net.meta.testByGroup || net.meta.metrics?.testByGroup || true);
+});
+
+test('Jugadores 5 Inversa ya no sube de nivel (se quitó de las reglas)', () => {
+  const c = (sel, price, p) => cand('e9', 'basketball', 'OU.pl_reb#Y', sel, 6.5, price, p, 0.5);
+  const analysis = { candidates: [c('over', 1.9, 0.5), c('under', 1.9, 0.5)], lines: {}, picks: [], combos: [] };
+  applyUltraMode(analysis, { selectorRun: { jugadores5: [{ inv: true, eventId: 'e9', market: 'OU.pl_reb#Y', sel: 'under', line: 6.5 }] } });
+  assert.deepEqual([analysis.picks[0].level, analysis.picks[0].ultraRule], ['baja', undefined]);
 });

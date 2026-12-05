@@ -1120,10 +1120,11 @@ export function renderHistorial(root, app) {
             'span',
             { class: 'day-line' },
             name ? h('b', {}, name) : null,
-            h('span', { class: 'chip' }, `${m.n} picks`),
+            // Con Baja: con el Modo A+ Ultra la mayoría de los picks queda en Baja.
+            h('span', { class: 'chip', title: 'Todos los picks del día, también los de nivel Baja' }, `${m.n + (m.byLevel?.baja?.n || 0)} picks`),
             m.won + m.lost ? h('span', { class: m.won >= m.lost ? 'chip ok' : 'chip err', title: 'Acertadas de las resueltas' }, `${m.won}/${m.won + m.lost} aciertos`) : null,
             ...levelChips(m),
-            m.pending ? h('span', { class: 'chip' }, `${m.pending} pendientes`) : null,
+            m.pending + (m.byLevel?.baja?.pending || 0) ? h('span', { class: 'chip' }, `${m.pending + (m.byLevel?.baja?.pending || 0)} pendientes`) : null,
             m.staked ? money(m.profit) : null,
           ),
         ),

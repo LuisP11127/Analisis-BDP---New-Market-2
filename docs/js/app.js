@@ -74,7 +74,7 @@ const app = {
     grid: { venue: 'all', n: 'todos', level: 'todas' },
     pickMethod: 'estadistico', // Historial, vista "Nivel de confianza": método elegido
     // Historial: lo elegido en el sorteo de cada vista del detalle (history.randomPool, scope).
-    draw: { sport: 'todos', level: 'todos', type: '', venue: 'all', n: '5', exig: 'alta' },
+    draw: { sport: 'todos', level: 'todos', type: '', venue: 'all', n: '10', exig: 'media' },
     index: null,
     network: null,
     openDays: new Set(),
@@ -84,7 +84,9 @@ const app = {
     // Pestaña Datos: partido abierto, cuántos partidos, local/visita, estadística, de
     // quién y líneas elegidas con − y +; jugadores (básquet) y abridores (béisbol).
     datos: { id: null, n: 10, venue: 'all', comp: false, stat: null, who: 'total', line: {}, search: '', onlyOdds: false, open: {}, player: null, playerStat: null, playerN: 10, playerVs: false, playerVenue: false, playerQ1: false, pitcherStat: 'k', pitcherN: 10 },
-    errores: { n: 5, venue: 'all', level: 'alta' },
+    // La combinación de la pestaña es la que se guarda cada día en day.errores (la serie del
+    // Historial desde el 18/10): últimos 10, exigencia Media. Ultra lee las 18 (erroresGrid).
+    errores: { n: 10, venue: 'all', level: 'media' },
     // Pestaña Core: sección, división de cada sección, día y deporte; days: listas de Core por fecha.
     core: { section: 'global', div: { global: 'mercado', errores: 'liga', valor: 'liga', pct: 'general', jugadores: 'mercado' }, plOrigin: 'picks', plSort: 'n', plQuery: '', plTeam: '', plShown: 8, method: 'ambos', bins: 'grupo', date: 'todos', sport: 'todos', split: [], splitAll: false, days: null, loading: false, progress: '' },
     // Pestaña Selector: sección (General o Por línea) y días abiertos; run: lo que eligió en el último análisis.
@@ -387,11 +389,11 @@ async function runAnalysis(methods) {
     if (app.state.selector.run?.general) for (const r of Object.values(results)) r.selector = Object.fromEntries(history.SELECTOR_SECTIONS.map(([id]) => [id, app.state.selector.run[id] || []]));
     // Modo A+ Ultra (Misma Línea, Sin Bajas de máxima precisión): reclasifica picks usando
     // erroresGrid, el movimiento de cuota de cada casa desde su primer análisis del día
-    // (Steam >= +4 %) y Jugadores 5 Inversa, sin borrar mercados.
+    // (Steam >= +4 %), sin borrar mercados.
     const firstResult = Object.values(results)[0];
     const openingProbs = openingFor(firstResult);
     for (const r of Object.values(results)) {
-      applyUltraMode(r, { erroresGrid, openingProbs, selectorRun: app.state.selector.run, settings: app.state.settings });
+      applyUltraMode(r, { erroresGrid, openingProbs, settings: app.state.settings });
     }
     render();
     idle();
