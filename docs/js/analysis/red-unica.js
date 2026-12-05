@@ -87,7 +87,8 @@ export class UniqueNet {
     }
     const data = [...byKey.values()].flatMap((list) => list.sort((a, b) => (a.start || 0) - (b.start || 0)).slice(-perMarket));
     const net = new Corrector({ inputs: UNIQUE_INPUTS, hidden: HIDDEN });
-    net.train(data, { cap, ...opts });
+    // Mínimo de mejora: el 1 % relativo de siempre (MIN_GAIN); la t, más exigente (1.96).
+    net.train(data, { cap, onlyReal: true, stratifyBy: (r) => marketKey(r.sport, r.market), minT: 1.96, ...opts });
     return new UniqueNet(net);
   }
 }

@@ -102,12 +102,14 @@ export const rulesFromCore = (days) => selectorRules(coreBets(days));
 export function selectBets(results, rules, plRules = []) {
   const byKey = new Map(rules.map((r) => [r.key, r]));
   const picks = new Map();
-  const price = new Map(); // cuota de Apuesta Total de cada selección (para las inversas)
+  const price = new Map(); // cuota de cada selección para las inversas: la de Apuesta Total; Betano solo si Apuesta Total no la tiene
   const last5 = new Map(); // últimos 5 valores del jugador en esa estadística (jugadores)
   for (const r of results) {
     for (const c of r.candidates || []) {
       const k = `${c.eventId}|${c.market}|${c.sel}|${c.line}`;
-      if (Number.isFinite(c.prices?.apuestatotal)) price.set(k, c.prices.apuestatotal);
+      // Donde se apuesta: Apuesta Total. La mejor de dos casas inflaría el ROI de las inversas.
+      if (Number.isFinite(c.prices?.apuestatotal) && c.prices.apuestatotal > 1) price.set(k, c.prices.apuestatotal);
+      else if (!price.has(k) && Number.isFinite(c.prices?.betano) && c.prices.betano > 1) price.set(k, c.prices.betano);
       if (Array.isArray(c.last5)) last5.set(k, c.last5);
     }
     const stored = compactAnalysis(r);

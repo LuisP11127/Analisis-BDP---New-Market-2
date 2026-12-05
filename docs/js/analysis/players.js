@@ -253,7 +253,7 @@ export function overProbability(m, variance, line) {
 // Devuelve { p, mean, sd, n, trend, minutes } o null con menos de `minGames` partidos.
 //   sd: desviación de la distribución usada; trend: (media de los 3 últimos − media) / sd;
 //   minutes: media simple de minutos (null si la fuente no los trae).
-export function playerProbability(games, code, sel, line, { minGames = 5, maxGames = 10, ...opts } = {}) {
+export function playerProbability(games, code, sel, line, { minGames = 5, maxGames = 10, context = null, ...opts } = {}) {
   const o = { ...PLAYERS, ...opts };
   const L = line == null || line === '' ? NaN : Number(line);
   if (!PLAYER_STATS[code] || (sel !== 'over' && sel !== 'under') || !Number.isFinite(L)) return null;
@@ -270,13 +270,29 @@ export function playerProbability(games, code, sel, line, { minGames = 5, maxGam
   const W2 = sum(w.map((x) => x * x));
   const mw = sum(xs.map((x, k) => w[k] * x)) / W;
   const m0 = (n * mw + o.shrink * mean(xs)) / (n + o.shrink);
-  const m = Math.max(MIN_MEAN, m0);
+  const mins = list.map((g) => toNum(g.min)).filter((x) => x != null);
+  let ctxMult = 1;
+  if (context) {
+    if (mins.length >= 5) {
+      const avgAll = mean(mins);
+      const avg3 = mean(mins.slice(0, 3));
+      if (avgAll > 8) ctxMult *= clamp(1 + 0.45 * ((avg3 - avgAll) / avgAll), 0.88, 1.12);
+    }
+    if (Number.isFinite(context.expectedTotal)) {
+      if (context.expectedTotal >= 234) ctxMult *= clamp(1 + (context.expectedTotal - 234) * 0.0025, 1, 1.05);
+      else if (context.expectedTotal > 180 && context.expectedTotal <= 205) ctxMult *= clamp(1 - (205 - context.expectedTotal) * 0.0025, 0.95, 1);
+    }
+    if (Number.isFinite(context.expectedMargin) && Math.abs(context.expectedMargin) >= 12.5) {
+      ctxMult *= context.starter === true ? 0.96 : context.starter === false ? 1.03 : 0.985;
+    }
+    if (context.b2b) ctxMult *= 0.975;
+  }
+  const m = Math.max(MIN_MEAN, m0 * ctxMult);
   const v = n > 1 ? sum(xs.map((x, k) => w[k] * (x - mw) ** 2)) / (W - W2 / W) : 0;
   const variance = v * (1 + W2 / (W * W)) * o.varScale;
   const sd = Math.sqrt(Math.max(variance, m));
   const raw = overProbability(m, variance, L);
   const pOver = o.temp === 1 ? raw : 1 / (1 + Math.exp(-o.temp * Math.log(clamp(raw, 1e-6, 1 - 1e-6) / (1 - clamp(raw, 1e-6, 1 - 1e-6)))));
-  const mins = list.map((g) => toNum(g.min)).filter((x) => x != null);
   return {
     p: clamp(sel === 'over' ? pOver : 1 - pOver, 0.001, 0.999),
     mean: m,

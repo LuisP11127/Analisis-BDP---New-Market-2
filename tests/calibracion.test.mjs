@@ -111,7 +111,7 @@ test('calibración: solo si se sostiene con resultados que no se usaron para aju
   const h = holdout(rows);
   assert.equal(h.ok, false, `ajustada con los viejos empeora los nuevos: ${h.loss} frente a ${h.raw}`);
   const e = marketEntry(rows, { calibrated: false });
-  assert.deepEqual([e.apply, e.t, e.shift], [true, 1, 0], 'sin calibrar: la probabilidad tal cual');
+  assert.deepEqual([e.apply, e.t, e.shift], [false, 1, 0], 'sin calibrar: si no pasa holdout no se aprueba');
   assert.ok(e.holdout.n === 300);
   assert.equal(marketEntry(rows, { calibrated: true, weekly: true }).apply, false, 'calibrado: queda la de los históricos');
   // Si los nuevos también aciertan el 55 %, la calibración se sostiene y se aplica.

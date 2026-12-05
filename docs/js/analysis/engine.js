@@ -556,7 +556,17 @@ export function baseCandidates(ev, d, offers, { xg, simulations = SIMULATIONS } 
       const player = roster.find((x) => x.name === spec.n);
       // Baja anunciada: la casa anula la apuesta; no se analiza.
       const out = !player || player.out || (missing.length && matchPlayer(player.name, missing));
-      const r = out ? null : playerProbability(player.games, spec.stat, sel, line);
+      const sideGames = player?.side === 'home' ? d?.lastHome : player?.side === 'away' ? d?.lastAway : null;
+      const b2b = Boolean(Number.isFinite(ev.start) && Number.isFinite(sideGames?.[0]?.start) && ev.start > sideGames[0].start && (ev.start - sideGames[0].start) / 3600000 <= 32);
+      const starts = Array.isArray(player?.starts) && player.starts[1] ? player.starts : null;
+      const context = {
+        expectedTotal: model?.expected?.total,
+        expectedMargin: model?.expected?.margin,
+        starter: starts ? starts[0] * 2 >= starts[1] : null,
+        isHome: player?.side === 'home' ? true : player?.side === 'away' ? false : null,
+        b2b,
+      };
+      const r = out ? null : playerProbability(player.games, spec.stat, sel, line, { context });
       if (r) Object.assign(c, { pModel: r.p, via: 'jugador', quality: Math.min(1, r.n / 10), extra: r, trend: (r.trend || 0) * (DIR[sel] ?? 0), minutes: r.minutes || 0, player });
     } else if (fromModel.has(key)) {
       Object.assign(c, { pModel: fromModel.get(key), via: 'modelo', trend: spec.t === 'OU' && spec.stat === 'score' ? trend * (DIR[sel] ?? 0) : 0 });

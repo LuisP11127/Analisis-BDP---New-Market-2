@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-04T17:27:49.143Z",
+ "generated": "2026-12-05T02:17:09.513Z",
  "min": 300,
  "markets": {
   "baseball:HCP": {
@@ -134,7 +134,7 @@
     "loss": 0.5268,
     "raw": 0.5243
    },
-   "apply": true
+   "apply": false
   },
   "football:HCP": {
    "n": 5000,
@@ -148,7 +148,7 @@
     "loss": 0.6932,
     "raw": 0.6936
    },
-   "apply": true
+   "apply": false
   },
   "football:HCP.corners": {
    "n": 1125,

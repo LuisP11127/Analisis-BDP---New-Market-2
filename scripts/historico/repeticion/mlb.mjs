@@ -34,7 +34,7 @@ const view = (g, teamId) => {
   return { start: g.t, home, gf, ga, r: gf > ga ? 'W' : 'L' };
 };
 
-export function* replayMlb({ from = 0, to = Infinity } = {}) {
+export function* replayMlb({ from = 0, to = Infinity, onlyReal = false } = {}) {
   const { games, logs } = load();
   log(`MLB: ${games.length} partidos`);
   const byTeam = new Map();
@@ -42,6 +42,7 @@ export function* replayMlb({ from = 0, to = Infinity } = {}) {
   const regular = (season) => games.filter((g) => g.season === season && g.ty === 'R');
   for (const g of games) {
     if (g.t < from || g.t >= to) continue;
+    if (onlyReal && !g.k) continue;
     const H = lastN(byTeam.get(g.h[0]), g.t, 30);
     const A = lastN(byTeam.get(g.a[0]), g.t, 30);
     if (H.length < 4 || A.length < 4) continue;
@@ -77,7 +78,9 @@ export function* replayMlb({ from = 0, to = Infinity } = {}) {
     plan.push({ market: 'HCP', sels: ['home', 'away'], line: pHome >= 0.5 ? -1.5 : 1.5 });
     // Cuotas reales (Flashscore) donde las hay; el resto, sintéticas.
     const { real, plan: synthetic } = withReal(ev, plan, g.k);
-    const { candidates } = analyzeReplay(ev, d, synthetic, { real });
-    yield { ev, rows: rowsOf(ev, candidates, finished(g.g), { src: 'mlb', comp: g.ty === 'R' ? 'mlb' : 'mlb-playoffs' }, new Set(synthetic.map((p) => p.market))), candidates };
+    if (onlyReal && !real.length) continue;
+    const syn = onlyReal ? [] : synthetic;
+    const { candidates } = analyzeReplay(ev, d, syn, { real });
+    yield { ev, rows: rowsOf(ev, candidates, finished(g.g), { src: 'mlb', comp: g.ty === 'R' ? 'mlb' : 'mlb-playoffs' }, new Set(syn.map((p) => p.market))), candidates };
   }
 }
