@@ -325,6 +325,34 @@ app.saveAnalyses = async (list = Object.values(app.state.analyses)) => {
   render();
 };
 
+// Apertura del Modo A+ Ultra: la probabilidad sin margen de cada casa en el primer análisis
+// del día (en este navegador), guardada en bdp:apertura:AAAA-MM-DD. Las selecciones nuevas
+// del día se agregan; las de días de hace más de 3 se borran (el navegador tiene poco lugar).
+const OPENING_DAYS = 3;
+function openingFor(result) {
+  if (!result?.date) return new Map();
+  const key = `bdp:apertura:${result.date}`;
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (k?.startsWith('bdp:apertura:') && k.slice(13) < addDays(result.date, -OPENING_DAYS)) localStorage.removeItem(k);
+    }
+  } catch {
+    // sin almacenamiento local: no hay apertura guardada (el Steam no se activa)
+  }
+  const saved = LS.get(key, {});
+  const opening = new Map(Object.entries(saved));
+  let changed = false;
+  for (const [k, p] of openingProbsFromAnalysis(result)) {
+    if (opening.has(k)) continue;
+    opening.set(k, p);
+    saved[k] = Math.round(p * 10000) / 10000;
+    changed = true;
+  }
+  if (changed) LS.set(key, saved);
+  return opening;
+}
+
 const RUN_TITLE = { estadistico: 'Análisis estadístico', red_neuronal: 'Análisis con red neuronal', red_unica: 'Análisis con RN All', triple: 'Triple Análisis: estadístico, red neuronal y RN All' };
 
 // methods: ['estadistico'], ['red_neuronal'], ['red_unica'] o los tres (Triple Análisis).
@@ -358,21 +386,10 @@ async function runAnalysis(methods) {
     app.state.selector.run = await app.selectorFor(Object.values(results)).catch((e) => ({ error: e.message }));
     if (app.state.selector.run?.general) for (const r of Object.values(results)) r.selector = Object.fromEntries(history.SELECTOR_SECTIONS.map(([id]) => [id, app.state.selector.run[id] || []]));
     // Modo A+ Ultra (Misma Línea, Sin Bajas de máxima precisión): reclasifica picks usando
-    // erroresGrid, cuotas de apertura del día (Steam >= +4 %) y Jugadores 5 Inversa sin borrar mercados.
+    // erroresGrid, el movimiento de cuota de cada casa desde su primer análisis del día
+    // (Steam >= +4 %) y Jugadores 5 Inversa, sin borrar mercados.
     const firstResult = Object.values(results)[0];
-    const openKey = firstResult?.date ? `bdp:apertura:${firstResult.date}` : null;
-    const savedOpen = openKey ? LS.get(openKey, {}) : {};
-    const openingProbs = new Map(Object.entries(savedOpen));
-    const freshOpen = openingProbsFromAnalysis(firstResult);
-    let openChanged = false;
-    for (const [k, p] of freshOpen) {
-      if (!openingProbs.has(k)) {
-        openingProbs.set(k, p);
-        savedOpen[k] = Math.round(p * 10000) / 10000;
-        openChanged = true;
-      }
-    }
-    if (openKey && openChanged) LS.set(openKey, savedOpen);
+    const openingProbs = openingFor(firstResult);
     for (const r of Object.values(results)) {
       applyUltraMode(r, { erroresGrid, openingProbs, selectorRun: app.state.selector.run, settings: app.state.settings });
     }

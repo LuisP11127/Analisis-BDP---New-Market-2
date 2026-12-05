@@ -92,7 +92,7 @@ fs.writeFileSync(outUnique, JSON.stringify(unique.toJSON()));
 }
 if (onlyUnique) process.exit(0);
 
-const set = NetworkSet.train(rows, { onlyReal: true, minGainAbs: 0.0008, minT: 1.96 });
+const set = NetworkSet.train(rows, { onlyReal: true, minT: 1.96 }); // mejora mínima: el 1 % relativo (MIN_GAIN)
 // Filas que usó cada red (las 15 000 más recientes de su mercado), propias e históricas.
 const used = set.status().reduce((s, n) => s + n.samples, 0);
 set.info = info(used);

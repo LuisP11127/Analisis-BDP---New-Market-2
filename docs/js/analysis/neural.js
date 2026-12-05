@@ -190,34 +190,22 @@ export class Corrector {
       }
     };
 
-    if (stratifyBy) {
-      const groups = new Map();
-      for (const r of data) {
-        const g = stratifyBy(r);
-        if (!groups.has(g)) groups.set(g, []);
-        groups.get(g).push(r);
-      }
-      for (let i = 0; i < CUTS.length; i++) {
-        const past = [];
-        const testRows = [];
-        for (const list of groups.values()) {
-          const c0 = Math.round(list.length * CUTS[i]);
-          const c1 = i + 1 < CUTS.length ? Math.round(list.length * CUTS[i + 1]) : list.length;
-          past.push(...list.slice(0, c0));
-          testRows.push(...list.slice(c0, c1));
-        }
-        past.sort((a, b) => (a.start || 0) - (b.start || 0));
-        const fold = this.fitPast(past, opts);
-        folds.push(fold);
-        scoreTest(testRows, fold);
-      }
-    } else {
-      const cuts = [...CUTS.map((f) => Math.round(data.length * f)), data.length];
-      for (let i = 0; i < CUTS.length; i++) {
-        const fold = this.fitPast(data.slice(0, cuts[i]), opts);
-        folds.push(fold);
-        scoreTest(data.slice(cuts[i], cuts[i + 1]), fold);
-      }
+    // Validación en el tiempo SIN fuga: los cortes son fechas comunes a todas las filas
+    // (cada fold entrena solo con lo anterior a su fecha y examina lo que viene después).
+    // stratifyBy ya no corta cada grupo por su cuenta (eso ponía en el entrenamiento filas
+    // de un mercado posteriores al examen de otro); solo se usa para el detalle por grupo.
+    const times = data.map((r) => r.start || 0);
+    const at = (f) => times[Math.min(times.length - 1, Math.round(f * times.length))];
+    const byGroup = stratifyBy ? new Map() : null;
+    for (let i = 0; i < CUTS.length; i++) {
+      const t0 = at(CUTS[i]);
+      const t1 = i + 1 < CUTS.length ? at(CUTS[i + 1]) : Infinity;
+      const past = data.filter((r) => (r.start || 0) < t0);
+      const testRows = data.filter((r) => (r.start || 0) >= t0 && (r.start || 0) < t1);
+      const fold = this.fitPast(past, opts);
+      folds.push(fold);
+      scoreTest(testRows, fold);
+      if (byGroup) for (const r of testRows) if (r.real !== false) byGroup.set(stratifyBy(r), (byGroup.get(stratifyBy(r)) || 0) + 1);
     }
     const n = diffs.length;
     if (n < MIN_REAL_TEST) {
@@ -242,6 +230,7 @@ export class Corrector {
       nnAccuracy: (accepted ? nnHits : baseHits) / n,
       test: n,
       realTest: n,
+      ...(byGroup ? { testByGroup: Object.fromEntries(byGroup) } : {}),
     };
 
     // Modelo final con todos los datos (incluidos los más recientes).

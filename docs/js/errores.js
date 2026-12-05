@@ -110,6 +110,16 @@ export function lineGroups(lines = []) {
   return [...groups.values()];
 }
 
+// Filtro HCA (ventaja de localía) en el hándicap de básquet: un error a favor del local
+// que da 4.5 puntos o más se descarta si su margen promedio, encogido al 65 %, no le
+// deja al menos 3 puntos sobre la línea (avg: diferencia promedio del local, sin la línea).
+// Lo usan los errores de cuota y el Modo A+ Ultra (la misma regla en los dos).
+export const HCA_SHRINK = 0.65;
+export const HCA_CUSHION = 3.0;
+export function hcaBlocked(sport, market, sel, line, avg) {
+  return sport === 'basketball' && market === 'HCP' && sel === 'home' && Number.isFinite(line) && line <= -4.5 && Number.isFinite(avg) && avg * HCA_SHRINK + line < HCA_CUSHION;
+}
+
 // Errores de cuota de un análisis: por partido y mercado, el más fuerte, del más
 // fuerte al más débil (h2h: lo de los enfrentamientos, si hay al menos 3). dataOf(eventId) → datos del partido (expandMatchData) o null.
 export function findErrors(analysis, dataOf, { n = 10, venue = 'all', level = 'media' } = {}) {
@@ -130,8 +140,8 @@ export function findErrors(analysis, dataOf, { n = 10, venue = 'all', level = 'm
       const [up, down] = s.kind === 'margin' ? ['home', 'away'] : ['over', 'under'];
       const sel = r.z >= L.z && r.up >= L.hit ? up : r.z <= -L.z && r.down >= L.hit ? down : null;
       if (!sel || !g.sides[sel]) continue;
-      // Filtro HCA en hándicap de básquet: evitar errores de local en líneas grandes sin margen real tras encogimiento.
-      if (ev.sport === 'basketball' && g.market === 'HCP' && sel === 'home' && g.line <= -4.5 && r.avg * 0.65 + g.line < 3.0) continue;
+      // Filtro HCA en hándicap de básquet (hcaBlocked): local favorito por mucho sin margen real tras encogerlo.
+      if (hcaBlocked(ev.sport, g.market, sel, g.line, r.avg)) continue;
       // Los enfrentamientos no pueden decir lo contrario.
       if (!h2hSamples.has(g.market)) h2hSamples.set(g.market, h2hSampleOf(data, ev.sport, g.market, { n }));
       const hs = h2hSamples.get(g.market);
