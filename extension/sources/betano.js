@@ -1,16 +1,16 @@
 // Betano Perú: cuotas. Solo responde a conexiones desde Perú, por
 // eso se consulta dentro de una pestaña de betano.pe (tu navegador).
-// La estructura exacta no se ha podido verificar desde fuera de Perú: el
-// parser busca en el JSON cualquier evento con mercados y selecciones con
-// precio, y el diagnóstico informa qué encontró para ajustarlo.
+// Las portadas (/sport/futbol/, /sport/basquetbol/) solo muestran "Tendencias";
+// las ligas completas están en sus propias rutas (/sport/<deporte>/<región>/<liga>/<id>/),
+// que se descubren desde window.initial_state y los enlaces de la página.
 import { fetchInTab, runInSiteTab } from '../lib/net.js';
 import { findAll, toIso } from '../lib/model.js';
 
 const BASE = 'https://www.betano.pe';
-// Ruta de cada deporte de Sofascore en Betano.
-const PATHS = {
+// Ruta de cada deporte en Betano Perú (betano.pe usa "basquetbol", no "baloncesto").
+export const PATHS = {
   football: 'futbol',
-  basketball: 'baloncesto',
+  basketball: 'basquetbol',
   tennis: 'tenis',
   baseball: 'beisbol',
   'ice-hockey': 'hockey-sobre-hielo',
@@ -31,11 +31,29 @@ const PATHS = {
   'aussie-rules': 'futbol-australiano',
   'beach-volley': 'voley-playa',
 };
-const pageFor = (sport) => `${BASE}/sport/${PATHS[sport] || 'futbol'}/`;
-const apiCandidates = (sport) => [
-  `${BASE}/api/sport/${PATHS[sport] || 'futbol'}/proximas-24-horas/?req=la,s,stnf,c,mb`,
-  `${BASE}/api/sport/${PATHS[sport] || 'futbol'}/?req=la,s,stnf,c,mb`,
+const SPORT_FALLBACKS = {
+  basketball: ['basquetbol', 'basquet', 'baloncesto'],
+  volleyball: ['voleibol', 'voley'],
+  'beach-volley': ['voley-playa', 'voleibol-de-playa', 'voleibol-playa'],
+  'ice-hockey': ['hockey-sobre-hielo', 'hockey-hielo'],
+};
+
+const pageFor = (sport, slug = PATHS[sport] || 'futbol') => `${BASE}/sport/${slug}/`;
+const apiCandidates = (sport, slug = PATHS[sport] || 'futbol') => [
+  `${BASE}/api/sport/${slug}/proximas-24-horas/?req=la,s,stnf,c,mb`,
+  `${BASE}/api/sport/${slug}/partidos-de-hoy/?req=la,s,stnf,c,mb`,
+  `${BASE}/api/sport/${slug}/?req=la,s,stnf,c,mb`,
 ];
+
+const norm = (s = '') =>
+  String(s)
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/['’`.]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
 
 const priceOf = (s) => Number(s.price ?? s.odds ?? s.decimalOdds);
 
@@ -43,15 +61,15 @@ function isEvent(o) {
   return Array.isArray(o.markets) && o.markets.some((m) => Array.isArray(m?.selections) && m.selections.some((s) => priceOf(s) > 1));
 }
 
-function toOdds(e, page) {
+function toOdds(e, page, fallbackLeague = null) {
   const names = (e.participants || []).map((p) => p.name).filter(Boolean);
   const [home, away] = names.length >= 2 ? names : String(e.name || e.shortName || '').split(/\s+-\s+|\s+vs\.?\s+/i);
   return {
     source: 'betano',
     eventId: String(e.id ?? ''),
     start: toIso(e.startTime ?? e.startDate ?? e.date),
-    league: e.leagueName || e.league?.name || '',
-    country: e.regionName || e.region?.name || '',
+    league: e.leagueName || e.league?.name || fallbackLeague?.name || '',
+    country: e.regionName || e.region?.name || fallbackLeague?.region || '',
     home: home || '',
     away: away || '',
     url: e.url ? new URL(e.url, page).href : null,
@@ -68,25 +86,298 @@ function toOdds(e, page) {
             return { name: s.name || s.fullName || '', price: priceOf(s), ...(line != null ? { line } : {}) };
           })
           .filter((s) => s.price > 1),
-      })),
+      }))
+      .filter((m) => m.selections.length > 0),
   };
 }
 
-// Corre dentro de la página de Betano: espera a que la web cargue sus datos y
-// devuelve el estado inicial incrustado y las respuestas de su API (las anota
-// page-hook.js). No puede usar nada de fuera de la función.
-async function collectInPage(waitMs) {
+// ---- Descubrimiento y selección de ligas en Betano ----
+
+const SCHEDULE_SLUG = /^(proxim|partidos-de-hoy|hoy|24-horas|todos)/i;
+const OUTRIGHT_NAME = /\b(ganador|largo plazo|outright|apuestas especiales|especiales de|campeon final| MVP)\b/i;
+
+function parseLeagueUrl(rawUrl, sportSlug, name = '', region = '') {
+  if (typeof rawUrl !== 'string' || !rawUrl.includes('/sport/')) return null;
+  let u;
+  try {
+    u = new URL(rawUrl, BASE);
+  } catch {
+    return null;
+  }
+  if (u.origin !== BASE || u.pathname.includes('/cuotas-de-partido/')) return null;
+  const parts = u.pathname.replace(/^\/+|\/+$/g, '').split('/');
+  if (parts[0] !== 'sport' || parts.length < 3) return null;
+  const slug = parts[1];
+  if (sportSlug && slug !== sportSlug) return null;
+  const rest = parts.slice(2);
+  const path = `/${parts.join('/')}/`;
+  if (rest.length === 1) {
+    if (SCHEDULE_SLUG.test(rest[0])) {
+      return { url: `${BASE}${path}`, path, id: '', name: name || rest[0].replace(/-/g, ' '), region: '', regionSlug: '', leagueSlug: rest[0], isSchedule: true, isRegion: false };
+    }
+    const regionName = String(region || name || rest[0].replace(/-/g, ' ')).trim();
+    return { url: `${BASE}${path}`, path, id: '', name: regionName, region: regionName, regionSlug: rest[0], leagueSlug: '', isSchedule: false, isRegion: true };
+  }
+  const last = rest.at(-1);
+  const id = /^[0-9a-z]+$/i.test(last) && /\d/.test(last) ? last : '';
+  const regionSlug = rest[0];
+  const mid = id ? rest.slice(1, -1) : rest.slice(1);
+  // /sport/futbol/espana/123/ (región con id pero sin sub-ruta de liga) también es nivel país/región.
+  if (!mid.length && regionSlug !== 'campeonatos') {
+    const regionName = String(region || name || regionSlug.replace(/-/g, ' ')).trim();
+    return { url: `${BASE}${path}`, path, id, name: regionName, region: regionName, regionSlug, leagueSlug: '', isSchedule: false, isRegion: true };
+  }
+  const leagueSlug = (mid.length ? mid : [rest.at(-1)]).join('-');
+  return {
+    url: `${BASE}${path}`,
+    path,
+    id,
+    name: String(name || leagueSlug.replace(/-/g, ' ')).trim(),
+    region: String(region || (regionSlug !== 'campeonatos' ? regionSlug.replace(/-/g, ' ') : '')).trim(),
+    regionSlug,
+    leagueSlug,
+    isSchedule: false,
+    isRegion: false,
+  };
+}
+
+// Extrae todas las ligas/competiciones de un deporte a partir de window.initial_state,
+// las respuestas JSON capturadas y los enlaces <a href> visibles en la página.
+export function extractBetanoLeagues(sources = [], links = [], sportSlug = '') {
+  const byPath = new Map();
+  const put = (entry) => {
+    if (!entry) return;
+    const prev = byPath.get(entry.path);
+    if (!prev || (!prev.region && entry.region) || (entry.name.length > prev.name.length && prev.name === prev.leagueSlug.replace(/-/g, ' '))) {
+      byPath.set(entry.path, entry);
+    }
+  };
+  const seen = new Set();
+  const walk = (node, parentRegion = '', depth = 0) => {
+    if (!node || typeof node !== 'object' || depth > 16 || seen.has(node)) return;
+    seen.add(node);
+    if (Array.isArray(node)) {
+      for (const item of node) walk(item, parentRegion, depth + 1);
+      return;
+    }
+    const ownName = typeof node.name === 'string' ? node.name : typeof node.title === 'string' ? node.title : '';
+    const regionHere =
+      typeof node.regionName === 'string' && node.regionName
+        ? node.regionName
+        : Array.isArray(node.leagues) || Array.isArray(node.competitions) || Array.isArray(node.tournaments)
+          ? ownName || parentRegion
+          : parentRegion;
+    const rawUrl = node.url || node.href || node.link || node.route;
+    if (typeof rawUrl === 'string') put(parseLeagueUrl(rawUrl, sportSlug, ownName, node.regionName || parentRegion));
+    for (const v of Object.values(node)) if (v && typeof v === 'object') walk(v, regionHere, depth + 1);
+  };
+  for (const src of sources || []) walk(src?.data ?? src);
+  for (const l of links || []) put(parseLeagueUrl(l?.url, sportSlug, l?.text, ''));
+  return [...byPath.values()];
+}
+
+const REGION_CANON = {
+  'estados unidos': 'us', usa: 'us', 'ee uu': 'us', eeuu: 'us', 'united states': 'us', norteamerica: 'us',
+  espana: 'es', spain: 'es',
+  inglaterra: 'eng', england: 'eng',
+  escocia: 'sco', scotland: 'sco',
+  gales: 'wal', wales: 'wal',
+  'paises bajos': 'nl', holanda: 'nl', netherlands: 'nl',
+  alemania: 'de', germany: 'de',
+  italia: 'it', italy: 'it',
+  francia: 'fr', france: 'fr',
+  brasil: 'br', brazil: 'br',
+  colombia: 'co', peru: 'pe', argentina: 'ar', chile: 'cl', mexico: 'mx', uruguay: 'uy', ecuador: 'ec', paraguay: 'py', bolivia: 'bo', venezuela: 've',
+  portugal: 'pt', turquia: 'tr', belgica: 'be', austria: 'at', suiza: 'ch', grecia: 'gr', polonia: 'pl', croacia: 'hr', serbia: 'rs', lituania: 'lt',
+  europa: 'intl', europe: 'intl', mundo: 'intl', mundial: 'intl', internacional: 'intl', sudamerica: 'intl', america: 'intl', campeonatos: 'intl',
+};
+
+function canonRegion(s = '') {
+  const n = norm(s);
+  if (!n) return '';
+  if (REGION_CANON[n]) return REGION_CANON[n];
+  for (const [k, v] of Object.entries(REGION_CANON)) if (n === k || n.startsWith(`${k} `)) return v;
+  return n;
+}
+
+const isWomenLeague = (s) => /\b(femenin[oa]s?|women|womens|mujeres|damas|wnba|wncaa|wncaab)\b|\([fw]\)|\[[fwm]\]/i.test(s);
+const isYouthLeague = (s) => /\b(u1[789]|u2[0123]|sub ?1[789]|sub ?2[0123]|youth|juvenil|junior)\b/i.test(s);
+const isReserveLeague = (s) => /\b(reservas?|reserves|ii|b)\b/i.test(s);
+
+function stripLeagueStage(name = '') {
+  return norm(
+    String(name)
+      .replace(/\s*[-–—:]\s*(fase de [a-z0-9 ]+|clausura|apertura|cuadrangular(es)?|playoffs?|temporada regular|grupo [a-z0-9]+|ronda [a-z0-9 ]+|etapa [a-z0-9 ]+|final(es)?|semifinal(es)?|cuartos de final|octavos de final).*$/i, '')
+      .trim(),
+  );
+}
+
+// Variantes de nombre para una liga objetivo (Flashscore/Sofascore -> Betano Perú).
+function leagueVariants(targetLeague, targetCountry) {
+  const base = stripLeagueStage(targetLeague);
+  const cNorm = norm(targetCountry);
+  const out = new Set([base, norm(targetLeague)].filter(Boolean));
+  let tier = null; // '1' primera división, '2' segunda división
+  if (/\bhypermotion\b|\blaliga ?2\b|\bsegunda division\b/.test(base)) {
+    ['laliga hypermotion', 'laliga 2', 'laliga2', 'segunda division'].forEach((x) => out.add(x));
+    tier = '2';
+  } else if (/^laliga(\s+ea\s+sports)?$/.test(base)) {
+    ['laliga', 'la liga', 'laliga ea sports', 'primera division'].forEach((x) => out.add(x));
+    tier = '1';
+  }
+  if (/\beurocup\b|\beurocopa\b/.test(base)) ['eurocup', 'eurocopa'].forEach((x) => out.add(x));
+  if (/\beuroleague\b|\beuroliga\b/.test(base)) ['euroliga', 'euroleague'].forEach((x) => out.add(x));
+  if (/\bfiba europe cup\b|\bcopa de europa fiba\b/.test(base)) ['fiba europe cup', 'copa de europa fiba', 'fiba copa de europa'].forEach((x) => out.add(x));
+  if (/\bchampions league\b/.test(base)) ['champions league', 'uefa champions league', 'basketball champions league', 'liga de campeones', 'bcl'].forEach((x) => out.add(x));
+  if (/\beuropa league\b/.test(base)) ['europa league', 'uefa europa league'].forEach((x) => out.add(x));
+  if (/\bconference league\b/.test(base)) ['conference league', 'uefa conference league'].forEach((x) => out.add(x));
+  if (/\bncaa\b|\bncaab\b/.test(base)) ['ncaa', 'ncaab', 'universitario'].forEach((x) => out.add(x));
+  if (/\bnbb\b/.test(base)) ['nbb', 'novo basquete brasil'].forEach((x) => out.add(x));
+  if (/\benbl\b/.test(base)) ['enbl', 'european north basketball league'].forEach((x) => out.add(x));
+  if (/\bprimera a\b/.test(base) && cNorm === 'colombia') {
+    ['primera a', 'categoria primera a', 'liga betplay', 'liga dimayor', 'colombia'].forEach((x) => out.add(x));
+    tier = '1';
+  }
+  if (/\bliga 1\b/.test(base) && cNorm === 'peru') {
+    ['liga 1', 'peru'].forEach((x) => out.add(x));
+    tier = '1';
+  }
+  if (/\bpremier league\b/.test(base)) tier = '1';
+  if (/\bchampionship\b/.test(base)) tier = '2';
+  return { variants: [...out], tier };
+}
+
+const LEAGUE_STOP = new Set(['de', 'del', 'la', 'el', 'los', 'las', 'the', 'of', 'y', 'and', 'en']);
+const wordsOf = (s) => norm(s).split(' ').filter((w) => w && !LEAGUE_STOP.has(w));
+
+function scoreLeagueEntry(entry, target) {
+  if (entry.isSchedule || entry.isRegion) return 0;
+  const entryFull = `${entry.region} ${entry.name} ${entry.leagueSlug.replace(/-/g, ' ')}`;
+  const targetFull = `${target.country || ''} ${target.league || ''}`;
+  if (OUTRIGHT_NAME.test(entry.name) && !OUTRIGHT_NAME.test(target.league || '')) return 0;
+  if (isWomenLeague(targetFull) !== isWomenLeague(entryFull)) return 0;
+  if (isYouthLeague(targetFull) !== isYouthLeague(entryFull)) return 0;
+  if (isReserveLeague(targetFull) !== isReserveLeague(`${entry.name} ${entry.leagueSlug}`)) return 0;
+
+  const tReg = canonRegion(target.country);
+  const eReg = canonRegion(entry.region || entry.regionSlug.replace(/-/g, ' '));
+  let regionBonus = 0;
+  if (tReg && tReg !== 'intl') {
+    // En Betano algunas ligas principales cuelgan de /campeonatos/<pais>/<id>/ (p. ej. /campeonatos/peru/11380/).
+    const inChampByCountry =
+      ((eReg === 'intl' || entry.regionSlug === 'campeonatos') && canonRegion(entry.name) === tReg) ||
+      (entry.regionSlug === 'campeonatos' && norm(`${entry.name} ${entry.leagueSlug}`).includes(norm(target.country)));
+    if (eReg && eReg !== 'intl' && eReg !== tReg) return 0;
+    if (eReg === tReg || inChampByCountry) regionBonus = 0.35;
+    else if (eReg === 'intl' || !eReg) {
+      // Una liga nacional ("Championship", "Primera A", "LaLiga") no debe cruzar con un torneo internacional sin su país.
+      if (!norm(`${entry.name} ${entry.leagueSlug}`).includes(norm(target.country))) return 0;
+      regionBonus = 0.2;
+    }
+  } else if (tReg === 'intl') {
+    if (eReg && eReg !== 'intl') return 0; // "EUROPA - Champions League" no debe elegir una liga doméstica de otro país
+    regionBonus = 0.2;
+  }
+
+  const { variants, tier } = leagueVariants(target.league, target.country);
+  const candTexts = [norm(entry.name), norm(entry.leagueSlug.replace(/-/g, ' '))].filter(Boolean);
+  const candCombined = candTexts.join(' ');
+  const isSecondTier = /\b(2|ii|segunda|hypermotion|primera b|serie b|liga 2|championship)\b/.test(candCombined);
+  const isThirdTier = /\b(3|tercera|federacion|rfef|league one|league two|nacional b)\b/.test(candCombined);
+  const isCup = /\b(copa|cup|supercopa|supercup|trofeo|fa cup|efl cup|copa del rey)\b/.test(candCombined);
+  const targetIsCup = /\b(copa|cup|supercopa|supercup|trofeo)\b/.test(norm(target.league));
+  if (tier === '1' && (isSecondTier || isThirdTier)) return 0;
+  if (tier === '2' && isThirdTier) return 0;
+  if (tier === '2' && !isSecondTier && /\b(laliga|primera|premier)\b/.test(candCombined)) return 0;
+  if (!targetIsCup && isCup && !/\b(eurocup|eurocopa|world cup)\b/.test(candCombined)) return 0;
+  if (/\bchampions league\b/.test(norm(target.league)) && /\b(europa league|conference|afc|caf|concacaf|asiatica|femenin|youth)\b/.test(candCombined)) return 0;
+
+  let best = 0;
+  for (const v of variants) {
+    const vw = wordsOf(v);
+    if (!vw.length) continue;
+    for (const ct of candTexts) {
+      if (ct === v) best = Math.max(best, 1);
+      else {
+        const cw = wordsOf(ct);
+        if (!cw.length) continue;
+        const common = vw.filter((w) => cw.some((x) => x === w || (w.length >= 5 && x.length >= 5 && (x.startsWith(w) || w.startsWith(x))))).length;
+        if (!common) continue;
+        const dice = (2 * common) / (vw.length + cw.length);
+        const subset = common / Math.min(vw.length, cw.length);
+        best = Math.max(best, Math.max(dice, 0.88 * subset));
+      }
+    }
+  }
+  return best >= 0.55 ? best + regionBonus : 0;
+}
+
+// Elige las rutas de liga de Betano que corresponden a las ligas de los partidos
+// seleccionados (`targets`: [{ country, league }]).
+export function selectBetanoLeagues(catalog = [], targets = [], { maxLeagues = 15 } = {}) {
+  if (!catalog.length) return [];
+  if (!targets.length) {
+    // Diagnóstico sin objetivos específicos: prioriza ligas principales conocidas.
+    const top = /\b(nba|ncaa|euroliga|eurocopa|champions league|laliga|premier league|serie a|bundesliga|liga 1|peru)\b/i;
+    return catalog
+      .filter((c) => !c.isSchedule && !c.isRegion && !OUTRIGHT_NAME.test(c.name) && !isWomenLeague(c.name))
+      .sort((a, b) => Number(top.test(`${b.region} ${b.name}`)) - Number(top.test(`${a.region} ${a.name}`)))
+      .slice(0, Math.min(3, maxLeagues));
+  }
+  const chosen = new Map();
+  for (const t of targets) {
+    const ranked = catalog
+      .map((entry) => ({ entry, score: scoreLeagueEntry(entry, t) }))
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score);
+    if (ranked.length) {
+      const topScore = ranked[0].score;
+      // La mejor coincidencia (y una segunda solo si empata casi exacto en la misma región).
+      for (const r of ranked.slice(0, 2)) {
+        if (r.score >= topScore - 0.08 && chosen.size < maxLeagues) chosen.set(r.entry.path, r.entry);
+      }
+    } else {
+      // Si la portada solo listó el país (/sport/futbol/espana/) sin desplegar sus ligas, se abre el país.
+      const tReg = canonRegion(targetRegionOf(t));
+      if (tReg && tReg !== 'intl') {
+        const regEntry = catalog.find((c) => c.isRegion && canonRegion(c.region || c.regionSlug.replace(/-/g, ' ')) === tReg);
+        if (regEntry && chosen.size < maxLeagues) chosen.set(regEntry.path, regEntry);
+      }
+    }
+    if (chosen.size >= maxLeagues) break;
+  }
+  return [...chosen.values()];
+}
+
+const targetRegionOf = (t) => t?.country || '';
+
+// ---- Lectura dentro de la pestaña de Betano ----
+
+// Corre dentro de la página de Betano: espera a que la web cargue sus datos,
+// baja mientras crezca la página (para cargar todos los partidos de una liga como NCAA)
+// y devuelve el estado inicial, las respuestas JSON y los enlaces a ligas.
+async function collectInPage(waitMs, maxScrolls = 5) {
   const KEYS = ['initial_state', '__NEXT_DATA__', '__INITIAL_STATE__', '__NUXT__', '__PRELOADED_STATE__', '__APOLLO_STATE__'];
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const respCount = () => window.__bdpHook?.responses?.length || 0;
   const end = Date.now() + waitMs;
-  const ready = () => KEYS.some((k) => window[k]) || (window.__bdpHook?.responses?.length || 0) > 0;
-  while (Date.now() < end && !ready()) await new Promise((r) => setTimeout(r, 500));
-  // Bajar por la página hace que la web cargue más ligas; luego se espera a las cuotas.
-  for (let i = 0; i < 4; i++) {
-    window.scrollTo(0, document.body.scrollHeight);
-    await new Promise((r) => setTimeout(r, 800));
+  const ready = () => KEYS.some((k) => window[k]) || respCount() > 0;
+  while (Date.now() < end && !ready()) await sleep(400);
+  // Bajar mientras aparezcan más bloques o respuestas; en páginas cortas termina rápido.
+  let prevHeight = 0;
+  let prevResp = respCount();
+  for (let i = 0; i < maxScrolls; i++) {
+    const h = document.body?.scrollHeight || 0;
+    window.scrollTo(0, h);
+    await sleep(650);
+    const newH = document.body?.scrollHeight || 0;
+    const newResp = respCount();
+    if (i >= 1 && newH <= prevHeight && newResp === prevResp) break;
+    prevHeight = newH;
+    prevResp = newResp;
   }
   window.scrollTo(0, 0);
-  await new Promise((r) => setTimeout(r, 2000));
+  await sleep(700);
   const sources = [];
   for (const k of KEYS) {
     if (!window[k]) continue;
@@ -103,16 +394,60 @@ async function collectInPage(waitMs) {
       // respuesta que no es JSON
     }
   }
-  return { title: document.title, url: location.href, text: (document.body?.innerText || '').slice(0, 200), hooked: Boolean(window.__bdpHook), sources };
+  const links = [];
+  const seenHref = new Set();
+  for (const a of document.querySelectorAll('a[href*="/sport/"]')) {
+    const href = a.href;
+    if (!href || seenHref.has(href) || href.includes('/cuotas-de-partido/')) continue;
+    seenHref.add(href);
+    const text = (a.innerText || a.textContent || '').replace(/\s+/g, ' ').trim();
+    if (links.length < 800) links.push({ url: href, text: text.slice(0, 80) });
+  }
+  return { title: document.title, url: location.href, text: (document.body?.innerText || '').slice(0, 200), hooked: Boolean(window.__bdpHook), links, sources };
+}
+
+// Pide en lote los JSON de varias ligas desde la propia pestaña de Betano (rápido, sin recargar).
+async function fetchLeaguesInPage(paths) {
+  const extra = window.__bdpHook ? { ...window.__bdpHook.headers } : {};
+  const out = {};
+  let next = 0;
+  const getJson = async (url) => {
+    try {
+      const resp = await fetch(url, { headers: { accept: 'application/json, text/plain, */*', ...extra }, credentials: 'include', signal: AbortSignal.timeout(10000) });
+      if (!resp.ok) return null;
+      const ct = resp.headers.get('content-type') || '';
+      const text = await resp.text();
+      if (!/json/i.test(ct) && !/^\s*[[{]/.test(text)) return null;
+      return JSON.parse(text);
+    } catch {
+      return null;
+    }
+  };
+  async function worker() {
+    while (next < paths.length) {
+      const p = paths[next++];
+      const candidates = [`/api${p}?req=la,s,stnf,c,mb`, `/api${p}?req=s,stnf,c,mb`];
+      for (const u of candidates) {
+        const data = await getJson(u);
+        if (data) {
+          out[p] = { via: u, data };
+          break;
+        }
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(4, paths.length) }, worker));
+  return out;
 }
 
 // Pestañas de grupos de mercados de la página de un partido con lo que se analiza
-// ("Todo", "Goles", "Primer Tiempo", "Córners", "Tarjetas", "Tiros", "Jugadores"...;
-// la vista inicial ya trae los principales). Se reconocen por el texto: en la misma página hay
-// otras pestañas sin cuotas ("Abiertas" y "Resueltas" de Mis apuestas, "Resumen",
-// "Frente a frente", "Clasificación", "Estadísticas de Jugadores").
+// ("Todo", "Goles", "Primer Tiempo", "Córners", "Tarjetas", "Tiros", "Jugadores",
+// y en básquet "Medio Tiempo", "Cuartos", "Puntos", "Rebotes", "Asistencias", "Triples"...).
+// Se reconocen por el texto: en la misma página hay otras pestañas sin cuotas
+// ("Abiertas" y "Resueltas" de Mis apuestas, "Resumen", "Frente a frente", "Clasificación",
+// "Estadísticas de Jugadores").
 export const MARKET_TAB =
-  /^(todos?( los mercados)?|goles|mitades|tiempos?|1(ª|º|°|er|ra)? ?(mitad|tiempo)|(primer|primera) (mitad|tiempo)|h[aá]ndicaps?( asi[aá]ticos?)?|asi[aá]ticos?|l[ií]neas asi[aá]ticas|c[oó]rners?|corneres|tiros de esquina|tarjetas|jugador(es)?|apuestas de jugador(es)?|tiros( al arco)?|remates|disparos|estad[ií]sticas( del partido)?|especiales|m[aá]s mercados)( ?\(?\d+\)?)?$/i;
+  /^(todos?( los mercados)?|principales|goles|mitades|medio tiempo|tiempos?|1(ª|º|°|er|ra)? ?(mitad|tiempo)|(primer|primera) (mitad|tiempo)|cuartos?|1(ª|º|°|er)? ?cuarto|primer cuarto|h[aá]ndicaps?( asi[aá]ticos?)?|asi[aá]ticos?|l[ií]neas asi[aá]ticas|c[oó]rners?|corneres|tiros de esquina|tarjetas|jugador(es)?|apuestas de jugador(es)?|combos? de jugador(es)?|puntos( de jugador(es)?)?|rebotes( de jugador(es)?)?|asistencias( de jugador(es)?)?|triples( de jugador(es)?)?|tiros( al arco)?|remates|disparos|estad[ií]sticas( del partido)?|especiales|m[aá]s mercados)( ?\(?\d+\)?)?$/i;
 export const NOT_MARKET_TAB = /abiertas|resueltas|resumen|frente a frente|clasificaci[oó]n|alineaci|noticias|estad[ií]sticas de jugador/i;
 
 // Corre dentro de la página de UN partido: además de esperar los datos, abre
@@ -151,9 +486,11 @@ export async function collectEventInPage(waitMs, maxTabs, tabSrc, notTabSrc, pac
     if (link && !new URL(link.href, location.href).pathname.startsWith(location.pathname.replace(/\/$/, ''))) continue;
     if (tabs.length < maxTabs && !tabs.some((x) => x.key === key)) tabs.push({ key, label: t, el });
   }
+  // Si existe la pestaña "Todo" / "Todos", se pulsa primero; el resto conserva su orden.
+  tabs.sort((a, b) => Number(/^todos?\b/.test(b.key)) - Number(/^todos?\b/.test(a.key)));
   // Mercados plegados de la pestaña abierta: se despliegan para que carguen sus selecciones.
   const expand = () => {
-    for (const el of [...document.querySelectorAll('[aria-expanded="false"]')].filter((e) => visible(e) && !e.closest('header, footer, [role="dialog"], [role="menu"]')).slice(0, 30)) {
+    for (const el of [...document.querySelectorAll('[aria-expanded="false"]')].filter((e) => visible(e) && !e.closest('header, footer, [role="dialog"], [role="menu"]')).slice(0, 80)) {
       try {
         el.click();
       } catch {
@@ -251,35 +588,165 @@ export async function getEventMarkets({ urls = {}, waitMs = 15000, maxTabs = 12 
   return { mode: 'tab', items, notes };
 }
 
+const isNotFoundPage = (found) =>
+  /not found|no encontrada|doesn't exist/i.test(`${found?.title || ''} ${found?.text || ''}`);
+
 // Devuelve { via, items } indicando de dónde salieron los datos.
-export async function getOdds({ sport = 'football' } = {}) {
-  const page = pageFor(sport);
+// `targets`: [{ country, league }] con las ligas elegidas por el usuario para abrir
+// directamente sus rutas en Betano además de las tendencias de la portada.
+// budgetMs: tiempo total para leer las ligas; la página espera 180 s, así que se corta
+// antes y se devuelve lo que ya se leyó (en vez de perder todo el deporte).
+export async function getOdds({ sport = 'football', targets = [], budgetMs = 150000 } = {}) {
+  const deadline = Date.now() + budgetMs;
+  const candidates = SPORT_FALLBACKS[sport] || [PATHS[sport] || 'futbol'];
+  let sportSlug = candidates[0];
+  let page = pageFor(sport, sportSlug);
   const attempts = [];
-  try {
-    const found = await runInSiteTab(page, collectInPage, [20000], { ownOnly: true, navigate: true });
-    const events = new Map();
-    const vias = [];
-    for (const src of found?.sources || []) {
+  const events = new Map(); // id -> objeto odds ya convertido
+  const vias = [];
+  let catalog = [];
+  const loadedLeagues = [];
+
+  const addRawEvents = (list, basePage, fallbackLeague = null) => {
+    let added = 0;
+    for (const e of list) {
+      const item = toOdds(e, basePage, fallbackLeague);
+      const key = item.eventId || `${item.home}|${item.away}|${item.start}`;
+      const prev = events.get(key);
+      if (!prev || item.markets.length > prev.markets.length) {
+        events.set(key, {
+          ...item,
+          league: item.league || prev?.league || '',
+          country: item.country || prev?.country || '',
+          url: item.url || prev?.url || null,
+        });
+        added++;
+      }
+    }
+    return added;
+  };
+
+  let landing = null;
+  for (const slug of candidates) {
+    sportSlug = slug;
+    page = pageFor(sport, slug);
+    try {
+      const found = await runInSiteTab(page, collectInPage, [16000, 3], { ownOnly: true, navigate: true });
+      if (isNotFoundPage(found) && candidates.length > 1 && slug !== candidates.at(-1)) {
+        attempts.push({ via: page, error: 'página 404 en Betano', title: found?.title });
+        continue;
+      }
+      landing = found;
+      break;
+    } catch (e) {
+      attempts.push({ via: page, error: e.message, snippet: e.snippet });
+    }
+  }
+
+  if (landing) {
+    for (const src of landing.sources || []) {
       const list = findAll(src.data, isEvent);
       vias.push(`${src.via} (${list.length} eventos)`);
-      for (const e of list) events.set(String(e.id ?? `${e.name}|${e.startTime}`), e);
+      addRawEvents(list, page);
     }
-    if (events.size) return { mode: 'tab', via: vias.filter((v) => !v.endsWith('(0 eventos)')).join(', '), page: { url: found?.url, title: found?.title }, items: [...events.values()].map((e) => toOdds(e, page)), attempts };
+    catalog = extractBetanoLeagues(landing.sources, landing.links, sportSlug);
+    const chosen = selectBetanoLeagues(catalog, targets, { maxLeagues: 15 });
+    // Si alguna liga objetivo no apareció en el catálogo pero existe una vista de "próximas horas / hoy", se suma.
+    const schedules = catalog.filter((c) => c.isSchedule).slice(0, 1);
+    const toLoad = [...chosen, ...(targets.length > chosen.length ? schedules : [])];
+
+    if (toLoad.length) {
+      const visited = new Set(toLoad.map((l) => l.path));
+      // 1) Intento rápido: pedir el JSON de cada liga dentro de la misma pestaña.
+      const needNav = [];
+      try {
+        const apiBatch = await runInSiteTab(page, fetchLeaguesInPage, [toLoad.map((l) => l.path)], { ownOnly: true });
+        for (const lg of toLoad) {
+          const hit = apiBatch?.[lg.path];
+          const list = hit ? findAll(hit.data, isEvent) : [];
+          let subFound = 0;
+          if (hit && lg.isRegion && targets.length) {
+            const subCatalog = extractBetanoLeagues([{ data: hit.data }], [], sportSlug).filter((c) => !c.isRegion);
+            for (const subLg of selectBetanoLeagues(subCatalog, targets)) {
+              if (!visited.has(subLg.path)) (visited.add(subLg.path), needNav.push(subLg), subFound++);
+            }
+          }
+          if (list.length) {
+            addRawEvents(list, lg.url, lg.isRegion ? null : lg);
+            vias.push(`${hit.via} (${list.length} eventos)`);
+            loadedLeagues.push(`${lg.region && !lg.isRegion ? `${lg.region}: ` : ''}${lg.name} (${list.length})`);
+          } else if (!subFound) {
+            needNav.push(lg);
+          }
+        }
+      } catch {
+        needNav.push(...toLoad);
+      }
+
+      // 2) Respaldo seguro: navegar la pestaña en segundo plano a las ligas que no respondieron por /api.
+      for (let i = 0; i < needNav.length && i < 12; i++) {
+        const lg = needNav[i];
+        // Cada página puede tardar ~25 s (espera y scroll): sin ese margen, se corta aquí.
+        if (Date.now() > deadline - 25000) {
+          attempts.push({ via: 'tiempo', error: `sin tiempo para ${needNav.length - i} ligas más` });
+          break;
+        }
+        try {
+          const sub = await runInSiteTab(lg.url, collectInPage, [12000, 6], { ownOnly: true, navigate: true });
+          if (isNotFoundPage(sub)) continue;
+          if (lg.isRegion && targets.length) {
+            const subCatalog = extractBetanoLeagues(sub?.sources, sub?.links, sportSlug).filter((c) => !c.isRegion);
+            for (const subLg of selectBetanoLeagues(subCatalog, targets)) {
+              if (!visited.has(subLg.path)) (visited.add(subLg.path), needNav.push(subLg));
+            }
+          }
+          let count = 0;
+          for (const src of sub?.sources || []) {
+            const list = findAll(src.data, isEvent);
+            if (list.length) {
+              addRawEvents(list, lg.url, lg.isRegion ? null : lg);
+              count += list.length;
+            }
+          }
+          if (count) {
+            vias.push(`${lg.path} (${count} eventos)`);
+            loadedLeagues.push(`${lg.region && !lg.isRegion ? `${lg.region}: ` : ''}${lg.name} (${count})`);
+          }
+        } catch (e) {
+          attempts.push({ via: lg.url, error: e.message });
+        }
+      }
+    }
+
+    if (events.size) {
+      return {
+        mode: 'tab',
+        via: vias.filter((v) => !v.endsWith('(0 eventos)')).join(', '),
+        page: { url: landing?.url, title: landing?.title },
+        catalogCount: catalog.length,
+        loadedLeagues,
+        items: [...events.values()],
+        attempts,
+      };
+    }
     attempts.push({
       via: 'página del deporte',
       error: 'sin eventos con cuotas',
-      page: { title: found?.title, url: found?.url, text: found?.text, hooked: found?.hooked },
+      page: { title: landing?.title, url: landing?.url, text: landing?.text, hooked: landing?.hooked },
+      catalogCount: catalog.length,
       sources: vias,
-      keys: (found?.sources || []).map((src) => `${src.via}: ${Object.keys(src.data || {}).slice(0, 12).join(', ')}`),
+      keys: (landing?.sources || []).map((src) => `${src.via}: ${Object.keys(src.data || {}).slice(0, 12).join(', ')}`),
     });
-  } catch (e) {
-    attempts.push({ via: 'página del deporte', error: e.message, snippet: e.snippet });
   }
-  for (const url of apiCandidates(sport)) {
+
+  for (const url of apiCandidates(sport, sportSlug)) {
     try {
       const data = await fetchInTab(page, url);
-      const events = findAll(data, isEvent);
-      if (events.length) return { mode: 'tab', via: url, items: events.map((e) => toOdds(e, page)), attempts };
+      const list = findAll(data, isEvent);
+      if (list.length) {
+        addRawEvents(list, page);
+        return { mode: 'tab', via: url, items: [...events.values()], attempts };
+      }
       attempts.push({ via: url, error: 'sin eventos con cuotas', keys: Object.keys(data || {}).slice(0, 20) });
     } catch (e) {
       attempts.push({ via: url, error: e.message, snippet: e.snippet });
@@ -295,7 +762,7 @@ export default {
   name: 'Betano',
   role: 'Cuotas (requiere conexión desde Perú)',
   async diagnose() {
-    const { mode, via, items, attempts } = await getOdds();
+    const { mode, via, items, catalogCount, loadedLeagues, attempts } = await getOdds();
     // Un partido abierto en su página: cuántos mercados trae en total.
     const withUrl = items.find((e) => e.url);
     let event = null;
@@ -308,17 +775,16 @@ export default {
         event = { error: e.message };
       }
     }
-    // Básquet: qué trae la página del deporte (¿la NBA?) y la página de un partido
-    // (¿primer tiempo y jugadores?, ¿cómo vienen sus selecciones?).
+    // Básquet: prueba /sport/basquetbol/ + ligas principales y la página de un partido.
     let basketball;
     try {
       const b = await getOdds({ sport: 'basketball' });
-      const pick = b.items.find((e) => e.url && /nba/i.test(e.league)) || b.items.find((e) => e.url);
+      const pick = b.items.find((e) => e.url && /nba|euroliga|eurocopa|ncaa/i.test(e.league)) || b.items.find((e) => e.url);
       let pagina = null;
       if (pick) {
         const r = await getEventMarkets({ urls: { [pick.eventId]: pick.url } });
         const markets = r.items[pick.eventId] || [];
-        const wanted = markets.filter((m) => /primer|1er|1ª|mitad|medio tiempo|jugador|puntos|rebotes|asistencias|triples/i.test(m.name));
+        const wanted = markets.filter((m) => /primer|1er|1ª|mitad|medio tiempo|cuarto|jugador|puntos|rebotes|asistencias|triples/i.test(m.name));
         pagina = {
           partido: `${pick.home} vs ${pick.away}`,
           liga: pick.league,
@@ -332,8 +798,10 @@ export default {
       basketball = {
         via: b.via,
         page: b.page,
+        ligasEnCatalogo: b.catalogCount ?? 0,
+        ligasCargadas: b.loadedLeagues || [],
         partidos: b.items.length,
-        ligas: [...new Set(b.items.map((e) => e.league).filter(Boolean))].slice(0, 15),
+        ligas: [...new Set(b.items.map((e) => e.league).filter(Boolean))].slice(0, 20),
         primeros: b.items.slice(0, 10).map((e) => `${e.home} vs ${e.away} · ${e.league || 'sin liga'}${e.url ? '' : ' · sin página'}`),
         paginaDelPartido: pagina,
       };
@@ -344,7 +812,16 @@ export default {
       mode,
       count: items.length,
       sample: items.slice(0, 3),
-      details: { via, attempts, marketNames: [...new Set(items.flatMap((e) => e.markets.map((m) => m.name)))].slice(0, 30), paginaDelPartido: event, basketball },
+      details: {
+        via,
+        ligasEnCatalogo: catalogCount ?? 0,
+        ligasCargadas: loadedLeagues || [],
+        ligas: [...new Set(items.map((e) => e.league).filter(Boolean))].slice(0, 20),
+        attempts,
+        marketNames: [...new Set(items.flatMap((e) => e.markets.map((m) => m.name)))].slice(0, 30),
+        paginaDelPartido: event,
+        basketball,
+      },
     };
   },
 };

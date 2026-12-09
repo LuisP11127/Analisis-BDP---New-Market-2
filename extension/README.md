@@ -41,7 +41,10 @@ La 0.5.4 guarda en GitHub sin pisar lo que otro dispositivo guardó en el medio 
 el archivo cambió desde que se leyó, la página lo vuelve a leer y aplica su cambio
 encima) y solo acepta rutas dentro de `docs/data/` (sin `.` ni `..`). La 0.5.5 trae
 los últimos 30 partidos de cada equipo de fútbol de Sofascore (antes 15): el
-modelo de goles usa 30.
+modelo de goles usa 30. La 0.6.1 corrige en Betano Perú la ruta de básquet
+(`/sport/basquetbol/`) y entra directamente a las páginas de las ligas elegidas
+(en vez de leer solo las tendencias de la portada), suma la vía nueva de torneos
+programados de Sofascore y detecta partidos suspendidos en reanudación en Flashscore.
 
 ## Guardar en GitHub (opcional)
 

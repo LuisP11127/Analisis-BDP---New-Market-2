@@ -143,7 +143,7 @@ function chip(cls, text, title) {
 }
 
 // Versión de la extensión con todos los mercados de Betano y Flashscore.
-const EXT_LATEST = '0.6.0';
+const EXT_LATEST = '0.6.1';
 // Compara mayor, menor y parche (0.5.8 < 0.5.9: la 0.5.9 pide ambos anotan en el 1.er tiempo a Apuesta Total y abre la pestaña Todo de Betano;
 // la 0.6.0 trae la posición y si es titular o suplente de cada jugador de básquet, y ya no pide noticias ni FotMob).
 const extOutdated = (v) => Boolean(v) && !/prueba/.test(v) && versionBefore(v, EXT_LATEST);

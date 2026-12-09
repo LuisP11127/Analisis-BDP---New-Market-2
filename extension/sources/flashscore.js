@@ -171,7 +171,8 @@ export async function getMatches({ day = 0 } = {}) {
       const [country, ...rest] = r.ZA.split(': ');
       league = { name: rest.join(': ') || r.ZA, country: r.ZY || country };
     } else if (r.AA) {
-      const status = STATUS[r.AB] || 'otro';
+      const status = stateOf(r);
+      const statusText = statusTextOf(r);
       items.push({
         source: 'flashscore',
         id: r.AA,
@@ -181,6 +182,7 @@ export async function getMatches({ day = 0 } = {}) {
         home: r.AE || '',
         away: r.AF || '',
         status,
+        ...(statusText ? { statusText } : {}),
         score: status === 'pendiente' ? null : { home: r.AG !== undefined ? Number(r.AG) : null, away: r.AH !== undefined ? Number(r.AH) : null },
         url: `https://www.flashscore.pe/partido/${r.AA}/`,
       });
@@ -213,11 +215,17 @@ export const SPORT_IDS = {
   esports: 36,
 };
 
-// Estado detallado (AC): 4 aplazado, 5 cancelado.
-function stateOf(r) {
+const statusTextOf = (r) => String(r.AM || '').replace(/\s+/g, ' ').trim();
+
+// Estado detallado (AC): 4 aplazado, 5 cancelado, 45 reanudación tras suspensión.
+// Solo es "interrumpido" mientras no se reanuda: en juego o terminado manda el estado
+// general (AB), aunque la nota "inicialmente suspendido" siga en el partido.
+export function stateOf(r) {
   if (r.AC === '4') return 'aplazado';
   if (r.AC === '5') return 'cancelado';
-  return STATUS[r.AB] || 'otro';
+  const state = STATUS[r.AB] || 'otro';
+  if (state !== 'en_vivo' && state !== 'finalizado' && (r.AC === '45' || /inicialmente suspendido|suspendido tras \d+/i.test(r.AM || ''))) return 'interrumpido';
+  return state;
 }
 
 const num = (v) => (v === undefined || v === '' ? null : Number(v));
@@ -252,7 +260,7 @@ export async function getSportDay({ sport = 'football', day = 0 } = {}) {
         home: { id: r.PX || null, name: r.AE, short: r.AE, slug: r.WU || null, alpha2: null, ranking: null, national: false },
         away: { id: r.PY || null, name: r.AF, short: r.AF, slug: r.WV || null, alpha2: null, ranking: null, national: false },
         state,
-        statusText: '',
+        statusText: statusTextOf(r),
         score: hs != null && as != null && state !== 'pendiente' ? { home: hs, away: as, homeNT: null, awayNT: null } : null,
         winner: null,
         url: `https://www.flashscore.pe/partido/${r.AA}/`,
