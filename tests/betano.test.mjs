@@ -120,4 +120,7 @@ test('Betano Perú: descubre y selecciona las rutas exactas de cada liga elegida
 test('Flashscore: detecta partidos interrumpidos en reanudación (AC=45)', () => {
   assert.equal(stateOf({ AB: '1', AC: '45', AM: 'Inicialmente suspendido tras 24 minutos de juego.' }), 'interrumpido');
   assert.equal(stateOf({ AB: '1', AC: '1' }), 'pendiente');
+  // Reanudado y terminado (o en juego): manda el estado general, para que se liquide.
+  assert.equal(stateOf({ AB: '3', AC: '3', AM: 'Inicialmente suspendido tras 24 minutos de juego.' }), 'finalizado');
+  assert.equal(stateOf({ AB: '2', AC: '45' }), 'en_vivo');
 });

@@ -594,7 +594,10 @@ const isNotFoundPage = (found) =>
 // Devuelve { via, items } indicando de dónde salieron los datos.
 // `targets`: [{ country, league }] con las ligas elegidas por el usuario para abrir
 // directamente sus rutas en Betano además de las tendencias de la portada.
-export async function getOdds({ sport = 'football', targets = [] } = {}) {
+// budgetMs: tiempo total para leer las ligas; la página espera 180 s, así que se corta
+// antes y se devuelve lo que ya se leyó (en vez de perder todo el deporte).
+export async function getOdds({ sport = 'football', targets = [], budgetMs = 150000 } = {}) {
+  const deadline = Date.now() + budgetMs;
   const candidates = SPORT_FALLBACKS[sport] || [PATHS[sport] || 'futbol'];
   let sportSlug = candidates[0];
   let page = pageFor(sport, sportSlug);
@@ -683,6 +686,11 @@ export async function getOdds({ sport = 'football', targets = [] } = {}) {
       // 2) Respaldo seguro: navegar la pestaña en segundo plano a las ligas que no respondieron por /api.
       for (let i = 0; i < needNav.length && i < 12; i++) {
         const lg = needNav[i];
+        // Cada página puede tardar ~25 s (espera y scroll): sin ese margen, se corta aquí.
+        if (Date.now() > deadline - 25000) {
+          attempts.push({ via: 'tiempo', error: `sin tiempo para ${needNav.length - i} ligas más` });
+          break;
+        }
         try {
           const sub = await runInSiteTab(lg.url, collectInPage, [12000, 6], { ownOnly: true, navigate: true });
           if (isNotFoundPage(sub)) continue;

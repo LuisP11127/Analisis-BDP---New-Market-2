@@ -256,15 +256,16 @@ async function bookmakerOffers(events, sources, progress, { allMarkets = true, d
   const bySportInfo = {};
   for (const [sport, evs] of bySport) {
     try {
-      const targets = [
-        ...new Map(
-          evs.map((e) => {
-            const country = e.category?.name || '';
-            const league = e.tournament?.name || '';
-            return [`${country}|${league}`, { country, league }];
-          }),
-        ).values(),
-      ];
+      // Ligas objetivo, primero las que tienen más partidos (Betano abre como máximo 15).
+      const byLeague = new Map();
+      for (const e of evs) {
+        const country = e.category?.name || '';
+        const league = e.tournament?.name || '';
+        const t = byLeague.get(`${country}|${league}`) || { country, league, n: 0 };
+        t.n++;
+        byLeague.set(`${country}|${league}`, t);
+      }
+      const targets = [...byLeague.values()].sort((a, b) => b.n - a.n).map(({ country, league }) => ({ country, league }));
       const rBet = await ext.call('betano', 'getOdds', { sport, targets }, { timeout: 180000 });
       const list = rBet.items;
       let k = 0;

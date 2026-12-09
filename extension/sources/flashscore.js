@@ -218,11 +218,14 @@ export const SPORT_IDS = {
 const statusTextOf = (r) => String(r.AM || '').replace(/\s+/g, ' ').trim();
 
 // Estado detallado (AC): 4 aplazado, 5 cancelado, 45 reanudación tras suspensión.
+// Solo es "interrumpido" mientras no se reanuda: en juego o terminado manda el estado
+// general (AB), aunque la nota "inicialmente suspendido" siga en el partido.
 export function stateOf(r) {
   if (r.AC === '4') return 'aplazado';
   if (r.AC === '5') return 'cancelado';
-  if (r.AC === '45' || /inicialmente suspendido|suspendido tras \d+/i.test(r.AM || '')) return 'interrumpido';
-  return STATUS[r.AB] || 'otro';
+  const state = STATUS[r.AB] || 'otro';
+  if (state !== 'en_vivo' && state !== 'finalizado' && (r.AC === '45' || /inicialmente suspendido|suspendido tras \d+/i.test(r.AM || ''))) return 'interrumpido';
+  return state;
 }
 
 const num = (v) => (v === undefined || v === '' ? null : Number(v));
