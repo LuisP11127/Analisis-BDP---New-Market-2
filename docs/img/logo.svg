@@ -1,9 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1f5fbf"/><stop offset="1" stop-color="#6a3fc1"/></linearGradient><clipPath id="b"><circle cx="26" cy="26" r="12.5"/></clipPath></defs>
-<rect width="64" height="64" rx="14" fill="url(#g)"/>
-<path d="M39 39 52 52" stroke="#fff" stroke-width="8" stroke-linecap="round"/>
-<circle cx="26" cy="26" r="17" fill="none" stroke="#fff" stroke-width="4.5"/>
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2563eb"/><stop offset="1" stop-color="#7c3aed"/></linearGradient>
+<radialGradient id="glow" cx="0.2" cy="0.1" r="0.9"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+<clipPath id="b"><circle cx="26" cy="26" r="12.5"/></clipPath>
+</defs>
+<rect width="64" height="64" rx="15" fill="url(#bg)"/>
+<rect width="64" height="64" rx="15" fill="url(#glow)"/>
+<rect x="10" y="40" width="11" height="14" rx="3.5" fill="#fff" fill-opacity=".45"/>
+<rect x="24.5" y="33" width="11" height="21" rx="3.5" fill="#fff" fill-opacity=".72"/>
+<rect x="39" y="32" width="11" height="22" rx="3.5" fill="#fff"/>
+<g transform="translate(44.5 17.5) scale(0.84) translate(-26 -26)">
 <circle cx="26" cy="26" r="12.5" fill="#fff"/>
-<g fill="#17202a" clip-path="url(#b)"><polygon points="26,21.4 30.37,24.58 28.7,29.72 23.3,29.72 21.63,24.58"/><polygon points="26,17.6 22.01,14.7 23.53,10 28.47,10 29.99,14.7"/><polygon points="33.99,23.4 35.51,18.71 40.45,18.71 41.98,23.4 37.98,26.31"/><polygon points="30.94,32.8 35.87,32.8 37.4,37.49 33.41,40.39 29.41,37.49"/><polygon points="21.06,32.8 22.59,37.49 18.59,40.39 14.6,37.49 16.13,32.8"/><polygon points="18.01,23.4 14.02,26.31 10.02,23.4 11.55,18.71 16.49,18.71"/></g>
-<path d="M26 21.4L26 16.5M30.37 24.58L35.04 23.06M28.7 29.72L31.58 33.69M23.3 29.72L20.42 33.69M21.63 24.58L16.96 23.06" stroke="#17202a" stroke-width="1.4"/>
+<g fill="#1e3a8a" clip-path="url(#b)"><polygon points="26,21.4 30.37,24.58 28.7,29.72 23.3,29.72 21.63,24.58"/><polygon points="26,17.6 22.01,14.7 23.53,10 28.47,10 29.99,14.7"/><polygon points="33.99,23.4 35.51,18.71 40.45,18.71 41.98,23.4 37.98,26.31"/><polygon points="30.94,32.8 35.87,32.8 37.4,37.49 33.41,40.39 29.41,37.49"/><polygon points="21.06,32.8 22.59,37.49 18.59,40.39 14.6,37.49 16.13,32.8"/><polygon points="18.01,23.4 14.02,26.31 10.02,23.4 11.55,18.71 16.49,18.71"/></g>
+<path d="M26 21.4L26 16.5M30.37 24.58L35.04 23.06M28.7 29.72L31.58 33.69M23.3 29.72L20.42 33.69M21.63 24.58L16.96 23.06" stroke="#1e3a8a" stroke-width="1.6"/>
+</g>
 </svg>
