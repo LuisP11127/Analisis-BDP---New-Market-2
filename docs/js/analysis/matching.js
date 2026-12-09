@@ -12,16 +12,55 @@ const STOP = new Set(
 const ALIASES = {
   utd: 'united', st: 'saint', ste: 'sainte', intl: 'international',
   // Apodos cortos de la NBA y nombres en español ("Cavs", "Sixers", "Nueva York", "Filadelfia").
-  cavs: 'cavaliers', sixers: '76ers', mavs: 'mavericks', wolves: 'timberwolves', nueva: 'new', filadelfia: 'philadelphia',
+  cavs: 'cavaliers', sixers: '76ers', mavs: 'mavericks', wolves: 'timberwolves', nueva: 'new', nuevo: 'new', filadelfia: 'philadelphia',
   // Clubes que Flashscore.pe nombra en español y las casas a veces no ("Oporto" / "FC Porto").
-  oporto: 'porto', brujas: 'brugge', napoles: 'napoli',
+  oporto: 'porto', brujas: 'brugge', napoles: 'napoli', geneve: 'geneva',
+  // Traducciones frecuentes de Apuesta Total en universidades y regiones (NCAAB / ligas europeas).
+  estado: 'state', este: 'east', eastern: 'east', oriental: 'east',
+  oeste: 'west', western: 'west', occidental: 'west',
+  norte: 'north', northern: 'north', sur: 'south', southern: 'south',
+  costera: 'coastal', costero: 'coastal', condado: 'county',
+  santa: 'saint', san: 'saint', santo: 'saint', maria: 'mary', marys: 'mary',
+  americano: 'american', americana: 'american',
+  universidad: 'university', ulikool: 'university', univ: 'university',
+  palabra: 'word', encarnada: 'incarnate',
+  tenn: 'tennessee', charltn: 'charleston',
 };
-// Siglas que Flashscore usa como nombre completo ("PSG" / "París Saint Germain").
-const CLUB_ALIASES = { psg: 'paris saint germain' };
+// Siglas que Flashscore o las casas usan como nombre completo ("PSG", "BYU", "UMass", "IPFW"...).
+const CLUB_ALIASES = {
+  psg: 'paris saint germain',
+  byu: 'brigham young',
+  umass: 'massachusetts',
+  umkc: 'kansas city',
+  ipfw: 'purdue fort wayne',
+  pfw: 'purdue fort wayne',
+  uconn: 'connecticut',
+  usc: 'southern california',
+  ucf: 'central florida',
+  unlv: 'nevada las vegas',
+  utep: 'texas el paso',
+  utsa: 'texas san antonio',
+  unc: 'north carolina',
+  lsu: 'louisiana state',
+  vcu: 'virginia commonwealth',
+  smu: 'southern methodist',
+  tcu: 'texas christian',
+  fiu: 'florida international',
+  fau: 'florida atlantic',
+  uab: 'alabama birmingham',
+  uic: 'illinois chicago',
+  ciu: 'kavkasia',
+  merkezefendi: 'denizli basket',
+  linzer: 'lask',
+};
 // Ciudad abreviada al comienzo del nombre ("GS Warriors", "OKC Thunder", "NY Knicks").
 const CITY_ALIASES = { gs: 'golden state', gsw: 'golden state', okc: 'oklahoma city', ny: 'new york', nyk: 'new york', no: 'new orleans', nop: 'new orleans', sa: 'san antonio', sas: 'san antonio', bkn: 'brooklyn', phx: 'phoenix' };
 const RESERVE = new Set(['b', 'ii', 'iii', 'reserves', 'reservas', 'res']);
-const WOMEN = new Set(['w', 'women', 'womens', 'fem', 'femenino', 'femenina', 'f', 'ladies', 'damas']);
+const WOMEN = new Set(['w', 'women', 'womens', 'fem', 'femenino', 'femenina', 'f', 'ladies', 'damas', 'mujeres', 'mujer']);
+// Etiqueta femenina entre corchetes (Apuesta Total usa [M] por "Mujeres", además de [F] y [W]).
+const BRACKET_WOMEN_RE = /\[\s*(?:f|w|m|fem|mujeres?|women)\s*\]/gi;
+// Desambiguador de estado de EE. UU. en mayúsculas ("St. Marys (CA)", "Queens (NC)").
+const US_STATE_PAREN_RE = /\(\s*(?:AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY)\s*\)/g;
 
 // Países con nombres que no salen bien de Intl.DisplayNames o no son regiones ISO.
 const EXTRA_COUNTRIES = {
@@ -79,11 +118,15 @@ export function countryCode(name) {
 // Palabras clave de un nombre de equipo: sin artículos ni siglas genéricas,
 // con marcas de categoría (femenino, sub-21, reserva) separadas.
 export function nameTokens(name) {
-  let s = basicNorm(name).replace(/\b(?:u|sub)\s?(\d{2})\b/g, 'u$1');
+  const markers = [];
+  const raw0 = String(name || '');
+  const withoutWomen = raw0.replace(BRACKET_WOMEN_RE, ' ');
+  if (withoutWomen !== raw0) markers.push('fem');
+  const raw = withoutWomen.replace(US_STATE_PAREN_RE, ' ');
+  const s = basicNorm(raw).replace(/\b(?:u|sub)\s?(\d{2})\b/g, 'u$1');
   let words = s.split(' ').filter(Boolean);
   if (words.length >= 2 && CITY_ALIASES[words[0]]) words = [...CITY_ALIASES[words[0]].split(' '), ...words.slice(1)];
   words = words.flatMap((w) => (CLUB_ALIASES[w] ? CLUB_ALIASES[w].split(' ') : [w]));
-  const markers = [];
   const rest = [];
   for (const w of words) {
     if (WOMEN.has(w)) markers.push('fem');
@@ -91,10 +134,11 @@ export function nameTokens(name) {
     else if (RESERVE.has(w)) markers.push('res');
     else rest.push(w);
   }
-  const base = rest.join(' ');
-  const country = countryCodes().get(base);
-  const core = country ? [`#${country}`] : rest.map((w) => ALIASES[w] || w).filter((w) => !STOP.has(w));
-  return { core: core.length ? core : rest, markers: [...new Set(markers)].sort().join(',') };
+  const rawCountry = countryCodes().get(rest.join(' '));
+  const cleaned = rest.map((w) => ALIASES[w] || w).filter((w) => !STOP.has(w));
+  const core = cleaned.length ? cleaned : rest;
+  const country = rawCountry || countryCodes().get(core.join(' ')) || null;
+  return { core, country, markers: [...new Set(markers)].sort().join(',') };
 }
 
 function levenshtein(a, b) {
@@ -124,6 +168,7 @@ export function similarity(a, b) {
   const A = nameTokens(a);
   const B = nameTokens(b);
   if (A.markers !== B.markers || !A.core.length || !B.core.length) return 0;
+  if (A.country && B.country) return A.country === B.country ? 1 : 0;
   const used = new Set();
   let common = 0;
   for (const x of A.core) {
@@ -156,6 +201,28 @@ export function matchEvent(ev, list, { toleranceMin = 20, minScore = 0.55 } = {}
     if (Math.min(s1, s2) < 0.4) continue;
     const score = (s1 + s2) / 2 - dt / 600;
     if (score >= minScore && (!best || score > best.score)) best = { item, score, swapped };
+  }
+  return best;
+}
+
+// Segundo pase para partidos cuyo horario o día se movió en una de las fuentes:
+// exige que ambos equipos coincidan con alta similitud y que el evento de la
+// casa no esté ya emparejado con otro partido.
+export function matchRescheduled(ev, list, { maxHours = 36, minTeamScore = 0.85, exclude = new Set() } = {}) {
+  let best = null;
+  for (const item of list) {
+    if (item.eventId && exclude.has(item.eventId)) continue;
+    const dtHours = Math.abs(toMs(item.start) - ev.start) / 3600000;
+    if (!(dtHours <= maxHours)) continue;
+    const hh = teamSimilarity(ev.home, item.home);
+    const aa = teamSimilarity(ev.away, item.away);
+    const ha = teamSimilarity(ev.home, item.away);
+    const ah = teamSimilarity(ev.away, item.home);
+    const swapped = Math.min(ha, ah) > Math.min(hh, aa);
+    const [s1, s2] = swapped ? [ha, ah] : [hh, aa];
+    if (Math.min(s1, s2) < minTeamScore) continue;
+    const score = (s1 + s2) / 2 - dtHours / 200;
+    if (!best || score > best.score) best = { item, score, swapped, rescheduled: true };
   }
   return best;
 }

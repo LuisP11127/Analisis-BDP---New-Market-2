@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bestByName, matchEvent, similarity } from '../docs/js/analysis/matching.js';
+import { bestByName, matchEvent, matchRescheduled, similarity } from '../docs/js/analysis/matching.js';
 
 test('reconoce el mismo equipo con nombres distintos', () => {
   assert.ok(similarity('CA Independiente', 'Independiente') >= 0.85);
@@ -77,3 +77,43 @@ test('NBA: ciudades abreviadas, apodos cortos y nombres en español', () => {
   assert.ok(matchEvent(ev, [{ start: ev.start, home: 'OKC Thunder', away: 'NO Pelicans' }]));
   assert.equal(similarity('Los Angeles Lakers', 'LA Clippers'), 0);
 });
+
+test('clubes con nombre de país (Andorra, Granada) y traducciones/siglas de NCAA y Europa', () => {
+  assert.equal(similarity('Andorra', 'FC Andorra'), 1);
+  assert.equal(similarity('Granada', 'Granada CF'), 1);
+  assert.ok(similarity('Georgia', 'Georgia Bulldogs') >= 0.85);
+  const pairs = [
+    ['Brigham Young', 'BYU'],
+    ['UMass', 'Massachusetts'],
+    ['UMKC', 'Kansas City'],
+    ['IPFW', 'Purdue Fort Wayne'],
+    ['East Carolina', 'Carolina del Este'],
+    ['Coastal Carolina', 'Carolina Costera'],
+    ['Georgia State', 'Estado de Georgia'],
+    ['Kennesaw State', 'Estado de Kennesaw'],
+    ['St. Marys (CA)', 'Santa María'],
+    ['New Mexico State', 'Estado de Nuevo México'],
+    ['Incarnate Word', 'Palabra Encarnada'],
+    ['CIU', 'Kavkasia'],
+    ['Denizli Basket', 'Merkezefendi Belediyesi'],
+    ['Geneva Lions', 'Lions de Geneve'],
+    ['LASK', 'Linzer ASK'],
+    ['LASK', 'LASK Linz'],
+  ];
+  for (const [a, b] of pairs) assert.ok(similarity(a, b) >= 0.85, `${a} <-> ${b}: ${similarity(a, b)}`);
+  // Apuesta Total usa [M] ("Mujeres") para equipos femeninos: no debe cruzar con masculino.
+  assert.equal(similarity('Arizona', 'Arizona [M]'), 0);
+  assert.equal(similarity('St. Marys (CA)', "Saint Mary's [F]"), 0);
+  assert.equal(similarity('Jannik Sinner', 'J. Sinner'), 1);
+});
+
+test('matchRescheduled: recupera partidos reprogramados sin pisar eventos ya usados', () => {
+  const ev = { start: Date.parse('2026-12-09T19:00:00Z'), home: { name: 'Rayo Vallecano' }, away: { name: 'Athletic Club' } };
+  const list = [
+    { eventId: 'used1', start: Date.parse('2026-12-09T19:00:00Z'), home: 'Rayo Vallecano', away: 'Athletic Bilbao' },
+    { eventId: 'moved1', start: Date.parse('2026-12-10T20:00:00Z'), home: 'Rayo Vallecano', away: 'Athletic Club' },
+  ];
+  assert.equal(matchRescheduled(ev, list, { maxHours: 48, exclude: new Set(['used1']) })?.item.eventId, 'moved1');
+  assert.equal(matchRescheduled(ev, [list[1]], { maxHours: 12 }), null);
+});
+

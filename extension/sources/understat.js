@@ -11,12 +11,45 @@ function currentSeason() {
 
 const avg = (list, key) => (list.length ? list.reduce((s, x) => s + Number(x[key] || 0), 0) / list.length : null);
 
+function decodeEmbeddedJson(html, varName) {
+  const m = String(html || '').match(new RegExp(`${varName}\\s*=\\s*JSON\\.parse\\('([^']+)'\\)`));
+  if (!m) return null;
+  try {
+    const escaped = m[1].replace(/\\x([0-9A-Fa-f]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+    return JSON.parse(escaped);
+  } catch {
+    return null;
+  }
+}
+
 // Promedios de xG a favor/en contra de los últimos `lastN` partidos de cada equipo.
 export async function getTeamStrength({ league = 'EPL', season = currentSeason(), lastN = 6 } = {}) {
-  const { data, mode } = await fetchData(`https://understat.com/getLeagueData/${league}/${season}`, {
-    headers: { 'X-Requested-With': 'XMLHttpRequest' },
-    pageUrl: `https://understat.com/league/${league}`,
-  });
+  let data;
+  let mode;
+  try {
+    ({ data, mode } = await fetchData(`https://understat.com/getLeagueData/${league}/${season}`, {
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      pageUrl: `https://understat.com/league/${league}`,
+    }));
+  } catch (e) {
+    if (/errors\.css|We will come back soon/i.test(e.snippet || '')) {
+      e.message = 'Understat está temporalmente en mantenimiento ("We will come back soon")';
+      throw e;
+    }
+    // Respaldo: leer teamsData/datesData incrustados en el HTML de la liga si getLeagueData cambió.
+    const page = await fetchData(`https://understat.com/league/${league}/${season}`, {
+      as: 'text',
+      pageUrl: `https://understat.com/league/${league}`,
+    }).catch(() => null);
+    if (page && /errors\.css|We will come back soon/i.test(page.data || '')) {
+      e.message = 'Understat está temporalmente en mantenimiento ("We will come back soon")';
+      throw e;
+    }
+    const teams = decodeEmbeddedJson(page?.data, 'teamsData');
+    if (!teams) throw e;
+    data = { teams, dates: decodeEmbeddedJson(page?.data, 'datesData') || [] };
+    mode = page.mode;
+  }
   const items = Object.values(data.teams || {}).map((t) => {
     const recent = (t.history || []).slice(-lastN);
     return {

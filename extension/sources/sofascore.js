@@ -150,6 +150,46 @@ function eventsForDay(raws, sport, date) {
   return [...out.values()].sort((a, b) => a.start - b.start);
 }
 
+// Nueva vía de Sofascore cuando /scheduled-events/{fecha} da 404:
+// /sport/{deporte}/scheduled-tournaments/{fecha}/page/{n} + /unique-tournament/{id}/scheduled-events/{fecha}.
+async function eventsFromScheduledTournaments(sport, date, notes) {
+  const days = [date, addDays(date, 1)];
+  const pagePaths = days.flatMap((d) => [1, 2, 3].map((p) => ({ d, p, path: `/sport/${sport}/scheduled-tournaments/${d}/page/${p}` })));
+  const r = await apiMany(
+    pagePaths.map((x) => x.path),
+    (p) => p.endsWith(`/scheduled-tournaments/${date}/page/1`),
+    { answered: (x) => x.ok || x.status === 404 },
+  );
+  notes.push(...r.notes);
+  if (!r.results || !r.results[0]?.ok) return null;
+
+  const raws = [];
+  const subPaths = new Set();
+  r.results.forEach((res, idx) => {
+    if (!res?.ok || !res.data) return;
+    const { d } = pagePaths[idx];
+    for (const ev of findAll(res.data, isSofaEvent)) raws.push(ev);
+    for (const item of res.data.scheduled || res.data.tournaments || []) {
+      const t = item?.tournament || item;
+      const utId = t?.uniqueTournament?.id;
+      const tId = t?.id;
+      if (utId) subPaths.add(`/unique-tournament/${utId}/scheduled-events/${d}`);
+      else if (tId) subPaths.add(`/tournament/${tId}/scheduled-events/${d}`);
+    }
+  });
+
+  if (subPaths.size) {
+    const list = [...subPaths].slice(0, 90);
+    const sub = await apiMany(list, () => false, { answered: (x) => x.ok || x.status === 404 });
+    notes.push(...sub.notes);
+    for (const res of sub.results || []) {
+      if (res?.ok && res.data) for (const ev of findAll(res.data, isSofaEvent)) raws.push(ev);
+    }
+  }
+  const items = eventsForDay(raws, sport, date);
+  return items.length ? { mode: r.mode, items } : null;
+}
+
 // Partidos de un deporte para un día en hora de Lima.
 export async function getSportEvents({ sport = 'football', date = limaDate() } = {}) {
   const notes = [];
@@ -162,7 +202,13 @@ export async function getSportEvents({ sport = 'football', date = limaDate() } =
       const raws = r.results.flatMap((x) => (x.ok ? x.data.events || [] : []));
       return { mode: r.mode, notes, items: eventsForDay(raws, sport, date) };
     }
-    await setApiWorks(false);
+    const viaTournaments = await eventsFromScheduledTournaments(sport, date, notes);
+    if (viaTournaments) {
+      await setApiWorks(true);
+      return { mode: viaTournaments.mode, notes, items: viaTournaments.items };
+    }
+    // Solo se desactiva el API si todas las vías fallaron sin ser un simple 404 de ruta cambiada.
+    if (!notes.some((n) => /HTTP 404/.test(n))) await setApiWorks(false);
   }
   // Abrir la web: página del deporte en ese día (y la de hoy como respaldo).
   const pages = [`${SITE}/${sport}/${date}`];

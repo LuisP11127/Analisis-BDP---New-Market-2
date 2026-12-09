@@ -33,16 +33,17 @@ import {
   selectionLabel,
 } from './markets.js';
 import { familyOf, parseMarketId, STAT_NAME } from './catalog.js';
-import { bestByName, matchEvent } from './matching.js';
+import { bestByName, matchEvent, matchRescheduled } from './matching.js';
 import { calibrate, predict } from './models.js';
 import { isMlb } from './baseball.js';
 import { acceptsOffer, BETANO_PAGES, BOOKMAKERS, buildCombos, DEFAULT_SETTINGS, isPlayerMarket, liveCalibration, selectPicks, valueBets } from './picks.js';
 import { networkOf } from './networks.js';
 import { UNIQUE_ID } from './red-unica.js';
 import { basketballLeague, isPreseason, matchPlayer, playerProbability, positionOf, statValue } from './players.js';
+import { parseFsStats } from './records.js';
 import { estimate, simParams } from './simulate.js';
 import { MIN_MATCHES, statProbability } from './stats.js';
-import { xgFromTeamStats } from './teamstats.js';
+import { teamStatsFrom, xgFromTeamStats } from './teamstats.js';
 
 // Ligas de Understat según el id de torneo de Sofascore.
 const UNDERSTAT_LEAGUES = { 17: 'EPL', 8: 'La_liga', 35: 'Bundesliga', 23: 'Serie_A', 34: 'Ligue_1' };
@@ -202,11 +203,12 @@ async function sofascoreDetails(events, sources, progress) {
 // Devuelve { offers, betano }: betano dice, por partido, qué se leyó de Betano
 // ('pagina': todos sus mercados; 'lista': solo los principales; 'sin-partido': no está
 // en su lista o no se emparejó) para explicar los mercados sin apuesta.
-async function bookmakerOffers(events, sources, progress, { allMarkets = true } = {}) {
+async function bookmakerOffers(events, sources, progress, { allMarkets = true, details = {} } = {}) {
   const offers = new Map(); // id de Sofascore -> ofertas
   const betano = new Map();
   const add = (id, list) => offers.set(id, [...(offers.get(id) || []), ...list]);
   const bySport = groupBy(events, (e) => e.sport);
+  const reschedHours = (sport) => (sport === 'football' || sport === 'tennis' ? 48 : 8);
 
   progress('Apuesta Total: cuotas', 0.65);
   let atMatched = 0;
@@ -214,13 +216,22 @@ async function bookmakerOffers(events, sources, progress, { allMarkets = true } 
   const atErrors = [];
   for (const [sport, evs] of bySport) {
     try {
-      const from = Math.min(...evs.map((e) => e.start)) - 3 * 3600000;
-      const to = Math.max(...evs.map((e) => e.start)) + 3 * 3600000;
+      const from = Math.min(...evs.map((e) => e.start)) - 24 * 3600000;
+      const to = Math.max(...evs.map((e) => e.start)) + 72 * 3600000;
       const list = (await ext.call('apuestatotal', 'getEventList', { sport, from, to })).items;
       const pairs = new Map();
+      const unmatched = [];
       for (const ev of evs) {
         const m = matchEvent(ev, list, { toleranceMin: sport === 'tennis' ? 90 : 25 });
         if (m) pairs.set(m.item.eventId, { ev, m });
+        else unmatched.push(ev);
+      }
+      if (unmatched.length) {
+        const used = new Set(pairs.keys());
+        for (const ev of unmatched) {
+          const m = matchRescheduled(ev, list, { maxHours: reschedHours(sport), exclude: used });
+          if (m) (pairs.set(m.item.eventId, { ev, m }), used.add(m.item.eventId));
+        }
       }
       if (!pairs.size) continue;
       const { items } = await ext.call('apuestatotal', 'getMarkets', { eventIds: [...pairs.keys()], sport }, { timeout: 120000 });
@@ -241,19 +252,51 @@ async function bookmakerOffers(events, sources, progress, { allMarkets = true } 
   let bMatched = 0;
   const matched = []; // { ev, m } para abrir la página de cada partido
   const bErrors = [];
-  // Por deporte: partidos en la lista de Betano, emparejados y sus ligas (para ver
-  // si la página del deporte trae, por ejemplo, la NBA).
+  // Por deporte: partidos en la lista de Betano, emparejados y sus ligas.
   const bySportInfo = {};
   for (const [sport, evs] of bySport) {
     try {
-      const list = (await ext.call('betano', 'getOdds', { sport }, { timeout: 90000 })).items;
+      const targets = [
+        ...new Map(
+          evs.map((e) => {
+            const country = e.category?.name || '';
+            const league = e.tournament?.name || '';
+            return [`${country}|${league}`, { country, league }];
+          }),
+        ).values(),
+      ];
+      const rBet = await ext.call('betano', 'getOdds', { sport, targets }, { timeout: 180000 });
+      const list = rBet.items;
       let k = 0;
+      const used = new Set();
+      const unmatched = [];
       for (const ev of evs) {
         const m = matchEvent(ev, list, { toleranceMin: sport === 'tennis' ? 90 : 25 });
-        if (m) (matched.push({ ev, m }), k++);
-        else betano.set(ev.id, 'sin-partido');
+        if (m) {
+          matched.push({ ev, m });
+          if (m.item.eventId) used.add(m.item.eventId);
+          k++;
+        } else {
+          unmatched.push(ev);
+        }
       }
-      bySportInfo[sport] = { listed: list.length, matched: k, of: evs.length, leagues: [...new Set(list.map((x) => x.league).filter(Boolean))].slice(0, 5) };
+      for (const ev of unmatched) {
+        const m = matchRescheduled(ev, list, { maxHours: reschedHours(sport), exclude: used });
+        if (m) {
+          matched.push({ ev, m });
+          if (m.item.eventId) used.add(m.item.eventId);
+          k++;
+        } else {
+          betano.set(ev.id, 'sin-partido');
+        }
+      }
+      bySportInfo[sport] = {
+        listed: list.length,
+        matched: k,
+        of: evs.length,
+        leagues: [...new Set(list.map((x) => x.league).filter(Boolean))].slice(0, 12),
+        ...(rBet.loadedLeagues?.length ? { loadedLeagues: rBet.loadedLeagues } : {}),
+      };
     } catch (e) {
       bErrors.push(`${sportOf(sport).name}: ${e.message}`);
       bySportInfo[sport] = { error: e.message };
@@ -263,11 +306,18 @@ async function bookmakerOffers(events, sources, progress, { allMarkets = true } 
   sources.betano = bErrors.length === bySport.size ? { ok: false, error: bErrors.join(' | ') } : { ok: true, matched: 0 };
   // Todos los mercados: la lista del deporte trae solo los principales; se abre
   // la página de cada partido (pestañas Goles, Córners, Tarjetas, Jugadores...).
-  // Primero el básquet: sus jugadores y el 1.er tiempo solo están en esa página.
+  // Prioridad: NBA/WNBA (jugadores ESPN + 1.er tiempo), básquet profesional con stats,
+  // fútbol (córners, tarjetas, tiros, 1.er tiempo) y luego el resto (p. ej. NCAA).
   const full = {};
   const pageNotes = []; // por página: cuántos mercados leyó la extensión y qué pestañas pulsó
-  const first = (x) => (x.ev.sport === 'basketball' ? 0 : 1);
-  const withUrl = allMarkets ? matched.filter((x) => x.m.item.url).sort((a, b) => first(a) - first(b)).slice(0, BETANO_PAGES) : [];
+  const pageRank = (x) => {
+    if (x.ev.sport === 'basketball' && basketballLeague(x.ev)) return 0;
+    if (x.ev.sport === 'basketball' && (details[x.ev.id]?.teamStats || !provider.isAuto(x.ev.id))) return 1;
+    if (x.ev.sport === 'football') return 2;
+    if (x.ev.sport === 'basketball') return 3;
+    return 4;
+  };
+  const withUrl = allMarkets ? matched.filter((x) => x.m.item.url).sort((a, b) => pageRank(a) - pageRank(b)).slice(0, BETANO_PAGES) : [];
   for (let i = 0; i < withUrl.length; i += 4) {
     progress(`Betano: todos los mercados ${Math.min(i + 4, withUrl.length)} de ${withUrl.length}`, 0.74 + (0.06 * i) / withUrl.length);
     const chunk = withUrl.slice(i, i + 4);
@@ -747,6 +797,44 @@ export function withPublished(live = [], published = []) {
   return [...live, ...published.filter((o) => !have.has(o.market))];
 }
 
+// Completa en vivo (vía la extensión) los últimos partidos y estadísticas de Flashscore
+// para partidos automáticos que consiguieron cuotas en vivo pero aún no tenían H2H publicado.
+async function fillAutoDetails(auto, details, offers, sources, progress) {
+  const missing = auto.filter(
+    (ev) => (offers.get(ev.id) || []).length > 0 && ev.home?.id && ev.away?.id && !(details[ev.id]?.lastHome?.length && details[ev.id]?.lastAway?.length),
+  );
+  if (!missing.length) return;
+  let added = 0;
+  let next = 0;
+  const worker = async () => {
+    while (next < missing.length) {
+      const idx = next++;
+      const ev = missing[idx];
+      progress(`Flashscore: completando estadísticas ${idx + 1} de ${missing.length}`, 0.79);
+      try {
+        const r = await ext.call('flashscore', 'getTeamFeeds', { fsId: ev.id, homeId: ev.home.id, awayId: ev.away.id }, { timeout: 90000 });
+        if (!r?.lastHome?.length && !r?.lastAway?.length) continue;
+        const side = (last) => teamStatsFrom((last || []).filter((m) => r.st?.[m.fsId]).map((m) => ({ home: m.home, stats: parseFsStats(r.st[m.fsId], ev.sport) })));
+        const home = side(r.lastHome);
+        const away = side(r.lastAway);
+        details[ev.id] = {
+          ...(details[ev.id] || {}),
+          lastHome: r.lastHome || [],
+          lastAway: r.lastAway || [],
+          h2h: r.h2h || null,
+          ...(r.h2hGames?.length ? { h2hGames: r.h2hGames } : {}),
+          ...(Object.keys(home).length && Object.keys(away).length ? { teamStats: { home, away } } : {}),
+        };
+        added++;
+      } catch {
+        // si falla algún partido, continúa con los demás
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(3, missing.length) }, worker));
+  if (added && sources.flashscore) sources.flashscore.matched = (sources.flashscore.matched || 0) + added;
+}
+
 export const METHODS = ['estadistico', 'red_neuronal', 'red_unica'];
 // Prefijo del id de cada análisis guardado.
 const METHOD_ID = { estadistico: 'est', red_neuronal: 'rn', red_unica: 'ru' };
@@ -767,7 +855,7 @@ export async function analyzeMany(events, { methods = ['estadistico'], settings 
   // Sofascore + Flashscore: estadísticas de los equipos de ambas fuentes.
   if (sofa.length) await addTeamStats(sofa, details, sources, onProgress);
   const published = auto.length ? await publishedData(auto, details, sources, onProgress) : new Map();
-  const { offers, betano } = withExt ? await bookmakerOffers(pending, sources, onProgress, { allMarkets: settings.betanoAllMarkets !== false }) : { offers: new Map(), betano: new Map() };
+  const { offers, betano } = withExt ? await bookmakerOffers(pending, sources, onProgress, { allMarkets: settings.betanoAllMarkets !== false, details }) : { offers: new Map(), betano: new Map() };
   const xg = sofa.length && withExt ? await understatXg(sofa, sources, onProgress) : new Map();
 
   // Partidos automáticos: cuotas publicadas de Apuesta Total que no se
@@ -784,6 +872,7 @@ export async function analyzeMany(events, { methods = ['estadistico'], settings 
     }
     if (p.xg) xg.set(ev.id, p.xg);
   }
+  if (withExt && auto.length) await fillAutoDetails(auto, details, offers, sources, onProgress);
   // Básquet con cuotas de jugador (Apuesta Total o Betano): últimos partidos de cada jugador.
   if (withExt) await addPlayerLogs(pending.filter((ev) => ev.sport === 'basketball' && (offers.get(ev.id) || []).some((o) => isPlayerMarket(o.market))), details, sources, onProgress, offers);
   // Béisbol de la MLB: abridores y contexto en vivo (sin la extensión, los publicados).
