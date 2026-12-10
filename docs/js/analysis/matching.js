@@ -25,10 +25,28 @@ const ALIASES = {
   universidad: 'university', ulikool: 'university', univ: 'university',
   palabra: 'word', encarnada: 'incarnate',
   tenn: 'tennessee', charltn: 'charleston',
+  // Ciudades que Flashscore.pe escribe en español y las casas en el idioma local o en inglés
+  // ("Copenhague" / "FC Copenhagen", "Marsella" / "Olympique de Marseille", "Sparta Praga" / "AC Sparta Praha").
+  copenhague: 'copenhagen', kups: 'kuopio', nuremberg: 'nurnberg', lovaina: 'leuven', reyes: 'kings', kobenhavn: 'copenhagen', marsella: 'marseille', lyonnais: 'lyon',
+  praga: 'praha', prague: 'praha', salzburgo: 'salzburg', atenas: 'athens', belgrado: 'belgrade', beograd: 'belgrade',
+  varsovia: 'warsaw', warszawa: 'warsaw', viena: 'wien', vienna: 'wien', basilea: 'basel', moscu: 'moscow',
+  munich: 'munchen', colonia: 'koln', cologne: 'koln', lieja: 'liege', amberes: 'antwerp', antwerpen: 'antwerp',
+  gante: 'gent', ghent: 'gent', estambul: 'istanbul', bucarest: 'bucuresti', bucharest: 'bucuresti',
+  kiev: 'kyiv', dynamo: 'dinamo', turin: 'torino', florencia: 'firenze', genova: 'genoa', lisboa: 'lisbon',
+  estocolmo: 'stockholm', ginebra: 'geneva', pilsen: 'plzen', bratislavsky: 'bratislava',
 };
+// Nombres de varias palabras que cambian por completo entre fuentes (se reemplazan antes de partir en palabras).
+const PHRASE_ALIASES = [
+  [/\b(?:estrella roja|red star|crvena zvezda)(?: de)?(?: belgrade| beograd| belgrado)?\b/g, 'crvena zvezda'],
+  [/\b(?:royale )?union (?:sg|saint gilloise|st gilloise|saint-gilloise)\b/g, 'union saint gilloise'],
+  [/\bsporting (?:de )?lisboa\b|\bsporting cp\b|\bsporting lisbon\b/g, 'sporting lisbon'],
+  // "Illinois St." (Flashscore) es Illinois State, no Saint: Apuesta Total lo traduce "Estado de Illinois".
+  [/(\w) st$/, '$1 state'],
+];
 // Siglas que Flashscore o las casas usan como nombre completo ("PSG", "BYU", "UMass", "IPFW"...).
 const CLUB_ALIASES = {
   psg: 'paris saint germain',
+  qpr: 'queens park rangers',
   byu: 'brigham young',
   umass: 'massachusetts',
   umkc: 'kansas city',
@@ -123,7 +141,7 @@ export function nameTokens(name) {
   const withoutWomen = raw0.replace(BRACKET_WOMEN_RE, ' ');
   if (withoutWomen !== raw0) markers.push('fem');
   const raw = withoutWomen.replace(US_STATE_PAREN_RE, ' ');
-  const s = basicNorm(raw).replace(/\b(?:u|sub)\s?(\d{2})\b/g, 'u$1');
+  const s = PHRASE_ALIASES.reduce((acc, [re, to]) => acc.replace(re, to), basicNorm(raw)).replace(/\b(?:u|sub)\s?(\d{2})\b/g, 'u$1');
   let words = s.split(' ').filter(Boolean);
   if (words.length >= 2 && CITY_ALIASES[words[0]]) words = [...CITY_ALIASES[words[0]].split(' '), ...words.slice(1)];
   words = words.flatMap((w) => (CLUB_ALIASES[w] ? CLUB_ALIASES[w].split(' ') : [w]));
