@@ -94,7 +94,6 @@ function toOdds(e, page, fallbackLeague = null) {
 // ---- Descubrimiento y selección de ligas en Betano ----
 
 const SCHEDULE_SLUG = /^(proxim|partidos-de-hoy|hoy|24-horas|todos)/i;
-const SIMULATED = /\(srl\)|\bsrl\b/i;
 const OUTRIGHT_NAME = /\b(ganador|largo plazo|outright|apuestas especiales|especiales de|campeon final| MVP)\b/i;
 
 function parseLeagueUrl(rawUrl, sportSlug, name = '', region = '') {
@@ -184,8 +183,6 @@ const REGION_CANON = {
   escocia: 'sco', scotland: 'sco',
   gales: 'wal', wales: 'wal',
   'paises bajos': 'nl', holanda: 'nl', netherlands: 'nl',
-  'arabia saudi': 'sa', 'arabia saudita': 'sa', 'saudi arabia': 'sa',
-  ucrania: 'ua', ukraine: 'ua', eslovenia: 'si', slovenia: 'si', suecia: 'se', sweden: 'se',
   alemania: 'de', germany: 'de',
   italia: 'it', italy: 'it',
   francia: 'fr', france: 'fr',
@@ -195,28 +192,12 @@ const REGION_CANON = {
   europa: 'intl', europe: 'intl', mundo: 'intl', mundial: 'intl', internacional: 'intl', sudamerica: 'intl', america: 'intl', campeonatos: 'intl',
 };
 
-// En Betano las copas internacionales son su propia "región" ("UEFA Europa League",
-// "Champions League", "Euroliga", "Liga Adriática"...): cuentan como internacionales.
-const COMPETITION_REGION = /\b(uefa|fiba|conmebol|concacaf|caf|afc|ofc|champions|euroliga|euroleague|eurocopa|eurocup|europe cup|europa league|conference league|liga adriatica|aba|libertadores|sudamericana|copa|cup|clubs)\b/;
-
 function canonRegion(s = '') {
   const n = norm(s);
   if (!n) return '';
   if (REGION_CANON[n]) return REGION_CANON[n];
   for (const [k, v] of Object.entries(REGION_CANON)) if (n === k || n.startsWith(`${k} `)) return v;
-  if (COMPETITION_REGION.test(n)) return 'intl';
   return n;
-}
-
-// Mismo país aunque cada sitio lo escriba distinto ("Arabia Saudí" / "Arabia Saudita").
-function sameRegion(a, b) {
-  if (!a || !b) return false;
-  if (a === b) return true;
-  const wa = a.split(' ').filter((w) => w.length >= 4);
-  const wb = b.split(' ').filter((w) => w.length >= 4);
-  if (!wa.length || !wb.length) return false;
-  const near = (x, y) => x === y || (Math.min(x.length, y.length) >= 5 && (x.startsWith(y) || y.startsWith(x)));
-  return wa.every((x) => wb.some((y) => near(x, y))) || wb.every((y) => wa.some((x) => near(x, y)));
 }
 
 const isWomenLeague = (s) => /\b(femenin[oa]s?|women|womens|mujeres|damas|wnba|wncaa|wncaab)\b|\([fw]\)|\[[fwm]\]/i.test(s);
@@ -251,9 +232,6 @@ function leagueVariants(targetLeague, targetCountry) {
   if (/\beuropa league\b/.test(base)) ['europa league', 'uefa europa league'].forEach((x) => out.add(x));
   if (/\bconference league\b/.test(base)) ['conference league', 'uefa conference league'].forEach((x) => out.add(x));
   if (/\bncaa\b|\bncaab\b/.test(base)) ['ncaa', 'ncaab', 'universitario'].forEach((x) => out.add(x));
-  if (/\baba\b|\badmiralbet\b|\bliga adriatica\b/.test(base)) ['liga adriatica', 'aba league', 'adriatic league'].forEach((x) => out.add(x));
-  if (/\bliga portugal\b|\bprimeira liga\b/.test(base)) ['primeira liga', 'liga portugal'].forEach((x) => out.add(x));
-  if (/\bjupiler\b/.test(base)) ['1a pro league', 'pro league', 'jupiler pro league'].forEach((x) => out.add(x));
   if (/\bnbb\b/.test(base)) ['nbb', 'novo basquete brasil'].forEach((x) => out.add(x));
   if (/\benbl\b/.test(base)) ['enbl', 'european north basketball league'].forEach((x) => out.add(x));
   if (/\bprimera a\b/.test(base) && cNorm === 'colombia') {
@@ -269,24 +247,17 @@ function leagueVariants(targetLeague, targetCountry) {
   return { variants: [...out], tier };
 }
 
-const LEAGUE_STOP = new Set(['de', 'del', 'la', 'el', 'los', 'las', 'the', 'of', 'y', 'and', 'en', 'uefa', 'fiba']);
-const LEAGUE_WORD = { liga: 'league', lig: 'league', ligue: 'league' };
-const wordsOf = (s) =>
-  norm(s)
-    .split(' ')
-    .filter((w) => w && !LEAGUE_STOP.has(w))
-    .map((w) => LEAGUE_WORD[w] || w);
+const LEAGUE_STOP = new Set(['de', 'del', 'la', 'el', 'los', 'las', 'the', 'of', 'y', 'and', 'en']);
+const wordsOf = (s) => norm(s).split(' ').filter((w) => w && !LEAGUE_STOP.has(w));
 
 function scoreLeagueEntry(entry, target) {
   if (entry.isSchedule || entry.isRegion) return 0;
   const entryFull = `${entry.region} ${entry.name} ${entry.leagueSlug.replace(/-/g, ' ')}`;
   const targetFull = `${target.country || ''} ${target.league || ''}`;
   if (OUTRIGHT_NAME.test(entry.name) && !OUTRIGHT_NAME.test(target.league || '')) return 0;
-  if (SIMULATED.test(`${entry.name} ${entry.region} ${entry.leagueSlug}`)) return 0;
   if (isWomenLeague(targetFull) !== isWomenLeague(entryFull)) return 0;
   if (isYouthLeague(targetFull) !== isYouthLeague(entryFull)) return 0;
-  // Con el texto ya normalizado: en "BÉLGICA" la "B" antes de la tilde parecía "B" de reservas.
-  if (isReserveLeague(norm(targetFull)) !== isReserveLeague(norm(`${entry.name} ${entry.leagueSlug}`))) return 0;
+  if (isReserveLeague(targetFull) !== isReserveLeague(`${entry.name} ${entry.leagueSlug}`)) return 0;
 
   const tReg = canonRegion(target.country);
   const eReg = canonRegion(entry.region || entry.regionSlug.replace(/-/g, ' '));
@@ -296,8 +267,8 @@ function scoreLeagueEntry(entry, target) {
     const inChampByCountry =
       ((eReg === 'intl' || entry.regionSlug === 'campeonatos') && canonRegion(entry.name) === tReg) ||
       (entry.regionSlug === 'campeonatos' && norm(`${entry.name} ${entry.leagueSlug}`).includes(norm(target.country)));
-    if (eReg && eReg !== 'intl' && !sameRegion(eReg, tReg)) return 0;
-    if (sameRegion(eReg, tReg) || inChampByCountry) regionBonus = 0.35;
+    if (eReg && eReg !== 'intl' && eReg !== tReg) return 0;
+    if (eReg === tReg || inChampByCountry) regionBonus = 0.35;
     else if (eReg === 'intl' || !eReg) {
       // Una liga nacional ("Championship", "Primera A", "LaLiga") no debe cruzar con un torneo internacional sin su país.
       if (!norm(`${entry.name} ${entry.leagueSlug}`).includes(norm(target.country))) return 0;
@@ -343,7 +314,7 @@ function scoreLeagueEntry(entry, target) {
 
 // Elige las rutas de liga de Betano que corresponden a las ligas de los partidos
 // seleccionados (`targets`: [{ country, league }]).
-export function selectBetanoLeagues(catalog = [], targets = [], { maxLeagues = 40 } = {}) {
+export function selectBetanoLeagues(catalog = [], targets = [], { maxLeagues = 15 } = {}) {
   if (!catalog.length) return [];
   if (!targets.length) {
     // Diagnóstico sin objetivos específicos: prioriza ligas principales conocidas.
@@ -356,15 +327,13 @@ export function selectBetanoLeagues(catalog = [], targets = [], { maxLeagues = 4
   const chosen = new Map();
   for (const t of targets) {
     const ranked = catalog
-      .map((entry) => ({ entry, score: scoreLeagueEntry(entry, t) - (entry.regionSlug === 'campeonatos' ? 0.05 : 0) }))
+      .map((entry) => ({ entry, score: scoreLeagueEntry(entry, t) }))
       .filter((x) => x.score > 0)
       .sort((a, b) => b.score - a.score);
     if (ranked.length) {
       const topScore = ranked[0].score;
-      const topName = norm(ranked[0].entry.name);
-      // La mejor coincidencia (y una segunda solo si empata casi exacto y es otra liga, no la misma por otra ruta).
-      for (const [i, r] of ranked.slice(0, 2).entries()) {
-        if (i && (norm(r.entry.name) === topName || r.entry.regionSlug === 'campeonatos')) continue;
+      // La mejor coincidencia (y una segunda solo si empata casi exacto en la misma región).
+      for (const r of ranked.slice(0, 2)) {
         if (r.score >= topScore - 0.08 && chosen.size < maxLeagues) chosen.set(r.entry.path, r.entry);
       }
     } else {
@@ -467,8 +436,7 @@ async function fetchLeaguesInPage(paths) {
       }
     }
   }
-  // Hasta 6 a la vez: con 30-40 ligas en un día de muchos partidos termina en pocos segundos.
-  await Promise.all(Array.from({ length: Math.min(6, paths.length) }, worker));
+  await Promise.all(Array.from({ length: Math.min(4, paths.length) }, worker));
   return out;
 }
 
@@ -643,7 +611,6 @@ export async function getOdds({ sport = 'football', targets = [], budgetMs = 150
     let added = 0;
     for (const e of list) {
       const item = toOdds(e, basePage, fallbackLeague);
-      if (SIMULATED.test(item.league)) continue;
       const key = item.eventId || `${item.home}|${item.away}|${item.start}`;
       const prev = events.get(key);
       if (!prev || item.markets.length > prev.markets.length) {
@@ -683,7 +650,7 @@ export async function getOdds({ sport = 'football', targets = [], budgetMs = 150
       addRawEvents(list, page);
     }
     catalog = extractBetanoLeagues(landing.sources, landing.links, sportSlug);
-    const chosen = selectBetanoLeagues(catalog, targets);
+    const chosen = selectBetanoLeagues(catalog, targets, { maxLeagues: 15 });
     // Si alguna liga objetivo no apareció en el catálogo pero existe una vista de "próximas horas / hoy", se suma.
     const schedules = catalog.filter((c) => c.isSchedule).slice(0, 1);
     const toLoad = [...chosen, ...(targets.length > chosen.length ? schedules : [])];

@@ -256,8 +256,7 @@ async function bookmakerOffers(events, sources, progress, { allMarkets = true, d
   const bySportInfo = {};
   for (const [sport, evs] of bySport) {
     try {
-      // Ligas objetivo, primero las que tienen más partidos: se piden todas por su JSON (rápido);
-      // si alguna no responde, la extensión abre su página, y esas sí tienen límite de tiempo.
+      // Ligas objetivo, primero las que tienen más partidos (Betano abre como máximo 15).
       const byLeague = new Map();
       for (const e of evs) {
         const country = e.category?.name || '';
