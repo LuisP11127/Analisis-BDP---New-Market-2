@@ -137,3 +137,34 @@ test('Ciudades y clubes en español contra el nombre de Betano (Conference y Eur
   assert.equal(similarity('Marsella', 'Lyon'), 0);
   assert.equal(similarity('Copenhague', 'Midtjylland'), 0);
 });
+
+test('Nombres exactos de Betano Perú del 10/12 (leídos desde Perú) contra los de Flashscore', () => {
+  const at = (h) => Date.parse('2026-12-10T17:45:00Z') + h * 3600000;
+  const list = [
+    { home: 'FC Copenhagen', away: 'FC Lugano', start: at(0) },
+    { home: 'FC Iberia 1999 Tbilisi', away: 'Red Star de Belgrado', start: at(0) },
+    { home: 'Kuopio PS', away: 'PFC CSKA Sofia', start: at(0) },
+    { home: 'Olympique Marseille', away: 'RC Celta de Vigo', start: at(0) },
+    { home: 'Olympique Lyonnais', away: 'Union Saint-Gilloise', start: at(2.25) },
+    { home: 'Iowa Hawkeyes', away: 'Iowa State Cyclones', start: at(6.25) },
+    { home: 'Delaware Fightin Blue Hens', away: 'William & Mary Tribe', start: at(6.25) },
+  ];
+  const pick = (home, away, h = 0) => matchEvent({ home: { name: home }, away: { name: away }, start: at(h) }, list)?.item;
+  assert.equal(pick('Copenhague', 'Lugano')?.home, 'FC Copenhagen');
+  assert.equal(pick('Iberia 1999', 'Estrella Roja')?.away, 'Red Star de Belgrado');
+  assert.equal(pick('KuPS', 'CSKA Sofia')?.home, 'Kuopio PS');
+  assert.equal(pick('Marsella', 'Celta de Vigo')?.home, 'Olympique Marseille');
+  assert.equal(pick('Lyon', 'Royale Union SG', 2.25)?.away, 'Union Saint-Gilloise');
+  assert.equal(pick('Iowa', 'Iowa St.', 6.25)?.away, 'Iowa State Cyclones');
+  assert.equal(pick('Delaware', 'William & Mary', 6.25)?.away, 'William & Mary Tribe');
+});
+
+test('Nombres traducidos de Apuesta Total (10/12) contra Flashscore', () => {
+  assert.equal(similarity('QPR', 'Queens Park Rangers'), 1);
+  assert.equal(similarity('Núremberg', 'Nurnberg'), 1);
+  assert.equal(similarity('Illinois St.', 'Estado de Illinois'), 1);
+  assert.equal(similarity('Long Beach St.', 'Estado de Long Beach'), 1);
+  assert.equal(similarity('Sydney Kings', 'Reyes de Sydney'), 1);
+  // "St." al inicio sigue siendo Saint.
+  assert.equal(similarity('St. Louis City', 'St. Louis City SC'), 1);
+});

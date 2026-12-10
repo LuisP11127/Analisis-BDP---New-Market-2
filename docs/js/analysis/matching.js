@@ -27,7 +27,7 @@ const ALIASES = {
   tenn: 'tennessee', charltn: 'charleston',
   // Ciudades que Flashscore.pe escribe en español y las casas en el idioma local o en inglés
   // ("Copenhague" / "FC Copenhagen", "Marsella" / "Olympique de Marseille", "Sparta Praga" / "AC Sparta Praha").
-  copenhague: 'copenhagen', kobenhavn: 'copenhagen', marsella: 'marseille', lyonnais: 'lyon',
+  copenhague: 'copenhagen', kups: 'kuopio', nuremberg: 'nurnberg', lovaina: 'leuven', reyes: 'kings', kobenhavn: 'copenhagen', marsella: 'marseille', lyonnais: 'lyon',
   praga: 'praha', prague: 'praha', salzburgo: 'salzburg', atenas: 'athens', belgrado: 'belgrade', beograd: 'belgrade',
   varsovia: 'warsaw', warszawa: 'warsaw', viena: 'wien', vienna: 'wien', basilea: 'basel', moscu: 'moscow',
   munich: 'munchen', colonia: 'koln', cologne: 'koln', lieja: 'liege', amberes: 'antwerp', antwerpen: 'antwerp',
@@ -37,13 +37,16 @@ const ALIASES = {
 };
 // Nombres de varias palabras que cambian por completo entre fuentes (se reemplazan antes de partir en palabras).
 const PHRASE_ALIASES = [
-  [/\b(?:estrella roja|red star|crvena zvezda)(?: belgrade| beograd| belgrado)?\b/g, 'crvena zvezda'],
+  [/\b(?:estrella roja|red star|crvena zvezda)(?: de)?(?: belgrade| beograd| belgrado)?\b/g, 'crvena zvezda'],
   [/\b(?:royale )?union (?:sg|saint gilloise|st gilloise|saint-gilloise)\b/g, 'union saint gilloise'],
   [/\bsporting (?:de )?lisboa\b|\bsporting cp\b|\bsporting lisbon\b/g, 'sporting lisbon'],
+  // "Illinois St." (Flashscore) es Illinois State, no Saint: Apuesta Total lo traduce "Estado de Illinois".
+  [/(\w) st$/, '$1 state'],
 ];
 // Siglas que Flashscore o las casas usan como nombre completo ("PSG", "BYU", "UMass", "IPFW"...).
 const CLUB_ALIASES = {
   psg: 'paris saint germain',
+  qpr: 'queens park rangers',
   byu: 'brigham young',
   umass: 'massachusetts',
   umkc: 'kansas city',
