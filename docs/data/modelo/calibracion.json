@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-11T02:02:18.909Z",
+ "generated": "2026-12-12T01:56:15.959Z",
  "min": 300,
  "markets": {
   "baseball:HCP": {
@@ -54,15 +54,15 @@
   },
   "basketball:ML": {
    "n": 5000,
-   "t": 0.8,
-   "shift": -0.05,
-   "loss": 0.631,
-   "raw": 0.6367,
-   "house": 0.5633,
+   "t": 0.7,
+   "shift": 0,
+   "loss": 0.6314,
+   "raw": 0.6372,
+   "house": 0.5647,
    "holdout": {
     "n": 1500,
-    "loss": 0.6253,
-    "raw": 0.6305
+    "loss": 0.6281,
+    "raw": 0.6334
    },
    "apply": true
   },
@@ -83,14 +83,14 @@
   "basketball:OU.player": {
    "n": 5000,
    "t": 0.25,
-   "shift": -0.05,
-   "loss": 0.6918,
-   "raw": 0.7023,
-   "house": 0.692,
+   "shift": -0.1,
+   "loss": 0.6908,
+   "raw": 0.7007,
+   "house": 0.6926,
    "holdout": {
     "n": 1500,
-    "loss": 0.6909,
-    "raw": 0.692
+    "loss": 0.689,
+    "raw": 0.6964
    },
    "apply": true
   },
@@ -123,16 +123,16 @@
    "apply": false
   },
   "football:BTTS@h1": {
-   "n": 2765,
+   "n": 2807,
    "t": 1,
    "shift": 0,
-   "loss": 0.5046,
-   "raw": 0.5046,
-   "house": 0.504,
+   "loss": 0.5053,
+   "raw": 0.5053,
+   "house": 0.5046,
    "holdout": {
-    "n": 830,
-    "loss": 0.5369,
-    "raw": 0.5361
+    "n": 843,
+    "loss": 0.5447,
+    "raw": 0.5438
    },
    "apply": false
   },
@@ -140,27 +140,27 @@
    "n": 5000,
    "t": 1.5,
    "shift": 0.1,
-   "loss": 0.6922,
+   "loss": 0.6923,
    "raw": 0.693,
-   "house": 0.6865,
+   "house": 0.6859,
    "holdout": {
     "n": 1500,
-    "loss": 0.6934,
-    "raw": 0.6945
+    "loss": 0.6932,
+    "raw": 0.6943
    },
    "apply": true
   },
   "football:HCP.corners": {
-   "n": 1269,
+   "n": 1279,
    "t": 0.05,
    "shift": 0,
    "loss": 0.6936,
-   "raw": 0.7489,
+   "raw": 0.7496,
    "house": 0.6938,
    "holdout": {
-    "n": 381,
-    "loss": 0.6973,
-    "raw": 0.7658
+    "n": 384,
+    "loss": 0.6969,
+    "raw": 0.7681
    },
    "apply": true
   },
@@ -207,16 +207,16 @@
    "apply": false
   },
   "football:OU.corners@h1": {
-   "n": 2902,
+   "n": 2939,
    "t": 0.05,
    "shift": -0.05,
    "loss": 0.693,
-   "raw": 0.6976,
+   "raw": 0.6977,
    "house": 0.6919,
    "holdout": {
-    "n": 871,
+    "n": 882,
     "loss": 0.6931,
-    "raw": 0.6961
+    "raw": 0.6968
    },
    "apply": true
   },
