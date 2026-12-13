@@ -1,9 +1,9 @@
 {
- "generated": "2026-12-12T01:56:15.959Z",
+ "generated": "2026-12-13T00:34:46.238Z",
  "min": 300,
  "markets": {
   "baseball:HCP": {
-   "n": 98,
+   "n": 99,
    "apply": false
   },
   "baseball:ML": {
@@ -54,15 +54,15 @@
   },
   "basketball:ML": {
    "n": 5000,
-   "t": 0.7,
+   "t": 0.8,
    "shift": 0,
-   "loss": 0.6314,
-   "raw": 0.6372,
-   "house": 0.5647,
+   "loss": 0.6295,
+   "raw": 0.6345,
+   "house": 0.5621,
    "holdout": {
     "n": 1500,
-    "loss": 0.6281,
-    "raw": 0.6334
+    "loss": 0.6234,
+    "raw": 0.6261
    },
    "apply": true
   },
@@ -82,15 +82,15 @@
   },
   "basketball:OU.player": {
    "n": 5000,
-   "t": 0.25,
+   "t": 0.2,
    "shift": -0.1,
-   "loss": 0.6908,
-   "raw": 0.7007,
-   "house": 0.6926,
+   "loss": 0.6912,
+   "raw": 0.7022,
+   "house": 0.6928,
    "holdout": {
     "n": 1500,
-    "loss": 0.689,
-    "raw": 0.6964
+    "loss": 0.6903,
+    "raw": 0.7023
    },
    "apply": true
   },
@@ -123,16 +123,16 @@
    "apply": false
   },
   "football:BTTS@h1": {
-   "n": 2807,
+   "n": 2857,
    "t": 1,
    "shift": 0,
-   "loss": 0.5053,
-   "raw": 0.5053,
-   "house": 0.5046,
+   "loss": 0.5048,
+   "raw": 0.5048,
+   "house": 0.5043,
    "holdout": {
-    "n": 843,
-    "loss": 0.5447,
-    "raw": 0.5438
+    "n": 858,
+    "loss": 0.5548,
+    "raw": 0.5496
    },
    "apply": false
   },
@@ -140,27 +140,27 @@
    "n": 5000,
    "t": 1.5,
    "shift": 0.1,
-   "loss": 0.6923,
-   "raw": 0.693,
-   "house": 0.6859,
+   "loss": 0.6922,
+   "raw": 0.6929,
+   "house": 0.6855,
    "holdout": {
     "n": 1500,
-    "loss": 0.6932,
-    "raw": 0.6943
+    "loss": 0.6931,
+    "raw": 0.6941
    },
    "apply": true
   },
   "football:HCP.corners": {
-   "n": 1279,
+   "n": 1299,
    "t": 0.05,
    "shift": 0,
    "loss": 0.6936,
-   "raw": 0.7496,
-   "house": 0.6938,
+   "raw": 0.7499,
+   "house": 0.6939,
    "holdout": {
-    "n": 384,
-    "loss": 0.6969,
-    "raw": 0.7681
+    "n": 390,
+    "loss": 0.697,
+    "raw": 0.7697
    },
    "apply": true
   },
@@ -207,44 +207,44 @@
    "apply": false
   },
   "football:OU.corners@h1": {
-   "n": 2939,
+   "n": 2980,
    "t": 0.05,
    "shift": -0.05,
-   "loss": 0.693,
+   "loss": 0.6931,
    "raw": 0.6977,
    "house": 0.6919,
    "holdout": {
-    "n": 882,
+    "n": 894,
     "loss": 0.6931,
-    "raw": 0.6968
+    "raw": 0.6969
    },
    "apply": true
   },
   "football:OU.shots": {
-   "n": 608,
+   "n": 611,
    "t": 0.2,
    "shift": 0.05,
-   "loss": 0.6919,
-   "raw": 0.7143,
+   "loss": 0.6921,
+   "raw": 0.7152,
    "house": 0.6946,
    "holdout": {
-    "n": 183,
-    "loss": 0.7086,
-    "raw": 0.7536
+    "n": 184,
+    "loss": 0.7085,
+    "raw": 0.7531
    },
    "apply": true
   },
   "football:OU.shots_on": {
-   "n": 609,
+   "n": 612,
    "t": 0.25,
    "shift": 0,
    "loss": 0.6915,
    "raw": 0.7048,
    "house": 0.6864,
    "holdout": {
-    "n": 183,
-    "loss": 0.6946,
-    "raw": 0.7126
+    "n": 184,
+    "loss": 0.696,
+    "raw": 0.7153
    },
    "apply": true
   }
