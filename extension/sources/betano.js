@@ -662,8 +662,10 @@ function mergeMarkets(lists) {
 
 // Todos los mercados de varios partidos, abriendo la página de cada uno.
 // urls: { clave: url del partido en Betano }. Devuelve { items: { clave: mercados }, notes }.
-export async function getEventMarkets({ urls = {}, waitMs = 15000, maxTabs = 12, pace = {} } = {}) {
+// mode 'clicks': solo el método de la página con pestañas (la verificación de la página web).
+export async function getEventMarkets({ urls = {}, waitMs = 15000, maxTabs = 12, pace = {}, mode = 'api' } = {}) {
   const items = {};
+  const via = {}; // por partido: 'api' o 'clicks'
   const notes = [];
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let n = 0;
@@ -673,7 +675,7 @@ export async function getEventMarkets({ urls = {}, waitMs = 15000, maxTabs = 12,
     if (n++) await sleep((pace.pauseMs ?? 900) + Math.random() * (pace.jitterMs ?? 700));
     // 1) El JSON del partido y de su pestaña "Todo", pedidos desde una pestaña de Betano.
     const path = new URL(url).pathname;
-    if (path.startsWith('/cuotas-de-partido/')) {
+    if (mode !== 'clicks' && path.startsWith('/cuotas-de-partido/')) {
       try {
         const api = await runInSiteTab(pageFor('football'), fetchEventInPage, [path, pace], { ownOnly: true });
         if (api?.ok) {
@@ -682,6 +684,7 @@ export async function getEventMarkets({ urls = {}, waitMs = 15000, maxTabs = 12,
           const markets = mergeMarkets((own.length ? own : events).map((e) => toBetanoOdds(e, url).markets));
           if (markets.length) {
             items[key] = markets;
+            via[key] = 'api';
             notes.push(`${key}: ${markets.length} mercados (API; pestañas: ${(api.read || []).join(', ') || 'ninguna'} de ${(api.tabs || []).join(', ') || '?'}${api.log?.length ? `; avisos: ${api.log.join(', ')}` : ''})`);
             continue;
           }
@@ -717,13 +720,14 @@ export async function getEventMarkets({ urls = {}, waitMs = 15000, maxTabs = 12,
       const size = (list) => list.reduce((n, e) => n + e.markets.length, 0);
       const group = [...byId.values()].sort((a, b) => size(b) - size(a))[0] || [];
       items[key] = mergeMarkets([...group, ...loose].map((e) => toBetanoOdds(e, url).markets));
+      via[key] = 'clicks';
       const seen = found.seen?.length ? `; sin pestañas de mercados, textos de la página: ${found.seen.join(' | ')}` : '';
       notes.push(`${key}: ${items[key].length} mercados (pestañas: ${(found.tabs || []).join(', ') || 'ninguna'}; respuestas: ${found.answers ?? '?'}${seen})${retried}`);
     } catch (e) {
       notes.push(`${key}: ${e.message}`);
     }
   }
-  return { mode: 'tab', items, notes };
+  return { mode: 'tab', items, via, notes };
 }
 
 const isNotFoundPage = (found) =>

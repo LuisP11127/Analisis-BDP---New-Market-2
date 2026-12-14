@@ -310,6 +310,7 @@ async function bookmakerOffers(events, sources, progress, { allMarkets = true, d
   // Prioridad: NBA/WNBA (jugadores ESPN + 1.er tiempo), básquet profesional con stats,
   // fútbol (córners, tarjetas, tiros, 1.er tiempo) y luego el resto (p. ej. NCAA).
   const full = {};
+  const via = {}; // por partido: 'api' (pedido directo) o 'clicks' (página con pestañas)
   const pageNotes = []; // por página: cuántos mercados leyó la extensión y qué pestañas pulsó
   const pageRank = (x) => {
     if (x.ev.sport === 'basketball' && basketballLeague(x.ev)) return 0;
@@ -325,9 +326,30 @@ async function bookmakerOffers(events, sources, progress, { allMarkets = true, d
     try {
       const r = await ext.call('betano', 'getEventMarkets', { urls: Object.fromEntries(chunk.map((x) => [x.ev.id, x.m.item.url])) }, { timeout: 360000 });
       Object.assign(full, r.items);
+      Object.assign(via, r.via || {});
       pageNotes.push(...(r.notes || []).slice(0, 4).map((n) => String(n).slice(0, 600)));
     } catch (e) {
       sources.betanoPages = { ok: false, error: e.message };
+    }
+  }
+  // Verificación: si la lectura por la API no trae algún mercado principal, se abre
+  // la página del partido y se pulsan sus pestañas (el método anterior) y se suman sus mercados.
+  const toVerify = withUrl
+    .filter((x) => via[x.ev.id] === 'api')
+    .map((x) => ({ ...x, missing: missingBetanoMarkets(x.ev, offersFromBetano(full[x.ev.id] || [], x.m.item, x.ev, x.m.swapped)) }))
+    .filter((x) => x.missing.length);
+  for (let i = 0; i < toVerify.length; i += 4) {
+    progress(`Betano: verificación por pestañas ${Math.min(i + 4, toVerify.length)} de ${toVerify.length}`, 0.8);
+    const chunk = toVerify.slice(i, i + 4);
+    try {
+      const r = await ext.call('betano', 'getEventMarkets', { urls: Object.fromEntries(chunk.map((x) => [x.ev.id, x.m.item.url])), mode: 'clicks' }, { timeout: 360000 });
+      for (const x of chunk) {
+        const before = full[x.ev.id]?.length || 0;
+        full[x.ev.id] = mergeBetanoMarkets(full[x.ev.id] || [], r.items?.[x.ev.id] || []);
+        pageNotes.push(`${x.ev.id}: verificación por pestañas (faltaba ${x.missing.join(', ')}): +${full[x.ev.id].length - before} mercados`);
+      }
+    } catch (e) {
+      pageNotes.push(`verificación por pestañas falló: ${String(e.message).slice(0, 120)}`);
     }
   }
   const stats = {};
@@ -350,6 +372,22 @@ async function bookmakerOffers(events, sources, progress, { allMarkets = true, d
       ...(bErrors.length ? { partial: bErrors } : {}),
     };
   return { offers, betano };
+}
+
+// Mercados principales que Betano suele tener por deporte: si la API no trae alguno,
+// se verifica abriendo la página del partido. En NBA/WNBA también los de jugador.
+const BETANO_CORE = { football: ['1X2', 'OU', 'BTTS'], basketball: ['ML', 'HCP', 'OU'] };
+export function missingBetanoMarkets(ev, offers) {
+  const have = new Set(offers.map((o) => String(o.market)));
+  const missing = (BETANO_CORE[ev.sport] || []).filter((id) => !have.has(id));
+  if (ev.sport === 'basketball' && basketballLeague(ev) && !offers.some((o) => /^OU\.pl_/.test(o.market))) missing.push('jugadores');
+  return missing;
+}
+// Suma a la lectura de la API los mercados de la lectura por pestañas que no tenía.
+// Por nombre: un mismo mercado con otras líneas no se duplica (se queda el de la API).
+export function mergeBetanoMarkets(a, b) {
+  const names = new Set(a.map((m) => m.name));
+  return [...a, ...b.filter((m) => !names.has(m.name))];
 }
 
 const PLAYER_GAMES = 10; // últimos partidos de cada jugador

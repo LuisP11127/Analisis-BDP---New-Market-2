@@ -378,11 +378,16 @@
           .map((e) => ({ eventId: `b${e.id}`, start: e.start, home: e.home.name, away: e.away.name, url: `https://www.betano.pe/cuotas-de-partido/x/${e.id}/`, markets: betanoMarkets(e).slice(0, 1) })),
       };
     },
-    'betano.getEventMarkets': ({ urls }) => ({
-      mode: 'tab',
-      items: Object.fromEntries(Object.entries(urls).map(([key, url]) => [key, betanoMarkets(byId.get(Number(url.match(/(\d+)\/$/)[1])))])),
-      notes: [],
-    }),
+    // Como la v0.6.4: lectura por la API; con mode 'clicks', la verificación por pestañas.
+    'betano.getEventMarkets': ({ urls, mode }) => {
+      if (mode === 'clicks') window.__BDP_MOCK_LOG__.push('betano.getEventMarkets:clicks');
+      return {
+        mode: 'tab',
+        items: Object.fromEntries(Object.entries(urls).map(([key, url]) => [key, betanoMarkets(byId.get(Number(url.match(/(\d+)\/$/)[1])))])),
+        via: Object.fromEntries(Object.keys(urls).map((key) => [key, mode === 'clicks' ? 'clicks' : 'api'])),
+        notes: [],
+      };
+    },
     // ESPN (NBA y WNBA): últimos partidos de cada jugador y estadísticas al terminar.
     'espn.getPlayerLogs': ({ home, away, start }) => ({ mode: 'direct', home: playerLogs(home, start), away: playerLogs(away, start) }),
     'espn.getBoxScore': ({ home }) => {

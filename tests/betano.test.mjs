@@ -192,3 +192,23 @@ test('Betano: pide el partido y su pestaña "Todo" por la API, con pausa y reint
     globalThis.window = prev.window;
   }
 });
+
+test('verificación por pestañas: qué mercados principales faltan y cómo se suman', async () => {
+  const { missingBetanoMarkets, mergeBetanoMarkets } = await import('../docs/js/analysis/engine.js');
+  const of = (...ids) => ids.map((market) => ({ market }));
+  const nba = { sport: 'basketball', tournament: { name: 'NBA' } };
+  const ncaa = { sport: 'basketball', tournament: { name: 'NCAA' } };
+  // NBA con solo el ganador (lo que pasaba con el Celtics–Wizards): faltan hándicap, total y jugadores.
+  assert.deepEqual(missingBetanoMarkets(nba, of('ML')), ['HCP', 'OU', 'jugadores']);
+  assert.deepEqual(missingBetanoMarkets(nba, of('ML', 'HCP', 'OU', 'OU:home', 'OU.pl_pts#Jayson Tatum')), []);
+  // Fuera de la NBA/WNBA no se exigen los de jugador; el total por equipo no cuenta como total.
+  assert.deepEqual(missingBetanoMarkets(ncaa, of('ML', 'HCP', 'OU')), []);
+  assert.deepEqual(missingBetanoMarkets(ncaa, of('ML', 'HCP', 'OU:home')), ['OU']);
+  assert.deepEqual(missingBetanoMarkets({ sport: 'football' }, of('1X2', 'OU')), ['BTTS']);
+  assert.deepEqual(missingBetanoMarkets({ sport: 'tennis' }, of()), []);
+  // Se suman solo los mercados que la API no tenía (por nombre, sin duplicar líneas).
+  const api = [{ name: 'Ganador', selections: [{ name: 'A' }, { name: 'B' }] }, { name: 'Hándicap', selections: [{ name: 'A -1.5' }] }];
+  const clicks = [{ name: 'Hándicap', selections: [{ name: 'A -2.5' }] }, { name: 'Total de Puntos', selections: [{ name: 'Más de 212.5' }] }];
+  assert.deepEqual(mergeBetanoMarkets(api, clicks).map((m) => m.name), ['Ganador', 'Hándicap', 'Total de Puntos']);
+  assert.equal(mergeBetanoMarkets(api, clicks)[1].selections[0].name, 'A -1.5');
+});
