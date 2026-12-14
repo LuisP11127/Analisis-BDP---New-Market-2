@@ -57,11 +57,58 @@ const norm = (s = '') =>
 
 const priceOf = (s) => Number(s.price ?? s.odds ?? s.decimalOdds);
 
-function isEvent(o) {
-  return Array.isArray(o.markets) && o.markets.some((m) => Array.isArray(m?.selections) && m.selections.some((s) => priceOf(s) > 1));
+// Betano guarda varias líneas de un mercado en una tabla: el mercado llega con
+// selections:[] y sus líneas en tableLayout.rows[].groupSelections[].selections
+// (Hándicap -31.5 ... -10.5 ..., Total de Puntos 193.5 ... 212.5 ...). En los de
+// jugador cada fila es un jugador (rows[].title) aunque el nombre del mercado
+// nombre a uno solo ("Total de Puntos [Will Riley]"): se arma uno por fila. Las "Líneas de juego"
+// (Ganador / Hándicap / Total que se ven arriba) van aparte, en sixPackLayout.
+const rowSelections = (row) => (row?.groupSelections || []).flatMap((g) => (Array.isArray(g?.selections) ? g.selections : []));
+const isPlayerTable = (t) => (t.rows || []).some((r) => r?.participantId != null || r?.groupId != null);
+
+export function expandBetanoMarkets(e) {
+  const out = [];
+  for (const m of Array.isArray(e?.markets) ? e.markets : []) {
+    if (!m || typeof m !== 'object') continue;
+    const t = m.tableLayout;
+    if (t && Array.isArray(t.rows) && t.rows.length) {
+      if (isPlayerTable(t)) {
+        for (const row of t.rows) {
+          const who = String(row?.title || '').trim();
+          if (!who) continue;
+          // "Total de Puntos Jayson Tatum": el formato que reconoce el análisis (sin corchetes, que
+          // en el nombre se leerían como el total del partido).
+          const name = `${String(m.name || t.title || '').replace(/\s*\[[^\]]*\]\s*/g, ' ').trim()} ${who}`;
+          out.push({ ...m, tableLayout: undefined, id: row.rowId ?? m.id, name, selections: rowSelections(row) });
+        }
+      } else {
+        out.push({ ...m, tableLayout: undefined, selections: [...(m.selections || []), ...t.rows.flatMap(rowSelections)] });
+      }
+    } else {
+      out.push(m);
+    }
+  }
+  // Líneas de juego: el Ganador que se ve en pantalla reemplaza al de la lista (misma apuesta,
+  // la cuota mostrada); el hándicap y el total ya vienen en la tabla de su mercado.
+  for (const col of e?.sixPackLayout?.columns || []) {
+    if (!Array.isArray(col?.selections) || !col.selections.length) continue;
+    const same = out.findIndex((m) => norm(m.name) === norm(col.name));
+    if (same < 0) out.push(col);
+    else if (!out[same].selections?.length || out[same].selections.length === col.selections.length) {
+      const lines = (out[same].selections || []).some((x) => Number(x.handicap));
+      if (!lines) out[same] = { ...out[same], selections: col.selections };
+    }
+  }
+  return out;
 }
 
-function toOdds(e, page, fallbackLeague = null) {
+function isEvent(o) {
+  if (!o || typeof o !== 'object' || !Array.isArray(o.markets)) return false;
+  if (!o.markets.some((m) => m && typeof m === 'object')) return false;
+  return expandBetanoMarkets(o).some((m) => Array.isArray(m?.selections) && m.selections.some((s) => priceOf(s) > 1));
+}
+
+export function toBetanoOdds(e, page, fallbackLeague = null) {
   const names = (e.participants || []).map((p) => p.name).filter(Boolean);
   const [home, away] = names.length >= 2 ? names : String(e.name || e.shortName || '').split(/\s+-\s+|\s+vs\.?\s+/i);
   return {
@@ -73,7 +120,7 @@ function toOdds(e, page, fallbackLeague = null) {
     home: home || '',
     away: away || '',
     url: e.url ? new URL(e.url, page).href : null,
-    markets: e.markets
+    markets: expandBetanoMarkets(e)
       .filter((m) => Array.isArray(m?.selections))
       .map((m) => ({
         name: m.name || m.type || '',
@@ -85,6 +132,8 @@ function toOdds(e, page, fallbackLeague = null) {
             const line = raw != null && raw !== '' && Number.isFinite(Number(raw)) ? Number(raw) : null;
             return { name: s.name || s.fullName || '', price: priceOf(s), ...(line != null ? { line } : {}) };
           })
+          // Los de jugador y de cuartos llegan suspendidos horas antes del partido: se
+          // leen igual (la cuota es la que Betano mostrará al reabrirlos).
           .filter((s) => s.price > 1),
       }))
       .filter((m) => m.selections.length > 0),
@@ -423,6 +472,7 @@ async function fetchLeaguesInPage(paths) {
       return null;
     }
   };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   async function worker() {
     while (next < paths.length) {
       const p = paths[next++];
@@ -434,9 +484,17 @@ async function fetchLeaguesInPage(paths) {
           break;
         }
       }
+      // En básquet la vista por defecto de la liga ("Populares") no trae todos los partidos:
+      // la pestaña "Partidos" (?bt=mainmarkets) sí. Se pide también cuando la liga la ofrece.
+      if (out[p] && JSON.stringify(out[p].data?.data?.parentMarkets ?? '').includes('mainmarkets')) {
+        await sleep(400 + Math.random() * 500);
+        const more = await getJson(`/api${p}?bt=mainmarkets&req=la,s,stnf,c,mb`);
+        if (more) out[p] = { via: `${out[p].via} + mainmarkets`, data: [out[p].data, more] };
+      }
+      await sleep(400 + Math.random() * 500); // sin pedir todo de golpe
     }
   }
-  await Promise.all(Array.from({ length: Math.min(4, paths.length) }, worker));
+  await Promise.all(Array.from({ length: Math.min(3, paths.length) }, worker));
   return out;
 }
 
@@ -537,6 +595,61 @@ export async function collectEventInPage(waitMs, maxTabs, tabSrc, notTabSrc, pac
   return { title: document.title, url: location.href, tabs: clicked, seen: tabs.length ? [] : seen, answers: answers(), sources };
 }
 
+// Corre dentro de la pestaña de Betano: pide el JSON del partido y el de sus
+// pestañas de mercados (/api/cuotas-de-partido/<slug>/<id>/?bt=<pestaña>), como
+// hace la web al pulsarlas, con una pausa entre pedidos. Si existe la pestaña
+// "Todo" basta con ella; si no, se piden todas. A veces el primer pedido responde
+// {"errorCode":302}: se reintenta.
+export async function fetchEventInPage(path, pace = {}) {
+  const { pauseMs = 900, jitterMs = 700, timeoutMs = 15000 } = pace;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const pause = () => sleep(pauseMs + Math.random() * jitterMs);
+  const extra = window.__bdpHook ? { ...window.__bdpHook.headers } : {};
+  const log = [];
+  const getJson = async (url) => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt) await pause();
+      try {
+        const resp = await fetch(url, { headers: { accept: 'application/json, text/plain, */*', ...extra }, credentials: 'include', signal: AbortSignal.timeout(timeoutMs) });
+        if (resp.status === 429 || resp.status === 403) {
+          log.push(`${resp.status}`);
+          return null; // la casa pide frenar: no se insiste
+        }
+        const text = await resp.text();
+        if (!resp.ok || !/^\s*[[{]/.test(text)) {
+          log.push(`${resp.status}`);
+          continue;
+        }
+        const json = JSON.parse(text);
+        if (json?.errorCode && !json?.data) {
+          log.push(`errorCode ${json.errorCode}`);
+          continue;
+        }
+        return json;
+      } catch (e) {
+        log.push(String(e?.name || e).slice(0, 40));
+      }
+    }
+    return null;
+  };
+  const first = await getJson(`/api${path}?req=la,s,stnf,c,mb`);
+  if (!first?.data) return { ok: false, log, sources: [] };
+  const sources = [{ via: `api ${path}`, data: first }];
+  const tabs = (Array.isArray(first.data.markets) ? first.data.markets : []).filter((t) => t && t.id != null && t.name);
+  const all = tabs.find((t) => t.type === 'all' || /^todos?$/i.test(String(t.name).trim()));
+  const wanted = all ? [all] : tabs.filter((t) => !t.selected);
+  const read = [];
+  for (const t of wanted.slice(0, 14)) {
+    await pause();
+    const json = await getJson(`/api${path}?bt=${encodeURIComponent(t.id)}&req=s,stnf,c,mb`);
+    if (json?.data) {
+      sources.push({ via: `api ${path}?bt=${t.id}`, data: json });
+      read.push(t.name);
+    }
+  }
+  return { ok: true, tabs: tabs.map((t) => t.name), read, log, sources };
+}
+
 // Une los mercados de un mismo partido que llegan por varias vías.
 function mergeMarkets(lists) {
   const byKey = new Map();
@@ -549,11 +662,39 @@ function mergeMarkets(lists) {
 
 // Todos los mercados de varios partidos, abriendo la página de cada uno.
 // urls: { clave: url del partido en Betano }. Devuelve { items: { clave: mercados }, notes }.
-export async function getEventMarkets({ urls = {}, waitMs = 15000, maxTabs = 12 } = {}) {
+// mode 'clicks': solo el método de la página con pestañas (la verificación de la página web).
+export async function getEventMarkets({ urls = {}, waitMs = 15000, maxTabs = 12, pace = {}, mode = 'api' } = {}) {
   const items = {};
+  const via = {}; // por partido: 'api' o 'clicks'
   const notes = [];
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  let n = 0;
   for (const [key, url] of Object.entries(urls)) {
     if (!url || !url.startsWith(BASE)) continue;
+    // Pausa entre partidos para no pedir todo de golpe.
+    if (n++) await sleep((pace.pauseMs ?? 900) + Math.random() * (pace.jitterMs ?? 700));
+    // 1) El JSON del partido y de su pestaña "Todo", pedidos desde una pestaña de Betano.
+    const path = new URL(url).pathname;
+    if (mode !== 'clicks' && path.startsWith('/cuotas-de-partido/')) {
+      try {
+        const api = await runInSiteTab(pageFor('football'), fetchEventInPage, [path, pace], { ownOnly: true });
+        if (api?.ok) {
+          const events = api.sources.flatMap((src) => findAll(src.data, isEvent));
+          const own = events.filter((e) => e.id == null || String(e.id) === path.split('/').filter(Boolean).at(-1));
+          const markets = mergeMarkets((own.length ? own : events).map((e) => toBetanoOdds(e, url).markets));
+          if (markets.length) {
+            items[key] = markets;
+            via[key] = 'api';
+            notes.push(`${key}: ${markets.length} mercados (API; pestañas: ${(api.read || []).join(', ') || 'ninguna'} de ${(api.tabs || []).join(', ') || '?'}${api.log?.length ? `; avisos: ${api.log.join(', ')}` : ''})`);
+            continue;
+          }
+        }
+        notes.push(`${key}: API sin mercados (${(api?.log || []).join(', ') || 'sin respuesta'}); se abre la página`);
+      } catch (e) {
+        notes.push(`${key}: API falló (${String(e.message).slice(0, 80)}); se abre la página`);
+      }
+    }
+    // 2) Respaldo: abrir la página del partido y pulsar sus pestañas.
     try {
       const read = (tabs) => runInSiteTab(url, collectEventInPage, [waitMs, tabs, MARKET_TAB.source, NOT_MARKET_TAB.source], { ownOnly: true, navigate: true });
       // Si una pestaña lleva a otra página, la lectura se corta: se vuelve a leer sin pulsar pestañas.
@@ -578,14 +719,15 @@ export async function getEventMarkets({ urls = {}, waitMs = 15000, maxTabs = 12 
       }
       const size = (list) => list.reduce((n, e) => n + e.markets.length, 0);
       const group = [...byId.values()].sort((a, b) => size(b) - size(a))[0] || [];
-      items[key] = mergeMarkets([...group, ...loose].map((e) => toOdds(e, url).markets));
+      items[key] = mergeMarkets([...group, ...loose].map((e) => toBetanoOdds(e, url).markets));
+      via[key] = 'clicks';
       const seen = found.seen?.length ? `; sin pestañas de mercados, textos de la página: ${found.seen.join(' | ')}` : '';
       notes.push(`${key}: ${items[key].length} mercados (pestañas: ${(found.tabs || []).join(', ') || 'ninguna'}; respuestas: ${found.answers ?? '?'}${seen})${retried}`);
     } catch (e) {
       notes.push(`${key}: ${e.message}`);
     }
   }
-  return { mode: 'tab', items, notes };
+  return { mode: 'tab', items, via, notes };
 }
 
 const isNotFoundPage = (found) =>
@@ -610,7 +752,7 @@ export async function getOdds({ sport = 'football', targets = [], budgetMs = 150
   const addRawEvents = (list, basePage, fallbackLeague = null) => {
     let added = 0;
     for (const e of list) {
-      const item = toOdds(e, basePage, fallbackLeague);
+      const item = toBetanoOdds(e, basePage, fallbackLeague);
       const key = item.eventId || `${item.home}|${item.away}|${item.start}`;
       const prev = events.get(key);
       if (!prev || item.markets.length > prev.markets.length) {

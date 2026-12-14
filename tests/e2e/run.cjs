@@ -1123,6 +1123,8 @@ async function betanoTabs(browser) {
     check('Betano emparejada aunque falle en otros deportes', /Betano · \d+ partidos/.test(summary), summary.match(/Betano[^A-Z]*/)?.[0]);
     const log = await page.evaluate(() => window.__BDP_MOCK_LOG__);
     check('abre la página de cada partido de Betano (todos los mercados)', log.includes('betano.getEventMarkets'));
+    // Algunos partidos del simulador no traen todos los mercados principales: se verifican por pestañas.
+    check('verifica por pestañas los partidos de Betano a los que les falta un mercado principal', log.includes('betano.getEventMarkets:clicks'));
     check('suma las estadísticas de equipo de Flashscore a los partidos de Sofascore', log.includes('flashscore.getTeamFeeds') && /Flashscore · \d+ partidos/.test(summary), summary.match(/Flashscore[^A-Z]*/)?.[0]);
     // Filas de entrenamiento guardadas en el navegador: solo los mercados de la lista.
     const rowMarkets = await page.evaluate(async () => {

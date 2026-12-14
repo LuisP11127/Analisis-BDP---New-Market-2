@@ -1,0 +1,71 @@
+{
+  "_nota": "Recorte de la respuesta real de Betano Perú (14/12/2026) para Boston Celtics - Washington Wizards, leída desde Perú: /api/cuotas-de-partido/boston-celtics-washington-wizards/96504936/?req=la,s,stnf,c,mb. Las tablas se recortaron a pocas filas.",
+  "data": {
+    "markets": [
+      { "id": "0", "name": "Populares", "type": "popular", "selected": true },
+      { "id": "1", "name": "Jugadores", "type": "players" },
+      { "id": "2", "name": "Apuestas Rápidas", "type": "quickbets" },
+      { "id": "3", "name": "Mercados de Cuartos", "type": "quartermarkets" },
+      { "id": "4", "name": "Totales", "type": "totals" },
+      { "id": "5", "name": "Especiales", "type": "specials" },
+      { "id": "6", "name": "Todo", "type": "all" }
+    ],
+    "event": {
+      "id": "96504936",
+      "name": "Boston Celtics - Washington Wizards",
+      "startTime": 1797294600000,
+      "url": "/cuotas-de-partido/boston-celtics-washington-wizards/96504936/",
+      "leagueName": "NBA",
+      "regionName": "EE. UU.",
+      "participants": [{ "name": "Boston Celtics", "id": "114153" }, { "name": "Washington Wizards", "id": "114759" }],
+      "sixPackLayout": {
+        "header": [{ "id": "3114355587", "name": "Ganador" }, { "id": "3115722626", "name": "Hándicap" }, { "id": "3115722586", "name": "Total" }],
+        "columns": [
+          { "id": "3114355587", "name": "Ganador", "type": "H2H1", "handicap": 0, "hasZeroRake": true, "selections": [
+            { "id": "11018245926", "name": "Boston Celtics", "fullName": "Boston Celtics", "shortName": "", "price": 1.22, "handicap": 0 },
+            { "id": "11018245927", "name": "Washington Wizards", "fullName": "Washington Wizards", "shortName": "", "price": 4.75, "handicap": 0 } ] },
+          { "id": "3115722626", "name": "Hándicap", "type": "FHOT", "handicap": 0, "selections": [
+            { "id": "11023404163", "name": "Boston Celtics -10.5", "fullName": "Boston Celtics", "shortName": "-10.5", "price": 1.88, "handicap": -10.5 },
+            { "id": "11023404164", "name": "Washington Wizards +10.5", "fullName": "Washington Wizards", "shortName": "+10.5", "price": 1.93, "handicap": 10.5 } ] },
+          { "id": "3115722586", "name": "Total de Puntos", "type": "FTPO", "handicap": 0, "selections": [
+            { "id": "11023404083", "name": "Más de 212.5", "fullName": "Más de", "shortName": "↑ 212.5", "price": 1.9, "handicap": 212.5 },
+            { "id": "11023404084", "name": "Menos 212.5", "fullName": "Menos", "shortName": "↓ 212.5", "price": 1.9, "handicap": 212.5 } ] }
+        ],
+        "expanded": true, "zerorake": true
+      },
+      "markets": [
+        { "id": "3092845984", "name": "Ganador", "type": "H2HT", "handicap": 0, "selections": [
+          { "id": "10934273020", "name": "Boston Celtics", "price": 1.2, "handicap": 0 },
+          { "id": "10934273021", "name": "Washington Wizards", "price": 4.2, "handicap": 0 } ] },
+        { "id": "3115722665", "name": "Hándicap", "type": "FHOT", "handicap": -31.5, "selections": [], "tableLayout": { "layoutType": 6, "title": "Hándicap", "id": "3115722665", "groups": [], "rows": [
+          { "rowId": "3115722665", "groupSelections": [{ "handicap": 0, "selections": [
+            { "id": "11023404241", "name": "Boston Celtics -31.5", "shortName": "-31.5", "price": 8.75, "handicap": -31.5 },
+            { "id": "11023404242", "name": "Washington Wizards +31.5", "shortName": "+31.5", "price": 1.03, "handicap": 31.5 } ] }] },
+          { "rowId": "3115722626", "groupSelections": [{ "handicap": 0, "shouldTreatAsBalanced": true, "selections": [
+            { "id": "11023404163", "name": "Boston Celtics -10.5", "shortName": "-10.5", "price": 1.88, "handicap": -10.5 },
+            { "id": "11023404164", "name": "Washington Wizards +10.5", "shortName": "+10.5", "price": 1.93, "handicap": 10.5 } ] }] } ] } },
+        { "id": "3115722624", "name": "Total de Puntos", "type": "FTPO", "handicap": 193.5, "selections": [], "tableLayout": { "layoutType": 6, "title": "Total de Puntos", "id": "3115722624", "groups": [], "rows": [
+          { "title": "193.5", "rowId": "3115722624", "groupSelections": [{ "handicap": 0, "selections": [
+            { "id": "11023404159", "name": "Más de 193.5", "price": 1.14, "handicap": 193.5 },
+            { "id": "11023404160", "name": "Menos 193.5", "price": 4.9, "handicap": 193.5 } ] }] },
+          { "title": "212.5", "rowId": "3115722586", "groupSelections": [{ "handicap": 0, "shouldTreatAsBalanced": true, "selections": [
+            { "id": "11023404083", "name": "Más de 212.5", "price": 1.9, "handicap": 212.5 },
+            { "id": "11023404084", "name": "Menos 212.5", "price": 1.9, "handicap": 212.5 } ] }] } ] } },
+        { "id": "3115722534", "name": "Total de Puntos Boston Celtics", "type": "OUHO", "handicap": 111.5, "selections": [
+          { "id": "11023403974", "name": "Más de 111.5", "price": 1.83, "handicap": 111.5, "shouldTreatAsBalanced": true },
+          { "id": "11023403975", "name": "Menos 111.5", "price": 1.87, "handicap": 111.5, "shouldTreatAsBalanced": true } ] },
+        { "id": "3115865971", "name": "1er Periodo - Total de Puntos [Will Riley]", "type": "5011", "suspended": true, "handicap": 0.5, "selections": [], "tableLayout": { "layoutType": 3, "title": "Puntos 1er Periodo", "id": "3115865971", "groups": [{ "id": "114153", "title": "Boston Celtics" }, { "id": "114759", "title": "Washington Wizards" }], "rows": [
+          { "groupId": "114153", "title": "Jayson Tatum", "rowId": "3115864756", "participantId": "19056578", "groupSelections": [{ "handicap": 7.5, "line": "7.5", "selections": [
+            { "id": "11024007798", "name": "Más de 7.5", "price": 1.72, "suspended": true, "handicap": 7.5 },
+            { "id": "11024007799", "name": "Menos 7.5", "price": 2.02, "suspended": true, "handicap": 7.5 } ] }] } ] } },
+        { "id": "3115868816", "name": "Total de Puntos [Jordan Walsh]", "type": "X025", "handicap": 0.5, "selections": [], "tableLayout": { "layoutType": 3, "title": "Puntos", "id": "3115868816", "groups": [{ "id": "114153", "title": "Boston Celtics" }], "rows": [
+          { "groupId": "114153", "title": "Jayson Tatum", "rowId": "3115864701", "participantId": "19056578", "groupSelections": [{ "handicap": 27.5, "line": "27.5", "selections": [
+            { "id": "1", "name": "Más de 27.5", "price": 1.85, "handicap": 27.5 },
+            { "id": "2", "name": "Menos 27.5", "price": 1.85, "handicap": 27.5 } ] }] },
+          { "groupId": "114153", "title": "Jordan Walsh", "rowId": "3115868816", "participantId": "19300000", "groupSelections": [{ "handicap": 6.5, "line": "6.5", "selections": [
+            { "id": "3", "name": "Más de 6.5", "price": 1.9, "handicap": 6.5 },
+            { "id": "4", "name": "Menos 6.5", "price": 1.8, "handicap": 6.5 } ] }] } ] } }
+      ]
+    }
+  }
+}

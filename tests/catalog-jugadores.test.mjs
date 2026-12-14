@@ -65,6 +65,7 @@ test('nombres reales de Betano: el jugador antes o después de la estadística',
     ['Total de Robos y Tapones Derrick White', 'pl_sb', 'Derrick White'],
     ['Total de Puntos + Rebotes + Asistencias Derrick White', 'pl_pra', 'Derrick White'],
     ['Triples anotados Derrick White', 'pl_3pm', 'Derrick White'],
+    ['Total de goles de campo anotados Jayson Tatum', 'pl_fgm', 'Jayson Tatum'], // Betano NBA, dic. 2026
   ];
   for (const [name, code, who] of cases) {
     const r = parse(name);
@@ -334,4 +335,12 @@ test('identificador, clave, etiqueta, familia y equipos al revés', () => {
   // Con los equipos al revés la selección de jugador no cambia.
   const x = swapSelection(spec, 'over', 24.5);
   assert.deepEqual(x, { spec, sel: 'over', line: 24.5 });
+});
+
+test('Betano: combinadas con tapones y faltas no se leen como puntos (no se modelan)', () => {
+  for (const name of [
+    'Total de Puntos y Bloques Jayson Tatum',
+    'Total de Total de Puntos, Rebotes y Bloques Jayson Tatum',
+    'Faltas personales cometidas Jayson Tatum',
+  ]) assert.equal(parse(name)?.unsupported, 'player', name);
 });
