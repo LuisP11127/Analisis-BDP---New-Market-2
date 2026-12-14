@@ -375,12 +375,24 @@ async function bookmakerOffers(events, sources, progress, { allMarkets = true, d
 }
 
 // Mercados principales que Betano suele tener por deporte: si la API no trae alguno,
-// se verifica abriendo la página del partido. En NBA/WNBA también los de jugador.
+// se verifica abriendo la página del partido. Cuenta solo la línea principal: una línea
+// con sus dos lados (Más y Menos, local y visitante), no una escalera de un solo lado.
+// En NBA/WNBA también los 8 de jugador que más usa el análisis (al menos un jugador cada uno).
 const BETANO_CORE = { football: ['1X2', 'OU', 'BTTS'], basketball: ['ML', 'HCP', 'OU'] };
+const BETANO_PLAYER_CORE = ['pl_pts', 'pl_reb', 'pl_ast', 'pl_3pm', 'pl_pra', 'pl_pr', 'pl_pa', 'pl_ra'];
 export function missingBetanoMarkets(ev, offers) {
-  const have = new Set(offers.map((o) => String(o.market)));
-  const missing = (BETANO_CORE[ev.sport] || []).filter((id) => !have.has(id));
-  if (ev.sport === 'basketball' && basketballLeague(ev) && !offers.some((o) => /^OU\.pl_/.test(o.market))) missing.push('jugadores');
+  const sides = new Map(); // "mercado|línea" -> lados
+  for (const o of offers) {
+    const k = `${o.market}|${o.line ?? ''}`;
+    sides.set(k, (sides.get(k) || new Set()).add(o.sel));
+  }
+  const main = new Set();
+  for (const [k, set] of sides) if (set.size >= 2) main.add(k.slice(0, k.lastIndexOf('|')));
+  const missing = (BETANO_CORE[ev.sport] || []).filter((id) => !main.has(id));
+  if (ev.sport === 'basketball' && basketballLeague(ev)) {
+    const stats = new Set([...main].map((id) => id.match(/^OU\.(pl_[a-z0-9]+)#/)?.[1]).filter(Boolean));
+    missing.push(...BETANO_PLAYER_CORE.filter((st) => !stats.has(st)).map((st) => `jugadores ${st.slice(3)}`));
+  }
   return missing;
 }
 // Suma a la lectura de la API los mercados de la lectura por pestañas que no tenía.

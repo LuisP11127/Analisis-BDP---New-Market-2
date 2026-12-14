@@ -195,12 +195,22 @@ test('Betano: pide el partido y su pestaña "Todo" por la API, con pausa y reint
 
 test('verificación por pestañas: qué mercados principales faltan y cómo se suman', async () => {
   const { missingBetanoMarkets, mergeBetanoMarkets } = await import('../docs/js/analysis/engine.js');
-  const of = (...ids) => ids.map((market) => ({ market }));
+  // Cada mercado con sus dos lados en la misma línea (línea principal).
+  const two = { ML: ['home', 'away'], '1X2': ['home', 'away'], BTTS: ['yes', 'no'] };
+  const of = (...ids) => ids.flatMap((market) => (two[market.split('#')[0]] || ['over', 'under']).map((sel) => ({ market, sel, line: two[market] ? null : 10.5 })));
+  const players = ['pts', 'reb', 'ast', '3pm', 'pra', 'pr', 'pa', 'ra'].map((st) => `OU.pl_${st}#Jayson Tatum`);
   const nba = { sport: 'basketball', tournament: { name: 'NBA' } };
   const ncaa = { sport: 'basketball', tournament: { name: 'NCAA' } };
-  // NBA con solo el ganador (lo que pasaba con el Celtics–Wizards): faltan hándicap, total y jugadores.
-  assert.deepEqual(missingBetanoMarkets(nba, of('ML')), ['HCP', 'OU', 'jugadores']);
-  assert.deepEqual(missingBetanoMarkets(nba, of('ML', 'HCP', 'OU', 'OU:home', 'OU.pl_pts#Jayson Tatum')), []);
+  // NBA con solo el ganador (lo que pasaba con el Celtics–Wizards): faltan hándicap, total y los 8 de jugador.
+  assert.deepEqual(missingBetanoMarkets(nba, of('ML')), ['HCP', 'OU', ...['pts', 'reb', 'ast', '3pm', 'pra', 'pr', 'pa', 'ra'].map((st) => `jugadores ${st}`)]);
+  assert.deepEqual(missingBetanoMarkets(nba, of('ML', 'HCP', 'OU', 'OU:home', ...players)), []);
+  // Un solo mercado de jugador ya no basta: faltan los otros 7.
+  assert.equal(missingBetanoMarkets(nba, of('ML', 'HCP', 'OU', players[0])).length, 7);
+  // Una escalera de un solo lado ("25+ puntos") no es la línea principal.
+  const ladder = [...of('ML', 'HCP', 'OU', ...players.slice(1)), { market: players[0], sel: 'over', line: 24.5 }, { market: players[0], sel: 'over', line: 29.5 }];
+  assert.deepEqual(missingBetanoMarkets(nba, ladder), ['jugadores pts']);
+  // Los dos lados en líneas distintas tampoco cuentan.
+  assert.deepEqual(missingBetanoMarkets(ncaa, [...of('ML', 'HCP'), { market: 'OU', sel: 'over', line: 160.5 }, { market: 'OU', sel: 'under', line: 166.5 }]), ['OU']);
   // Fuera de la NBA/WNBA no se exigen los de jugador; el total por equipo no cuenta como total.
   assert.deepEqual(missingBetanoMarkets(ncaa, of('ML', 'HCP', 'OU')), []);
   assert.deepEqual(missingBetanoMarkets(ncaa, of('ML', 'HCP', 'OU:home')), ['OU']);
