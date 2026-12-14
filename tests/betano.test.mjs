@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { extractBetanoLeagues, MARKET_TAB, NOT_MARKET_TAB, PATHS, selectBetanoLeagues } from '../extension/sources/betano.js';
+import { expandBetanoMarkets, extractBetanoLeagues, fetchEventInPage, MARKET_TAB, NOT_MARKET_TAB, PATHS, selectBetanoLeagues, toBetanoOdds } from '../extension/sources/betano.js';
 import { stateOf } from '../extension/sources/flashscore.js';
 
 const isMarketTab = (t) => MARKET_TAB.test(t) && !NOT_MARKET_TAB.test(t);
@@ -123,4 +123,72 @@ test('Flashscore: detecta partidos interrumpidos en reanudación (AC=45)', () =>
   // Reanudado y terminado (o en juego): manda el estado general, para que se liquide.
   assert.equal(stateOf({ AB: '3', AC: '3', AM: 'Inicialmente suspendido tras 24 minutos de juego.' }), 'finalizado');
   assert.equal(stateOf({ AB: '2', AC: '45' }), 'en_vivo');
+});
+
+// Respuesta real de Betano Perú (14/12) para un partido NBA: el hándicap y el total
+// llegan con selections:[] y sus líneas en una tabla; las "Líneas de juego" van en sixPackLayout.
+test('Betano NBA: lee las líneas de juego, las tablas de hándicap/total y los mercados de jugador', async () => {
+  const fs = await import('node:fs');
+  const raw = JSON.parse(fs.readFileSync(new URL('./fixtures/betano-nba-2026-12-14.json', import.meta.url)));
+  const ev = raw.data.event;
+  const byName = Object.fromEntries(expandBetanoMarkets(ev).map((m) => [m.name, m]));
+  // Ganador: la cuota que se ve en pantalla (1.22 / 4.75), no la de la lista (1.20 / 4.20).
+  assert.deepEqual(byName.Ganador.selections.map((s) => s.price), [1.22, 4.75]);
+  // Hándicap y Total: todas las líneas de la tabla, con la principal (-10.5 y 212.5).
+  assert.ok(byName['Hándicap'].selections.some((s) => s.handicap === -10.5 && s.price === 1.88));
+  assert.ok(byName['Hándicap'].selections.some((s) => s.handicap === -31.5));
+  assert.ok(byName['Total de Puntos'].selections.some((s) => s.handicap === 212.5 && s.price === 1.9));
+  // Jugadores: una fila por jugador, con su nombre (aunque el mercado nombre a otro).
+  assert.ok(byName['Total de Puntos Jayson Tatum']);
+  assert.equal(byName['Total de Puntos Jordan Walsh'].selections[0].handicap, 6.5);
+
+  const markets = toBetanoOdds(ev, 'https://www.betano.pe/').markets;
+  const names = markets.map((m) => m.name);
+  assert.ok(names.includes('Hándicap') && names.includes('Total de Puntos') && names.includes('Total de Puntos Boston Celtics'));
+  const total = markets.find((m) => m.name === 'Total de Puntos');
+  assert.ok(total.selections.some((s) => s.name === 'Más de 212.5' && s.line === 212.5 && s.price === 1.9));
+  // Los de jugador quedan como Más/Menos del jugador, no del total del partido.
+  const { offersFromBetano } = await import('../docs/js/analysis/markets.js');
+  const offers = offersFromBetano(markets, { home: 'Boston Celtics', away: 'Washington Wizards' }, { sport: 'basketball', home: { name: 'Boston Celtics' }, away: { name: 'Washington Wizards' } });
+  assert.ok(offers.some((o) => o.market === 'HCP' && o.line === -10.5 && o.price === 1.88));
+  assert.ok(offers.some((o) => o.market === 'OU' && o.sel === 'over' && o.line === 212.5));
+  assert.equal(offers.some((o) => o.market === 'OU' && o.line === 27.5), false);
+  assert.ok(offers.some((o) => /^OU\.pl_/.test(o.market) && o.line === 27.5));
+  // Suspendidos horas antes del partido (1er periodo, jugadores): se leen igual.
+  assert.ok(names.includes('1er Periodo - Total de Puntos Jayson Tatum'));
+});
+
+test('Betano: pide el partido y su pestaña "Todo" por la API, con pausa y reintento ante errorCode 302', async () => {
+  const fs = await import('node:fs');
+  const raw = JSON.parse(fs.readFileSync(new URL('./fixtures/betano-nba-2026-12-14.json', import.meta.url)));
+  const asked = [];
+  let first = true;
+  const prev = { fetch: globalThis.fetch, window: globalThis.window };
+  globalThis.window = {};
+  globalThis.fetch = async (url) => {
+    asked.push(url);
+    let body = raw;
+    if (first) {
+      first = false;
+      body = { errors: [], errorCode: 302 };
+    } else if (url.includes('bt=6')) {
+      body = { data: { event: { id: '96504936', markets: [{ id: '9', name: 'Total de Puntos - Impar/Par', type: 'OEOT', selections: [{ name: 'Impar', price: 1.87 }, { name: 'Par', price: 1.93 }] }] } } };
+    }
+    return { status: 200, ok: true, text: async () => JSON.stringify(body) };
+  };
+  try {
+    const r = await fetchEventInPage('/cuotas-de-partido/boston-celtics-washington-wizards/96504936/', { pauseMs: 1, jitterMs: 1 });
+    assert.equal(r.ok, true);
+    assert.deepEqual(r.read, ['Todo']);
+    // 302 → reintento; luego solo la pestaña "Todo" (no las 7).
+    assert.deepEqual(asked, [
+      '/api/cuotas-de-partido/boston-celtics-washington-wizards/96504936/?req=la,s,stnf,c,mb',
+      '/api/cuotas-de-partido/boston-celtics-washington-wizards/96504936/?req=la,s,stnf,c,mb',
+      '/api/cuotas-de-partido/boston-celtics-washington-wizards/96504936/?bt=6&req=s,stnf,c,mb',
+    ]);
+    assert.equal(r.sources.length, 2);
+  } finally {
+    globalThis.fetch = prev.fetch;
+    globalThis.window = prev.window;
+  }
 });

@@ -343,7 +343,7 @@ const PL_SHOT = '(?:tiros?|lanzamientos?|canastas?)';
 const PL_THREES = `(?:${PL_SHOT} de (?:tres|3)(?: puntos)?|triples)`; // "triple" solo no: "Triple-double"
 const PL_TWOS = `${PL_SHOT} de (?:dos|2)(?: puntos)?`;
 const PL_FREE = '(?:tiros?|lanzamientos?) libres?';
-const PL_FIELD = `${PL_SHOT} de campo`;
+const PL_FIELD = `(?:${PL_SHOT}|goles|canastas) de campo`; // Betano: "Total de goles de campo anotados"
 // Intentados ("tiros de 3 puntos intentados", "intentos de triples"); anotados ("triples anotados" o solo "triples").
 const plAttempts = (shot) => `${shot}(?:\\s+totales)?\\s+(?:intentad[oa]s|lanzad[oa]s|intentos)|intentos? de\\s+${shot}`;
 const plMade = (shot) => `${shot}(?:\\s+(?:anotad[oa]s|convertid[oa]s|encestad[oa]s))?`;
@@ -353,6 +353,11 @@ const plAnyOrder = (...parts) => {
   return perms(parts).map((p) => p.join(PL_AND)).join('|');
 };
 const PLAYER_STATS = [
+  // Combinadas con tapones y faltas (Betano "Total de Puntos y Bloques", "Puntos, Rebotes y Bloques",
+  // "Faltas personales cometidas"): no se modelan (código null); sin esto se leerían como solo puntos o puntos + rebotes.
+  [plAnyOrder('puntos', 'rebotes', '(?:tapones|bloqueos|bloques|tapas)'), null],
+  [plAnyOrder('puntos', '(?:tapones|bloqueos|bloques|tapas)'), null],
+  ['faltas(?: personales)?', null],
   [plAnyOrder('puntos', 'rebotes', 'asistencias'), 'pl_pra'],
   [plAnyOrder('puntos', 'rebotes'), 'pl_pr'],
   [plAnyOrder('puntos', 'asistencias'), 'pl_pa'],
@@ -479,6 +484,7 @@ function parsePlayerMarket(rawName, selections, ctx) {
   for (const [re, code] of PLAYER_STATS) {
     const m = fold.match(re);
     if (!m) continue;
+    if (code === null) return unsupported('player');
     stat = code;
     chars = chars.map((c, i) => (i >= m.index && i < m.index + m[0].length ? [' ', ' '] : c));
     break;
