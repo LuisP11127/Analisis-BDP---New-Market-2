@@ -377,8 +377,8 @@ async function bookmakerOffers(events, sources, progress, { allMarkets = true, d
 // Mercados principales que Betano suele tener por deporte: si la API no trae alguno,
 // se verifica abriendo la página del partido. Cuenta solo la línea principal: una línea
 // con sus dos lados (Más y Menos, local y visitante), no una escalera de un solo lado.
-// En NBA/WNBA también los 8 de jugador que más usa el análisis (al menos un jugador cada uno).
-const BETANO_CORE = { football: ['1X2', 'OU', 'BTTS'], basketball: ['ML', 'HCP', 'OU'] };
+// En básquet, también el hándicap y el total del primer tiempo. En NBA/WNBA también los 8 de jugador que más usa el análisis (al menos un jugador cada uno).
+const BETANO_CORE = { football: ['1X2', 'OU', 'BTTS'], basketball: ['ML', 'HCP', 'OU', 'HCP@h1', 'OU@h1'] };
 const BETANO_PLAYER_CORE = ['pl_pts', 'pl_reb', 'pl_ast', 'pl_3pm', 'pl_pra', 'pl_pr', 'pl_pa', 'pl_ra'];
 export function missingBetanoMarkets(ev, offers) {
   const sides = new Map(); // "mercado|línea" -> lados

@@ -202,18 +202,21 @@ test('verificación por pestañas: qué mercados principales faltan y cómo se s
   const nba = { sport: 'basketball', tournament: { name: 'NBA' } };
   const ncaa = { sport: 'basketball', tournament: { name: 'NCAA' } };
   // NBA con solo el ganador (lo que pasaba con el Celtics–Wizards): faltan hándicap, total y los 8 de jugador.
-  assert.deepEqual(missingBetanoMarkets(nba, of('ML')), ['HCP', 'OU', ...['pts', 'reb', 'ast', '3pm', 'pra', 'pr', 'pa', 'ra'].map((st) => `jugadores ${st}`)]);
-  assert.deepEqual(missingBetanoMarkets(nba, of('ML', 'HCP', 'OU', 'OU:home', ...players)), []);
+  assert.deepEqual(missingBetanoMarkets(nba, of('ML')), ['HCP', 'OU', 'HCP@h1', 'OU@h1', ...['pts', 'reb', 'ast', '3pm', 'pra', 'pr', 'pa', 'ra'].map((st) => `jugadores ${st}`)]);
+  assert.deepEqual(missingBetanoMarkets(nba, of('ML', 'HCP', 'OU', 'HCP@h1', 'OU@h1', 'OU:home', ...players)), []);
+  // Sin el primer tiempo (en cualquier liga de básquet) también se verifica.
+  assert.deepEqual(missingBetanoMarkets(nba, of('ML', 'HCP', 'OU', ...players)), ['HCP@h1', 'OU@h1']);
   // Un solo mercado de jugador ya no basta: faltan los otros 7.
-  assert.equal(missingBetanoMarkets(nba, of('ML', 'HCP', 'OU', players[0])).length, 7);
+  assert.equal(missingBetanoMarkets(nba, of('ML', 'HCP', 'OU', 'HCP@h1', 'OU@h1', players[0])).length, 7);
   // Una escalera de un solo lado ("25+ puntos") no es la línea principal.
-  const ladder = [...of('ML', 'HCP', 'OU', ...players.slice(1)), { market: players[0], sel: 'over', line: 24.5 }, { market: players[0], sel: 'over', line: 29.5 }];
+  const ladder = [...of('ML', 'HCP', 'OU', 'HCP@h1', 'OU@h1', ...players.slice(1)), { market: players[0], sel: 'over', line: 24.5 }, { market: players[0], sel: 'over', line: 29.5 }];
   assert.deepEqual(missingBetanoMarkets(nba, ladder), ['jugadores pts']);
   // Los dos lados en líneas distintas tampoco cuentan.
-  assert.deepEqual(missingBetanoMarkets(ncaa, [...of('ML', 'HCP'), { market: 'OU', sel: 'over', line: 160.5 }, { market: 'OU', sel: 'under', line: 166.5 }]), ['OU']);
+  assert.deepEqual(missingBetanoMarkets(ncaa, [...of('ML', 'HCP', 'HCP@h1', 'OU@h1'), { market: 'OU', sel: 'over', line: 160.5 }, { market: 'OU', sel: 'under', line: 166.5 }]), ['OU']);
   // Fuera de la NBA/WNBA no se exigen los de jugador; el total por equipo no cuenta como total.
-  assert.deepEqual(missingBetanoMarkets(ncaa, of('ML', 'HCP', 'OU')), []);
-  assert.deepEqual(missingBetanoMarkets(ncaa, of('ML', 'HCP', 'OU:home')), ['OU']);
+  assert.deepEqual(missingBetanoMarkets(ncaa, of('ML', 'HCP', 'OU', 'HCP@h1', 'OU@h1')), []);
+  assert.deepEqual(missingBetanoMarkets(ncaa, of('ML', 'HCP', 'OU:home', 'HCP@h1', 'OU@h1')), ['OU']);
+  assert.deepEqual(missingBetanoMarkets(ncaa, of('ML', 'HCP', 'OU', 'HCP@h1')), ['OU@h1']);
   assert.deepEqual(missingBetanoMarkets({ sport: 'football' }, of('1X2', 'OU')), ['BTTS']);
   assert.deepEqual(missingBetanoMarkets({ sport: 'tennis' }, of()), []);
   // Se suman solo los mercados que la API no tenía (por nombre, sin duplicar líneas).
