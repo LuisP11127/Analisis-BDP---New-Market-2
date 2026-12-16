@@ -67,14 +67,14 @@ test('Modo A+ Ultra: trampa 10/10 en sensibilidad baja se invierte al lado contr
   assert.equal(res.ultraRule, 'trampa_10_10_inv');
 });
 
-test('Modo A+ Ultra: Córners 5|alta y Convergencia Neutra 5|alta (con filtro HCA y sin OU.cards) van a Moderada-alta', () => {
-  // Córners 5|alta: entra incluso si pMarket < 50% (U4b fue +26.8% ROI)
+test('Modo A+ Ultra: Córners 5|alta y Convergencia Neutra 5|alta quedan en Baja con su regla marcada', () => {
+  // Perdieron del 5 al 15 de diciembre (ROI −16 %): siguen marcadas para medirlas.
   const corPair = [
     mkCand('e1', 'football', 'OU.corners', 'over', 9.5, 1.9, 0.49, 0.48),
     mkCand('e1', 'football', 'OU.corners', 'under', 9.5, 1.8, 0.51, 0.52),
   ];
   const rCor = evaluateUltraMarket(corPair, { err: { sport: 'football', market: 'OU.corners', line: 9.5, sel: 'over', in5A: true } });
-  assert.equal(rCor.level, 'moderada_alta');
+  assert.equal(rCor.level, 'baja');
   assert.equal(rCor.pick.sel, 'over');
   assert.equal(rCor.ultraRule, 'corners_5_alta');
 
@@ -96,8 +96,27 @@ test('Modo A+ Ultra: Córners 5|alta y Convergencia Neutra 5|alta (con filtro HC
   const rHcpBad = evaluateUltraMarket(hcpPair, { err: { sport: 'basketball', market: 'HCP', line: -6.5, sel: 'home', in5A: true, avg5A: 12 } });
   assert.equal(rHcpBad.level, 'baja');
   const rHcpGood = evaluateUltraMarket(hcpPair, { err: { sport: 'basketball', market: 'HCP', line: -6.5, sel: 'home', in5A: true, avg5A: 16 } });
-  assert.equal(rHcpGood.level, 'moderada_alta');
+  assert.equal(rHcpGood.level, 'baja');
   assert.equal(rHcpGood.ultraRule, 'convergencia_neutra_5_alta');
+});
+
+test('Modo A+ Ultra: total de córners con el modelo entre 55 % y 60 % sube a Moderada-alta', () => {
+  const pair = (pOver, price = 1.9, market = 'OU.corners') => [
+    mkCand('e1', 'football', market, 'over', 9.5, price, pOver, 0.5),
+    mkCand('e1', 'football', market, 'under', 9.5, 1.9, 1 - pOver, 0.5),
+  ];
+  const r = evaluateUltraMarket(pair(0.57));
+  assert.deepEqual([r.pick.sel, r.level, r.ultraRule], ['over', 'moderada_alta', 'corners_prob_55']);
+  const rUnder = evaluateUltraMarket(pair(0.42));
+  assert.deepEqual([rUnder.pick.sel, rUnder.level, rUnder.ultraRule], ['under', 'moderada_alta', 'corners_prob_55']);
+  // Fuera de la franja, con cuota baja o en otro mercado de córners: no sube.
+  assert.equal(evaluateUltraMarket(pair(0.62)).level, 'baja');
+  assert.equal(evaluateUltraMarket(pair(0.53)).level, 'baja');
+  assert.notEqual(evaluateUltraMarket(pair(0.57, 1.45)).ultraRule, 'corners_prob_55');
+  assert.equal(evaluateUltraMarket(pair(0.57, 1.9, 'OU.corners@h1')).level, 'baja');
+  // Va antes que la regla de córners con error (que ya no sube).
+  const rBoth = evaluateUltraMarket(pair(0.57), { err: { sport: 'football', market: 'OU.corners', line: 9.5, sel: 'over', in5A: true } });
+  assert.deepEqual([rBoth.level, rBoth.ultraRule], ['moderada_alta', 'corners_prob_55']);
 });
 
 test('applyUltraMode: conserva todos los mercados (ninguno se borra) y clasifica Alta / Moderada-alta / Baja', () => {
@@ -123,14 +142,14 @@ test('applyUltraMode: conserva todos los mercados (ninguno se borra) y clasifica
   assert.equal(byMkt.ML.level, 'baja');
 });
 
-test('simParams básquet: proporción real del 1.er tiempo por liga (NCAA 0.474, NBA 0.500, FIBA 0.491)', () => {
+test('simParams básquet: proporción real del 1.er tiempo por liga (NCAA 0.474, NBA 0.500, resto 0.507)', () => {
   const model = { expected: { home: 80, away: 76, total: 156, sdMargin: 12, sdTotal: 18 } };
   const ncaa = simParams({ sport: 'basketball', country: 'ESTADOS UNIDOS', league: 'NCAA' }, {}, model);
   const nba = simParams({ sport: 'basketball', country: 'ESTADOS UNIDOS', league: 'NBA' }, {}, model);
   const fiba = simParams({ sport: 'basketball', country: 'ESPAÑA', league: 'ACB' }, {}, model);
   assert.equal(ncaa.h1Share, 0.474);
   assert.equal(nba.h1Share, 0.5);
-  assert.equal(fiba.h1Share, 0.491);
+  assert.equal(fiba.h1Share, 0.507);
 });
 
 test('Selector: invOdds usa Betano cuando Apuesta Total no ofrece la línea', () => {

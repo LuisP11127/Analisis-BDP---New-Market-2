@@ -36,7 +36,7 @@ import { familyOf, parseMarketId, STAT_NAME } from './catalog.js';
 import { bestByName, matchEvent, matchRescheduled } from './matching.js';
 import { calibrate, predict } from './models.js';
 import { isMlb } from './baseball.js';
-import { acceptsOffer, BETANO_PAGES, BOOKMAKERS, buildCombos, DEFAULT_SETTINGS, isPlayerMarket, liveCalibration, selectPicks, valueBets } from './picks.js';
+import { acceptsOffer, BETANO_PAGES, BOOKMAKERS, buildCombos, DEFAULT_SETTINGS, isPlayerMarket, liveCalibration, noSkillMarket, selectPicks, valueBets } from './picks.js';
 import { networkOf } from './networks.js';
 import { UNIQUE_ID } from './red-unica.js';
 import { basketballLeague, isPreseason, matchPlayer, playerProbability, positionOf, statValue } from './players.js';
@@ -709,6 +709,10 @@ export function baseCandidates(ev, d, offers, { xg, simulations = SIMULATIONS } 
     const priceMap = prices.get(c.key);
     const best = bestPrice(priceMap);
     if (!best) continue;
+    const pM = pMarket.get(c.key) ?? null;
+    // Mercado sin señal del modelo (picks.noSkillMarket): la probabilidad es la de las
+    // casas. pRaw sigue siendo la del modelo (archivo diario y redes).
+    const noSkill = pM != null && noSkillMarket(ev.sport, c.market);
     const cand = {
       key: c.key,
       eventId: ev.id,
@@ -719,8 +723,9 @@ export function baseCandidates(ev, d, offers, { xg, simulations = SIMULATIONS } 
       line: c.line,
       family: familyOf(c.spec),
       pModel: c.pModel,
-      pMarket: pMarket.get(c.key) ?? null,
-      pBase: clamp(c.pLive ?? c.pModel, 0.001, 0.999),
+      pMarket: pM,
+      pBase: clamp(noSkill ? pM : c.pLive ?? c.pModel, 0.001, 0.999),
+      ...(noSkill ? { noSkill: true } : {}),
       pRaw: clamp(c.pModel, 0.001, 0.999),
       quality: c.quality,
       via: c.via,
@@ -732,6 +737,7 @@ export function baseCandidates(ev, d, offers, { xg, simulations = SIMULATIONS } 
     cand.label = selectionLabel(cand, ev, cfg.unit);
     if (c.line != null && !isHalfLine(c.line) && wholeLinesOk(ev.sport, c.market)) cand.label += ' · justo en la línea se devuelve';
     cand.factors = c.player ? playerFactors(c, cand, chosen, ev) : factorsFor(ev, d, model, cand, chosen);
+    if (noSkill) cand.factors.push('El modelo no tiene señal en este mercado (calibración plana): se usa la probabilidad de las casas');
     // Jugador: si es del local o de la visita, su equipo, su posición (G, F o C) y si
     // suele ser titular (en cuántos de sus últimos partidos lo fue), si la fuente los da.
     if (c.player) {

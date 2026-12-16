@@ -5,7 +5,7 @@ import { FEATURES } from '../docs/js/analysis/features.js';
 import { evaluate } from '../docs/js/analysis/outcomes.js';
 import { offersFromApuestaTotal, offersFromBetano, offersFromSofascore } from '../docs/js/analysis/markets.js';
 import { NetworkSet } from '../docs/js/analysis/networks.js';
-import { buildCombos, DEFAULT_SETTINGS, marketsOf, selectPicks } from '../docs/js/analysis/picks.js';
+import { buildCombos, DEFAULT_SETTINGS, marketsOf, selectPicks, setCalibration } from '../docs/js/analysis/picks.js';
 import { compactAnalysis, daySummary, trainingRows } from '../docs/js/history.js';
 
 const last = (pairs, start = Date.parse('2026-09-28T12:00:00Z')) =>
@@ -475,4 +475,22 @@ test('día del análisis: el de la mayoría de los partidos (no el del más temp
   // Empate: el más temprano; sin partidos, null.
   assert.equal(analysisDate([at('2026-11-06T03:30:00Z'), at('2026-11-06T20:00:00Z')]), '2026-11-05');
   assert.equal(analysisDate([]), null);
+});
+
+test('mercado sin señal del modelo (calibración plana): la probabilidad es la de las casas', () => {
+  const plain = byKey(analyzeEvent(ev, details, offers(), {}).candidates);
+  setCalibration({ markets: { 'football:OU': { n: 5000, t: 0.05, shift: 0, apply: true } } });
+  try {
+    const by = byKey(analyzeEvent(ev, details, offers(), {}).candidates);
+    const over = by['OU|over|2.5'];
+    assert.equal(over.noSkill, true);
+    assert.equal(over.pBase, over.pMarket);
+    assert.equal(over.p, over.pMarket, 'el estadístico usa la de las casas');
+    assert.equal(over.pRaw, plain['OU|over|2.5'].pRaw, 'pRaw sigue siendo la del modelo (archivo y redes)');
+    assert.ok(over.factors.some((f) => f.startsWith('El modelo no tiene señal en este mercado')));
+    assert.equal(by['BTTS|yes|'].noSkill, undefined, 'los demás mercados no cambian');
+    assert.equal(by['BTTS|yes|'].pBase, plain['BTTS|yes|'].pBase);
+  } finally {
+    setCalibration(null);
+  }
 });

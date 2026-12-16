@@ -198,7 +198,7 @@ function goalsByPeriod(P, r) {
 }
 
 // Básquet: puntos por cuarto con un ritmo común a ambos equipos.
-// P.h1Share: fracción real del total anotada en la 1.ª mitad (0.50 NBA, 0.474 NCAA, 0.481 NCAAW, 0.491 FIBA).
+// P.h1Share: fracción real del total anotada en la 1.ª mitad (0.50 NBA, 0.474 NCAA, 0.481 NCAAW, 0.507 resto: 7 382 partidos del archivo).
 function basketball(P, r) {
   const per = [];
   const h1 = P.h1Share ?? 0.5;
@@ -652,7 +652,7 @@ export function simParams(ev, cfg, model, { teamStats = null, winProb = null, fo
     const isNCAAW = /NCAA.*(Femen|\bW\b)|Femen.*NCAA/i.test(leagueStr);
     const isNCAAM = !isNCAAW && /NCAA/i.test(leagueStr);
     const isNBA = /\b(NBA|WNBA)\b/i.test(leagueStr);
-    const h1Share = sport === 'basketball' ? (isNCAAM ? 0.474 : isNCAAW ? 0.481 : isNBA ? 0.5 : 0.491) : 0.5;
+    const h1Share = sport === 'basketball' ? (isNCAAM ? 0.474 : isNCAAW ? 0.481 : isNBA ? 0.5 : 0.507) : 0.5;
     return { sport, qh: e.home / 4, qa: e.away / 4, h1Share, sdTeam, sdPace, otShare: 5 / 12, stats };
   }
   if (sport === 'american-football') {

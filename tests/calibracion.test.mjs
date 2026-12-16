@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { archiveResult, calibrationRows, fitCalibration, marketEntry } from '../scripts/historico/calibracion.mjs';
-import { CALIBRATION_RESULTS, isCalibrated, levelOf, liveCalibration, setCalibration } from '../docs/js/analysis/picks.js';
+import { CALIBRATION_RESULTS, isCalibrated, levelOf, liveCalibration, noSkillMarket, setCalibration } from '../docs/js/analysis/picks.js';
 import { calibrate } from '../docs/js/analysis/models.js';
 
 // Partido de fútbol archivado: 2-1, córners 6-3 (1.er tiempo 4-1), remates 14-9, tiros al arco 5-2.
@@ -119,4 +119,16 @@ test('calibración: solo si se sostiene con resultados que no se usaron para aju
   assert.equal(holdout(steady).ok, true);
   const s = marketEntry(steady, { calibrated: false });
   assert.ok(s.apply && s.t < 1, `t ${s.t}`);
+});
+
+test('calibración plana (t ≤ 0.1): el mercado no se calibra y queda marcado sin señal', () => {
+  setCalibration({ markets: { 'basketball:HCP': { n: 4941, t: 0.05, shift: -0.05, apply: true }, 'basketball:ML': { n: 5000, t: 0.7, shift: 0, apply: true }, 'football:HCP.corners': { n: 1414, t: 0.05, shift: -0.05, apply: false } } });
+  assert.equal(liveCalibration('basketball', 'HCP'), null);
+  assert.equal(noSkillMarket('basketball', 'HCP'), true);
+  assert.equal(liveCalibration('basketball', 'ML').t, 0.7);
+  assert.equal(noSkillMarket('basketball', 'ML'), false);
+  assert.equal(noSkillMarket('football', 'HCP.corners'), false, 'solo si la calibración se aplica');
+  assert.equal(isCalibrated('basketball', 'HCP'), true, 'sigue marcado como calibrado en la lista');
+  setCalibration(null);
+  assert.equal(noSkillMarket('basketball', 'HCP'), false);
 });
