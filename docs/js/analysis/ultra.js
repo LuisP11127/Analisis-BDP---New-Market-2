@@ -14,10 +14,15 @@
 //      3) Fútbol OU Menos con error all|10|media y cuota >= 1.62.
 //      (Jugadores 5 Inversa se quitó: 52.9 % en 17 apuestas, sin ventaja.)
 //  - Nivel Moderada-alta:
-//      4) Córners de fútbol (OU.corners, OU.corners@h1, HCP.corners) con error all|5|alta
-//         y modelo >= 47 %.
-//      5) Convergencia neutra all|5|alta (resto de mercados salvo OU.cards, ML y BTTS@h1):
-//         modelo entre 47 % y 53 %, mercado >= 50 % y filtro HCA (errores.hcaBlocked).
+//      4) Total de córners de fútbol (OU.corners) con el modelo entre 55 % y 60 % y cuota
+//         >= 1.50. Es lo único de los niveles por probabilidad de antes que ganó en los
+//         tres tramos del historial: 18/10–14/11 +5.3 % (130), 15/11–04/12 +4.0 % (74),
+//         05/12–15/12 +20.9 % (44). Desde 60 % hay pocas apuestas y perdieron.
+//  - Reglas que pasaron a Baja (siguen guardando ultraRule para medirlas):
+//      - Córners con error all|5|alta (corners_5_alta): 89 apuestas, 47 %, ROI −16 %
+//        del 5 al 15 de diciembre.
+//      - Convergencia neutra all|5|alta (convergencia_neutra_5_alta): 106 apuestas, 47 %,
+//        ROI −16 % en el mismo tramo.
 //  - Nivel Baja:
 //      El resto de selecciones cae a Baja usando el lado con mayor probabilidad fusionada
 //      50/50 entre modelo y mercado.
@@ -31,6 +36,8 @@ export const ULTRA_EXCLUDED_MARKETS = new Set(['ML', 'BTTS@h1']);
 export const ULTRA_CORNER_MARKETS = new Set(['OU.corners', 'OU.corners@h1', 'HCP.corners']);
 export const ULTRA_EXCLUDED_CONV_MARKETS = new Set(['OU.cards', 'ML', 'BTTS@h1']);
 export const STEAM_MIN = 0.04;
+// Regla 4: total de córners con el modelo en esta franja.
+export const CORNERS_PROB = [0.55, 0.6];
 
 // Filtro de ventaja de localía (HCA) en errores de hándicap de básquet: la misma regla
 // que usan los errores de cuota (errores.hcaBlocked).
@@ -153,17 +160,26 @@ export function evaluateUltraMarket(list, { err = null, openingProbs = null, cur
   }
 
   // ---- PRIORIDAD 2: NIVEL MODERADA-ALTA ----
-  // 2A. Córners de fútbol (OU.corners, OU.corners@h1, HCP.corners) con error all|5|alta y modelo >= 47 %.
-  if (sport === 'football' && ULTRA_CORNER_MARKETS.has(market) && err?.in5A) {
-    const side = bySel.get(err.sel);
-    if (side && modProb(side) >= 0.47 && priceOf(side) >= MIN_LEVEL_ODDS) return pack(side, 'moderada_alta', 'corners_5_alta', 'Modo A+ Ultra (Moderada-alta): desajuste de córners 5 partidos (exigencia alta)');
+  // 2A. Total de córners de fútbol con el modelo entre 55 % y 60 % (el lado más probable).
+  if (sport === 'football' && market === 'OU.corners') {
+    const side = list.reduce((a, b) => (modProb(b) > modProb(a) ? b : a));
+    const p = modProb(side);
+    if (p >= CORNERS_PROB[0] && p < CORNERS_PROB[1] && priceOf(side) >= MIN_LEVEL_ODDS) {
+      return pack(side, 'moderada_alta', 'corners_prob_55', `Modo A+ Ultra (Moderada-alta): total de córners con el modelo en ${Math.round(p * 100)} % (franja 55–60 %)`);
+    }
   }
 
-  // 2B. Convergencia neutra all|5|alta (modelo 47–53 %, mercado >= 50 %, filtro HCA en básquet HCP, sin OU.cards).
+  // ---- REGLAS QUE PASARON A BAJA (se marcan para seguir midiéndolas) ----
+  // Córners con error all|5|alta y modelo >= 47 %.
+  if (sport === 'football' && ULTRA_CORNER_MARKETS.has(market) && err?.in5A) {
+    const side = bySel.get(err.sel);
+    if (side && modProb(side) >= 0.47 && priceOf(side) >= MIN_LEVEL_ODDS) return pack(side, 'baja', 'corners_5_alta', 'Modo A+ Ultra (Baja): desajuste de córners 5 partidos; la regla perdió del 5 al 15 de diciembre y ya no sube de nivel');
+  }
+  // Convergencia neutra all|5|alta (modelo 47–53 %, mercado >= 50 %, filtro HCA en básquet HCP, sin OU.cards).
   if (!ULTRA_EXCLUDED_CONV_MARKETS.has(market) && err?.in5A && isValidHcaError(err)) {
     const side = bySel.get(err.sel);
     if (side && modProb(side) >= 0.47 && modProb(side) < 0.53 && mktProb(side) >= 0.5 && priceOf(side) >= MIN_LEVEL_ODDS) {
-      return pack(side, 'moderada_alta', 'convergencia_neutra_5_alta', 'Modo A+ Ultra (Moderada-alta): convergencia neutra con error 5 partidos (alta)');
+      return pack(side, 'baja', 'convergencia_neutra_5_alta', 'Modo A+ Ultra (Baja): convergencia neutra con error 5 partidos; la regla perdió del 5 al 15 de diciembre y ya no sube de nivel');
     }
   }
 

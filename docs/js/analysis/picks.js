@@ -72,10 +72,22 @@ let archiveCalibration = {};
 export function setCalibration(json) {
   archiveCalibration = json?.markets || {};
 }
+// Con una pendiente t tan baja (≤ NO_SKILL_T) la calibración deja casi la misma
+// probabilidad en todos los partidos: el modelo no distingue nada en ese mercado. Así
+// pasó en el hándicap de básquet (t 0.05): ~48 % al local siempre, todas las apuestas a
+// la visita y 43.9 % de aciertos del 5 al 15 de diciembre. Ese mercado usa la
+// probabilidad de las casas (noSkillMarket) en vez de aplicar la calibración.
+export const NO_SKILL_T = 0.1;
+const archiveEntry = (sport, market) => (marketInfo(sport, market) ? archiveCalibration[marketKey(sport, market)] : null);
 // { t, shift, n... } de un mercado con calibración del archivo que se usa, o null.
 export function liveCalibration(sport, market) {
-  const c = marketInfo(sport, market) ? archiveCalibration[marketKey(sport, market)] : null;
-  return c?.apply && Number.isFinite(c.t) ? c : null;
+  const c = archiveEntry(sport, market);
+  return c?.apply && Number.isFinite(c.t) && c.t > NO_SKILL_T ? c : null;
+}
+// ¿El archivo dice que el modelo no tiene señal en este mercado?
+export function noSkillMarket(sport, market) {
+  const c = archiveEntry(sport, market);
+  return Boolean(c?.apply && Number.isFinite(c.t) && c.t <= NO_SKILL_T);
 }
 // Resultados del archivo diario de un mercado (para contar hacia los que hacen falta).
 export const archiveResults = (sport, market) => archiveCalibration[marketKey(sport, market)]?.n ?? null;

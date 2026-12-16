@@ -82,7 +82,7 @@ test('Varias líneas en un mercado (Apuesta Total 24.5, Betano 25.5): el error n
   const corners = [k('over', 10.5, 2.3, 0.4), k('under', 10.5, 1.6, 0.6), k('over', 9.5, 1.9, 0.5), k('under', 9.5, 1.9, 0.5)];
   const a = { candidates: corners, lines: {}, picks: [], combos: [] };
   applyUltraMode(a, { erroresGrid: [{ eventId: 'e3', sport: 'football', market: 'OU.corners', sel: 'over', line: 9.5, combos: { 'all|5|alta': [11, 5, 5] } }] });
-  assert.deepEqual([a.picks[0].sel, a.picks[0].line, a.picks[0].level, a.picks[0].ultraRule], ['over', 9.5, 'moderada_alta', 'corners_5_alta']);
+  assert.deepEqual([a.picks[0].sel, a.picks[0].line, a.picks[0].level, a.picks[0].ultraRule], ['over', 9.5, 'baja', 'corners_5_alta']);
   // Sin señales, la línea más pareja según el mercado.
   const balanced = ultraLine([cand('e4', 'football', 'OU', 'over', 3.5, 2.6, 0.35, 0.36), cand('e4', 'football', 'OU', 'under', 3.5, 1.5, 0.65, 0.64), cand('e4', 'football', 'OU', 'over', 2.5, 1.9, 0.5, 0.49), cand('e4', 'football', 'OU', 'under', 2.5, 1.9, 0.5, 0.51)]);
   assert.equal(balanced[0].line, 2.5);
