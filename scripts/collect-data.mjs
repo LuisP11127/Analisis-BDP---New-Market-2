@@ -110,6 +110,8 @@ async function readPregame(id) {
   }
 }
 
+const hasLast = (d) => Boolean(d?.lastHome?.length || d?.lastAway?.length);
+
 // H2H con caché (no cambia mucho en el día). fetch = false: solo el de la caché (o null).
 async function h2hCached(ev, { fetch = true } = {}) {
   const fsId = ev.id.slice(3);
@@ -122,7 +124,8 @@ async function h2hCached(ev, { fetch = true } = {}) {
   }
   if (!fetch) return null;
   const data = await getH2H({ fsId, homeId: ev.home.id, awayId: ev.away.id });
-  await writeJson(file, { at: Date.now(), data });
+  // Sin últimos partidos de ningún equipo: no se guarda, para volver a pedirlo en la próxima corrida.
+  if (hasLast(data)) await writeJson(file, { at: Date.now(), data });
   return data;
 }
 
@@ -557,27 +560,45 @@ async function main() {
   const ranked = Object.entries(leagueOrder).sort((a, b) => a[1] - b[1]);
   const priority = Object.fromEntries(ranked.map(([key], i) => [key, 1000 - i]));
 
-  // 3) Últimos partidos y H2H de los partidos con cuotas.
+  // 3) Últimos partidos y H2H de los partidos por analizar: los que tienen cuotas y
+  //    también los demás por jugar (pueden tener cuotas después, o solo en Betano).
+  //    Estos últimos, con un tiempo máximo para pedir los que no están en la caché.
   const details = {};
-  const withOdds = Object.values(upcoming)
-    .flatMap((bySport) => Object.values(bySport).flat())
-    .filter((e) => offers[e.id]);
+  const allUpcoming = Object.values(upcoming).flatMap((bySport) => Object.values(bySport).flat());
+  const withOdds = allUpcoming.filter((e) => offers[e.id]);
+  const noOdds = allUpcoming.filter((e) => !offers[e.id] && e.state === 'pendiente').sort((a, b) => a.start - b.start);
   let h2hErrors = 0;
   await pool(withOdds, async (ev) => {
+    // Un segundo intento si Flashscore falla o no devuelve los últimos partidos.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        details[ev.id] = await h2hCached(ev);
+        if (hasLast(details[ev.id])) return;
+      } catch {
+        if (attempt) h2hErrors++;
+      }
+    }
+  });
+  const noOddsRun = { start: Date.now(), published: 0, waiting: 0 };
+  await pool(noOdds, async (ev) => {
     try {
-      details[ev.id] = await h2hCached(ev);
+      const d = await h2hCached(ev, { fetch: Date.now() - noOddsRun.start < DATA_H2H_MS });
+      if (hasLast(d)) {
+        details[ev.id] = d;
+        noOddsRun.published++;
+      } else if (!d) noOddsRun.waiting++;
     } catch {
       h2hErrors++;
     }
   });
-  log(`H2H: ${Object.keys(details).length} partidos (${h2hErrors} errores)`);
+  log(`H2H: ${withOdds.filter((ev) => details[ev.id]).length} con cuotas y ${noOddsRun.published} por jugar sin cuotas (${noOddsRun.waiting} para la próxima corrida, ${h2hErrors} errores)`);
 
   // 3b) Estadísticas de cada equipo en sus últimos partidos (córners,
   //     tarjetas, tiros, rebotes, aces...): df_st de cada partido, con caché.
   let withTeamStats = 0;
   await pool(
-    // Primero los partidos más próximos.
-    withOdds.filter((ev) => details[ev.id] && STAT_SPORTS.has(ev.sport)).sort((a, b) => a.start - b.start),
+    // Primero los que tienen cuotas; después, los más próximos.
+    allUpcoming.filter((ev) => details[ev.id] && STAT_SPORTS.has(ev.sport)).sort((a, b) => Number(!offers[a.id]) - Number(!offers[b.id]) || a.start - b.start),
     async (ev) => {
       const d = details[ev.id];
       const side = async (last) => {
@@ -662,7 +683,7 @@ async function main() {
     .sort((a, b) => Number(a.state !== 'pendiente') - Number(b.state !== 'pendiente') || rank(b) - rank(a) || a.start - b.start);
   const extra = { start: 0, missing: 0, errors: 0 };
   const detailsOf = async (ev) => {
-    if (offers[ev.id]) return details[ev.id];
+    if (offers[ev.id] || details[ev.id]) return details[ev.id];
     const open = !extra.start || Date.now() - extra.start < DATA_H2H_MS;
     extra.start ||= Date.now();
     try {

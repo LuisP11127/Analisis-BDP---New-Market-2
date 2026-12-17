@@ -854,42 +854,74 @@ export function withPublished(live = [], published = []) {
   return [...live, ...published.filter((o) => !have.has(o.market))];
 }
 
+// Con cuotas y sin los últimos partidos de los dos equipos: sin ellos no se arma el modelo de equipo.
+const lacksLast = (ev, details, offers) => (offers.get(ev.id) || []).length > 0 && !(details[ev.id]?.lastHome?.length && details[ev.id]?.lastAway?.length);
+
 // Completa en vivo (vía la extensión) los últimos partidos y estadísticas de Flashscore
 // para partidos automáticos que consiguieron cuotas en vivo pero aún no tenían H2H publicado.
-async function fillAutoDetails(auto, details, offers, sources, progress) {
-  const missing = auto.filter(
-    (ev) => (offers.get(ev.id) || []).length > 0 && ev.home?.id && ev.away?.id && !(details[ev.id]?.lastHome?.length && details[ev.id]?.lastAway?.length),
-  );
-  if (!missing.length) return;
+// Si el pedido completo falla, reintenta solo con los últimos partidos (sin estadísticas).
+// Devuelve el motivo de cada partido que sigue sin ellos (id -> texto).
+export async function fillAutoDetails(auto, details, offers, sources, progress = () => {}, call = (...a) => ext.call(...a)) {
+  const missing = auto.filter((ev) => ev.home?.id && ev.away?.id && lacksLast(ev, details, offers));
+  const failed = new Map();
+  if (!missing.length) return failed;
   let added = 0;
   let next = 0;
+  const fetchFeeds = async (ev, n) => {
+    try {
+      const r = await call('flashscore', 'getTeamFeeds', { fsId: ev.id, homeId: ev.home.id, awayId: ev.away.id, ...(n === 0 ? { n: 0 } : {}) }, { timeout: n === 0 ? 45000 : 90000 });
+      return r?.lastHome?.length || r?.lastAway?.length ? { r } : { error: 'Flashscore no devolvió los últimos partidos' };
+    } catch (e) {
+      return { error: e?.message || String(e) };
+    }
+  };
   const worker = async () => {
     while (next < missing.length) {
       const idx = next++;
       const ev = missing[idx];
       progress(`Flashscore: completando estadísticas ${idx + 1} de ${missing.length}`, 0.79);
-      try {
-        const r = await ext.call('flashscore', 'getTeamFeeds', { fsId: ev.id, homeId: ev.home.id, awayId: ev.away.id }, { timeout: 90000 });
-        if (!r?.lastHome?.length && !r?.lastAway?.length) continue;
-        const side = (last) => teamStatsFrom((last || []).filter((m) => r.st?.[m.fsId]).map((m) => ({ home: m.home, stats: parseFsStats(r.st[m.fsId], ev.sport) })));
-        const home = side(r.lastHome);
-        const away = side(r.lastAway);
-        details[ev.id] = {
-          ...(details[ev.id] || {}),
-          lastHome: r.lastHome || [],
-          lastAway: r.lastAway || [],
-          h2h: r.h2h || null,
-          ...(r.h2hGames?.length ? { h2hGames: r.h2hGames } : {}),
-          ...(Object.keys(home).length && Object.keys(away).length ? { teamStats: { home, away } } : {}),
-        };
-        added++;
-      } catch {
-        // si falla algún partido, continúa con los demás
+      let got = await fetchFeeds(ev);
+      if (!got.r) {
+        const first = got.error;
+        got = await fetchFeeds(ev, 0);
+        if (!got.r) {
+          failed.set(ev.id, first === got.error ? first : `${first}; al reintentar: ${got.error}`);
+          continue;
+        }
       }
+      const { r } = got;
+      const side = (last) => teamStatsFrom((last || []).filter((m) => r.st?.[m.fsId]).map((m) => ({ home: m.home, stats: parseFsStats(r.st[m.fsId], ev.sport) })));
+      const home = side(r.lastHome);
+      const away = side(r.lastAway);
+      const prev = details[ev.id] || {};
+      details[ev.id] = {
+        ...prev,
+        lastHome: r.lastHome?.length ? r.lastHome : prev.lastHome || [],
+        lastAway: r.lastAway?.length ? r.lastAway : prev.lastAway || [],
+        h2h: r.h2h || prev.h2h || null,
+        ...(r.h2hGames?.length ? { h2hGames: r.h2hGames } : {}),
+        ...(Object.keys(home).length && Object.keys(away).length ? { teamStats: { home, away } } : {}),
+      };
+      if (lacksLast(ev, details, offers)) failed.set(ev.id, `Flashscore solo devolvió los últimos partidos de ${details[ev.id].lastHome.length ? ev.home.name : ev.away.name}`);
+      else added++;
     }
   };
   await Promise.all(Array.from({ length: Math.min(3, missing.length) }, worker));
   if (added && sources.flashscore) sources.flashscore.matched = (sources.flashscore.matched || 0) + added;
+  return failed;
+}
+
+// Anota en la fuente Flashscore los partidos con cuotas que quedaron sin los últimos
+// partidos de algún equipo, con el motivo, para avisarlo en el resumen del análisis.
+export function noteMissingLast(auto, details, offers, sources, failed = new Map(), withExt = true) {
+  const list = auto
+    .filter((ev) => lacksLast(ev, details, offers))
+    .map((ev) => {
+      const why = failed.get(ev.id) || (!ev.home?.id || !ev.away?.id ? 'el partido no tiene los equipos de Flashscore' : withExt ? 'no se pudieron pedir a Flashscore' : 'no estaban publicados y sin la extensión no se pueden pedir');
+      return `${ev.home?.name || '?'} – ${ev.away?.name || '?'}: ${why}`;
+    });
+  if (!list.length) return;
+  sources.flashscore = { ...(sources.flashscore || { ok: true, matched: 0 }), missing: list };
 }
 
 export const METHODS = ['estadistico', 'red_neuronal', 'red_unica'];
@@ -929,7 +961,8 @@ export async function analyzeMany(events, { methods = ['estadistico'], settings 
     }
     if (p.xg) xg.set(ev.id, p.xg);
   }
-  if (withExt && auto.length) await fillAutoDetails(auto, details, offers, sources, onProgress);
+  const lastFailed = withExt && auto.length ? await fillAutoDetails(auto, details, offers, sources, onProgress) : new Map();
+  noteMissingLast(auto, details, offers, sources, lastFailed, withExt);
   // Básquet con cuotas de jugador (Apuesta Total o Betano): últimos partidos de cada jugador.
   if (withExt) await addPlayerLogs(pending.filter((ev) => ev.sport === 'basketball' && (offers.get(ev.id) || []).some((o) => isPlayerMarket(o.market))), details, sources, onProgress, offers);
   // Béisbol de la MLB: abridores y contexto en vivo (sin la extensión, los publicados).

@@ -54,8 +54,22 @@ function sourceChip(id, s) {
   const info = id === 'jugadores' && s.info?.n ? s.info : null;
   const infoText = info ? ` · rol ${info.starts}/${info.n}` : '';
   if (info) title += `${title ? '\n' : ''}Jugadores con titular o suplente: ${info.starts} de ${info.n}; con posición: ${info.pos} de ${info.n}.`;
-  const warn = info && (info.starts * 2 < info.n || info.pos * 2 < info.n);
-  return h('span', { class: `chip ${warn ? 'warn' : 'ok'}`, title }, `${SOURCE_NAMES[id]}${extra}${infoText}${s.published ? ' (publicadas)' : ''}`);
+  // Partidos con cuotas sin los últimos partidos de algún equipo (sin modelo de equipo).
+  const lost = s.missing?.length || 0;
+  if (lost) title += `${title ? '\n' : ''}Sin últimos partidos (sin modelo de equipo):\n${s.missing.join('\n')}`;
+  const warn = lost || (info && (info.starts * 2 < info.n || info.pos * 2 < info.n));
+  return h('span', { class: `chip ${warn ? 'warn' : 'ok'}`, title }, `${SOURCE_NAMES[id]}${extra}${infoText}${lost ? ` · ${lost} sin últimos partidos` : ''}${s.published ? ' (publicadas)' : ''}`);
+}
+
+// Aviso visible (también en el celular, donde no hay "title"): partidos sin modelo de equipo.
+function missingLastNote(s) {
+  if (!s?.missing?.length) return null;
+  return h(
+    'details',
+    { class: 'note warn-note' },
+    h('summary', {}, `⚠ ${s.missing.length} ${s.missing.length === 1 ? 'partido quedó' : 'partidos quedaron'} sin los últimos partidos de los equipos: no tienen apuestas de equipo (ganador, hándicap, totales). Vuelve a analizarlos en unos minutos.`),
+    h('ul', {}, s.missing.map((t) => h('li', {}, t))),
+  );
 }
 
 const UNCALIBRATED_TITLE =
@@ -405,6 +419,7 @@ function renderMethod(root, app, a) {
       a.skipped ? ` · ${a.skipped} omitidos (ya empezaron)` : '',
     ),
     h('div', { class: 'row' }, ['sofascore', 'flashscore', 'apuestatotal', 'betano', 'understat', 'jugadores', 'mlb', 'simulacion'].map((id) => sourceChip(id, a.sources[id]))),
+    missingLastNote(a.sources.flashscore),
     levelFilter(app, a),
     sportFilter(app, a),
     a.method === 'red_neuronal' ? networksBanner(net) : a.method === 'red_unica' ? uniqueBanner(net) : null,
