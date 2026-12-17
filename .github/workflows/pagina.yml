@@ -6,8 +6,9 @@ name: Página
 # un repositorio privado los minutos de GitHub Actions son limitados; GitHub a veces
 # atrasa o se salta corridas programadas) para que la página funcione en el celular y
 # en la PC sin la extensión.
-# Solo despliega si están el secreto CLOUDFLARE_API_TOKEN y la variable
-# CLOUDFLARE_ACCOUNT_ID (Settings → Secrets and variables → Actions; ver README).
+# Solo despliega si están los secretos CLOUDFLARE_API_TOKEN y CLOUDFLARE_ACCOUNT_ID
+# (Settings → Secrets and variables → Actions; ver README). Los dos son secretos para
+# que no aparezcan en los registros de las corridas.
 on:
   push:
     branches: [main]
@@ -32,19 +33,28 @@ concurrency:
 
 jobs:
   deploy:
-    # Sin la cuenta de Cloudflare configurada no corre (y no gasta minutos).
-    if: vars.CLOUDFLARE_ACCOUNT_ID != ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Sin la cuenta de Cloudflare configurada los pasos no corren (el trabajo dura unos
+    # segundos). Un "if" del trabajo no puede leer secretos; un "env" del trabajo sí.
+    env:
+      CF_READY: ${{ secrets.CLOUDFLARE_ACCOUNT_ID != '' && secrets.CLOUDFLARE_API_TOKEN != '' }}
     steps:
+      - name: Falta la cuenta de Cloudflare
+        if: env.CF_READY != 'true'
+        run: echo "::notice::Faltan los secretos CLOUDFLARE_API_TOKEN y CLOUDFLARE_ACCOUNT_ID; no se publica."
+
       - uses: actions/checkout@v4
+        if: env.CF_READY == 'true'
 
       - uses: actions/setup-node@v4
+        if: env.CF_READY == 'true'
         with:
           node-version: 22
 
       # Caché de los H2H (no cambian mucho en el día): la recolección tarda menos.
       - uses: actions/cache@v4
+        if: env.CF_READY == 'true'
         with:
           path: .cache
           key: datos-${{ github.run_id }}
@@ -54,6 +64,7 @@ jobs:
       # archivos hasta 10 minutos, y un index.html nuevo con un .js viejo de la caché
       # deja la página a medias (p. ej. una pestaña nueva vacía).
       - name: Copiar la página
+        if: env.CF_READY == 'true'
         run: |
           cp -r docs site
           v="${GITHUB_SHA::8}"
@@ -63,14 +74,16 @@ jobs:
           if grep -rnE "(from|import) '\.\.?/[^']+\.js'" site/js; then echo "::error::Hay importes sin versión"; exit 1; fi
 
       - name: Recolectar datos
+        if: env.CF_READY == 'true'
         run: |
           node scripts/collect-data.mjs site
           du -sh site/data/fuente
 
       # Sube site/ (wrangler.jsonc); solo manda los archivos que cambiaron.
       - name: Publicar en Cloudflare
+        if: env.CF_READY == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           WRANGLER_SEND_METRICS: 'false'
         run: npx --yes wrangler@4.148.0 deploy

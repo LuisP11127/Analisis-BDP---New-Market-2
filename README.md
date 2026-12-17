@@ -746,8 +746,9 @@ Configuración (una vez):
 1. En Cloudflare, crea un token de API de la cuenta con el rol **Admin** en
    **Workers** (la primera publicación crea el Worker; después bastaría Editor).
 2. En GitHub: **Settings → Secrets and variables → Actions**. En *Secrets*,
-   `CLOUDFLARE_API_TOKEN` con el token; en *Variables*, `CLOUDFLARE_ACCOUNT_ID`
-   con el ID de la cuenta de Cloudflare. Sin esa variable el workflow no corre.
+   `CLOUDFLARE_API_TOKEN` con el token y `CLOUDFLARE_ACCOUNT_ID` con el ID de la
+   cuenta de Cloudflare (los dos como secretos, para que no se vean en los
+   registros). Sin ellos el workflow no publica.
 3. **Actions → Página → Run workflow**. El paso *Publicar en Cloudflare* muestra
    la dirección (`analisis-bdp.marcaoficialf.workers.dev`).
 4. Access: activa Zero Trust en la cuenta (plan gratuito, hasta 50 usuarios) y,
