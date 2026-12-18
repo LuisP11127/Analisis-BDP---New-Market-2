@@ -282,22 +282,17 @@ autorizadas).
   en el Historial, cada método tiene las filas "Con valor (aparte)" y "Combinadas
   con valor", y cada día su lista, para ver si rinde mejor que los picks antes de
   cambiar cómo se eligen.
-- **Análisis RN All** (desde el 12/11/2026): el tercer método. **Una sola red
-  neuronal para todos los mercados y deportes** (`docs/js/analysis/red-unica.js`),
-  con la misma línea de cada mercado, la misma probabilidad estadística de base y
-  las mismas variables que las redes de cada mercado (también las de la cuota), más
-  el mercado y el deporte. Aprende de todos a la vez (de cada mercado sus 3000 filas
-  más recientes, hasta 80 000 en total), así tiene muchos más resultados que cada
-  red sola. Como las otras, corrige solo si aprueba el examen (mejorar al menos un
-  1 % con 200 apuestas de cuotas reales en partidos que no usó para entrenar); si
-  no, da la probabilidad del estadístico. Se entrena con las demás
-  (`scripts/historico/entrenar.mjs` → `docs/data/modelo/red-unica.json`).
-- **Triple Análisis**: hace los tres (estadístico, red neuronal y RN All) con los
+- **RN All** (una sola red para todos los mercados, del 12/11 al 18/12/2026) se quitó:
+  aprobó su examen solo 12 días y, con cuota de 1.5 o más, acertó lo mismo que el
+  estadístico (51,0 % frente a 51,1 % y 53,1 % frente a 53,0 %) con peor ROI. Sus
+  análisis guardados siguen en los archivos de cada día, pero ya no se muestran ni
+  cuentan en el Historial ni en Core.
+- **Doble Análisis**: hace los dos (estadístico y red neuronal) con los
   mismos partidos (los datos se piden una sola vez). La pestaña Análisis los compara
   (picks por nivel, cuántos coinciden) y deja ver el detalle de cada uno; cada uno se
   guarda y se sigue por separado en el Historial y en Core.
 - **Selector** (entre Análisis e Historial): al terminar un análisis individual o
-  un Triple Análisis, elige de sus picks (todos los niveles, también Baja; sin "Con
+  un Doble Análisis, elige de sus picks (todos los niveles, también Baja; sin "Con
   valor", combinadas, Ganador ni Ambos anotan en el 1.er tiempo) los de las ligas,
   tipos de mercado y lados que mejor o peor salieron en Core ("Por liga", todos los
   días y los tres deportes). Si el mercado de una liga tiene al menos 10 resueltas y
@@ -382,7 +377,7 @@ autorizadas).
   *Perdidas*).
 - **Core**: suma todo lo guardado desde el 18/10, de un día o de todos los días
   juntos, con filtro por deporte. Si los métodos mandaron los dos lados del mismo partido,
-  mercado y línea (por ejemplo Más 2.5 de RN All y Menos 2.5 del estadístico), en los
+  mercado y línea (por ejemplo Más 2.5 de la red neuronal y Menos 2.5 del estadístico), en los
   picks cuenta solo el lado al que le dieron más % (con el mismo %, los dos); "Con valor"
   y los errores de cuota se cuentan como siempre. El Historial no cambia. Seis secciones: *Aciertos por tipo de mercado*
   (todas las apuestas: picks de los dos métodos de todos los niveles, con valor y
@@ -690,7 +685,7 @@ node scripts/historico/casas.mjs [--desde AAAA-MM-DD]   # Apuesta Total frente a
 2. Pega tu token de GitHub en **⚙ Ajustes** (una vez en cada dispositivo; ver
    abajo) para que el historial se guarde en el repositorio.
 3. Marca partidos o ligas y pulsa **Análisis estadístico**, **Análisis red
-   neuronal**, **Análisis RN All** o **Triple Análisis**. Cada análisis se guarda solo en el historial y
+   neuronal** o **Doble Análisis**. Cada análisis se guarda solo en el historial y
    los partidos analizados se desmarcan; los que ya empezaron o terminaron también
    se desmarcan solos (no se pueden analizar).
 4. Al día siguiente, en **Historial**, pulsa **Actualizar resultados**. Los

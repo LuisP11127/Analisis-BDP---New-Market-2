@@ -15,7 +15,7 @@ import { fmtNum } from './barras.js';
 const NS = [5, 10, 15];
 const VENUES = { all: 'Todos', split: 'Local / Visita' };
 const SOURCE = { apuestatotal: 'Apuesta Total', betano: 'Betano' };
-const METHOD = { estadistico: 'Estadístico', red_neuronal: 'Red neuronal', red_unica: 'RN All' };
+const METHOD = { estadistico: 'Estadístico', red_neuronal: 'Red neuronal' };
 const pctText = (p) => `${Math.round(p * 100)}%`;
 const signed = (x) => `${x > 0 ? '+' : x < 0 ? '−' : ''}${fmtNum(Math.abs(x))}`;
 
@@ -52,7 +52,7 @@ export class ErroresView {
   // El análisis a usar (las líneas y cuotas son las mismas en los dos métodos).
   analysis() {
     const a = this.app.state.analyses;
-    return a[this.app.state.analysisView] || a.estadistico || a.red_neuronal || a.red_unica || null;
+    return a[this.app.state.analysisView] || a.estadistico || a.red_neuronal || null;
   }
 
   // Lee los datos publicados de los partidos del análisis (una vez por análisis).

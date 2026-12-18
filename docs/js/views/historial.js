@@ -7,7 +7,7 @@
 // por jugador), filtrado por nivel y por resultado.
 import { MIN_REAL_TEST, MIN_SAMPLES } from '../analysis/neural.js';
 import { archiveResults, BOOKMAKERS, CALIBRATION_RESULTS, isCalibrated, isPlayerMarket, LEVELS, lowOdds, MAIN_LEVELS, MIN_LEVEL_ODDS, NO_LEVEL } from '../analysis/picks.js';
-import { betFilter, byMarketType, compareBets, CURRENT_VERSION, dayBets, DRAW_KINDS, DRAW_LEVELS, drawKind, betAverage, drawLabel, dayPlayers, emptyMethodStats, hitRate, isCurrentMarket, latestByMethod, LEVEL_FILTERS, marketBets, playerOf, RANDOM_ORIGINS, randomPool, roi, sortedMarketTypes, statsOf, STATUS_FILTERS, totals, versionOf } from '../history.js';
+import { betFilter, byMarketType, compareBets, CURRENT_VERSION, dayBets, DRAW_KINDS, DRAW_LEVELS, drawKind, betAverage, drawLabel, dayPlayers, emptyMethodStats, hitRate, isCurrentMarket, latestByMethod, LEVEL_FILTERS, marketBets, playerOf, RANDOM_ORIGINS, randomPool, roi, shownAnalyses, sortedMarketTypes, statsOf, STATUS_FILTERS, totals, versionOf } from '../history.js';
 import { POSITION_NAME } from '../analysis/players.js';
 import { ACTIVE_SPORTS, sportOf } from '../sports.js';
 import { fmtDateTime, fmtDay, fmtTime, groupBy, h, pct } from '../util.js';
@@ -19,7 +19,6 @@ const LEVEL_NAME = Object.fromEntries([...LEVELS, NO_LEVEL].map((l) => [l.id, l.
 const METHODS = [
   ['estadistico', 'Análisis estadístico', 'Estadístico'],
   ['red_neuronal', 'Análisis con red neuronal', 'Red neuronal'],
-  ['red_unica', 'Análisis con RN All', 'RN All'],
 ];
 const SHORT = Object.fromEntries(METHODS.map(([id, , short]) => [id, short]));
 // Qué muestra cada día: los dos métodos, uno, las apuestas por nivel de confianza, por
@@ -218,7 +217,6 @@ function randomDrawPanel(app) {
   const origins = [
     [count('estadistico'), (n) => `${n} del estadístico`],
     [count('red_neuronal'), (n) => `${n} de la red neuronal`],
-    [count('red_unica'), (n) => `${n} de RN All`],
     [count('errores'), (n) => `${n} ${n === 1 ? 'error' : 'errores'} de cuota`],
   ]
     .filter(([n]) => n)
@@ -286,7 +284,7 @@ function randomBody(day, sport = 'todos', ok = () => true) {
 // ---- Sorteo de cada vista del detalle ----
 
 // Vistas con su sorteo (Random Bets tiene el suyo, el general, arriba).
-const DRAW_VIEWS = new Set(['ambos', 'estadistico', 'red_neuronal', 'red_unica', 'nivel', 'mercado', 'errores']);
+const DRAW_VIEWS = new Set(['ambos', 'estadistico', 'red_neuronal', 'nivel', 'mercado', 'errores']);
 
 // Lo elegido para el sorteo de una vista (scope de history.randomPool). En "Nivel de
 // confianza", del método elegido en la vista; en "Por tipo de mercado", type.
@@ -360,7 +358,6 @@ const MARKET_ORIGINS = [
   ['errores', 'Errores de cuota'],
   ['estadistico', 'Estadístico'],
   ['red_neuronal', 'Red neuronal'],
-  ['red_unica', 'RN All'],
 ];
 const ORIGIN_NAME = Object.fromEntries(MARKET_ORIGINS);
 const byMarketOf = (t, origin) => (!origin ? t.byMarket : origin === 'errores' ? t.byMarketErrores : t.byMarketFrom?.[origin]) || {};
@@ -744,7 +741,7 @@ function legLine(l, extra = [], after = []) {
 
 // ---- Detalle de cada día: bloques plegables ----
 
-const TAG = { estadistico: 'Est.', red_neuronal: 'Red', red_unica: 'RN All' };
+const TAG = { estadistico: 'Est.', red_neuronal: 'Red' };
 const levelTag = (level) => h('span', { class: 'lvl', style: `color:var(--${LEVEL_COLOR[level] || 'mod'})` }, LEVEL_NAME[level] || level);
 const scoreOf = (bets) => {
   const sc = bets.find((b) => b.score)?.score;
@@ -960,7 +957,7 @@ function dayBody(app, date, day, filter, sport = 'todos') {
   const out = [
     errores.length ? fold(app, `${date}|errores`, false, foldHead(h('span', { class: 'method-tag errores' }, 'Errores de cuota'), errores), betTree(app, `${date}|errores`, errores, events, errorLine), 'errores-block') : null,
   ];
-  const list = day.analyses.filter((a) => filter === 'ambos' || a.method === filter);
+  const list = shownAnalyses(day).filter((a) => filter === 'ambos' || a.method === filter);
   if (!list.length) return [...out, h('div', { class: 'note' }, `Sin análisis ${SHORT[filter]?.toLowerCase() || ''} este día.`)];
   const ambos = filter === 'ambos';
   const last = list.map((a) => String(a.created)).sort().at(-1);

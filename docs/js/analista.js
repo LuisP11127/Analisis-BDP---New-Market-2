@@ -23,7 +23,7 @@ export const ANALYST_TOP = 10;
 // Margen antes del inicio: un partido que empieza en menos de esto ya no se analiza.
 export const ANALYST_LEAD_MS = 10 * 60 * 1000;
 const SPORTS = new Set(['football', 'basketball']);
-const METHOD = { estadistico: 'Estadístico', red_neuronal: 'Red neuronal', red_unica: 'RN All' };
+const METHOD = { estadistico: 'Estadístico', red_neuronal: 'Red neuronal' };
 
 const excludedType = (type) => EXCLUDED_TYPES.has(type) || /\|ML$/.test(type);
 const r3 = (x) => (Number.isFinite(x) ? Math.round(x * 1000) / 1000 : null);

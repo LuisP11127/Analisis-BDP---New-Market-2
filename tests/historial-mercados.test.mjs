@@ -80,7 +80,7 @@ test('Por tipo de mercado: en el resumen del día y en los totales de todos los 
   assert.deepEqual(s.byMarketErrores, { 'football|OU.corners': { ...s.byMarketErrores['football|OU.corners'], n: 1, won: 1 }, 'football|OU': { ...s.byMarketErrores['football|OU'], n: 1, pending: 1 } });
   assert.deepEqual([t.byMarketErrores['football|OU.corners'].won, t.byMarketErrores['football|OU'].pending], [2, 2]);
   assert.equal(daySummary({ ...day, errores: [] }).byMarketErrores, undefined);
-  // Por método (botones Estadístico, Red neuronal y RN All): cada uno con sus picks.
+  // Por método (botones Estadístico y Red neuronal): cada uno con sus picks.
   assert.deepEqual(Object.keys(s.byMarketFrom).sort(), ['estadistico', 'red_neuronal']);
   assert.equal(s.byMarketFrom.red_neuronal['football|OU'].n, 1);
   assert.equal(t.byMarketFrom.red_neuronal['football|OU'].n, 2);
@@ -88,4 +88,22 @@ test('Por tipo de mercado: en el resumen del día y en los totales de todos los 
   // Desde una fecha: solo los días desde esa fecha.
   assert.deepEqual(Object.keys(totals({ days: { '2026-10-16': s, '2026-10-17': s } }, { from: '2026-10-17' }).byMarket).length, 4);
   assert.equal(totals({ days: { '2026-10-16': s, '2026-10-17': s } }, { from: '2026-10-17' }).byMarket['football|OU'].won, 1);
+});
+
+test('los análisis guardados de RN All (ya quitada) no cuentan ni se muestran', async () => {
+  const { latestByMethod, marketBets, daySummary, shownAnalyses } = await import('../docs/js/history.js');
+  const pick = (sel, p) => ({ eventId: 'e1', key: `OU|${sel}|2.5`, market: 'OU', sel, line: 2.5, sport: 'football', odds: 1.9, p, level: 'moderada', status: 'won' });
+  const day = {
+    date: '2026-12-10',
+    analyses: [
+      { id: 'a1', method: 'estadistico', created: '2026-12-10T10:00:00Z', picks: [pick('over', 0.56)], events: {} },
+      { id: 'a2', method: 'red_unica', created: '2026-12-10T10:00:01Z', picks: [pick('under', 0.6)], events: {} },
+    ],
+  };
+  assert.deepEqual(shownAnalyses(day).map((a) => a.method), ['estadistico']);
+  assert.deepEqual([...latestByMethod(day).keys()], ['estadistico']);
+  assert.deepEqual(marketBets(day).map((b) => b.sel), ['over']);
+  assert.deepEqual(Object.keys(daySummary(day).byMarketFrom || {}), ['estadistico']);
+  // El archivo del día no se toca: el análisis viejo sigue guardado.
+  assert.equal(day.analyses.length, 2);
 });

@@ -96,7 +96,7 @@ export function selectorRules(bets) {
 export const rulesFromCore = (days) => selectorRules(coreBets(days));
 
 // Lo que eligió el Selector entre los picks de los análisis hechos juntos (individual o
-// Triple Análisis): { general: [...], linea: [...] }, cada apuesta una vez (con los
+// Doble Análisis): { general: [...], linea: [...] }, cada apuesta una vez (con los
 // métodos que la mandaron), como copia del pick con la regla que la eligió. Todos los
 // niveles (también Baja); sin "Con valor", combinadas ni las de cuota menor a 1.5.
 export function selectBets(results, rules, plRules = []) {

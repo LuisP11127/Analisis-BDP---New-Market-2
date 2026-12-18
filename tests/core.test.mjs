@@ -123,7 +123,7 @@ test('Core: con los dos lados del mismo pick cuenta el de mayor %; con valor y e
   const b = (origin, sel, p, line = 2.5, eventId = 'e1') => ({ origin, eventId, market: 'OU', sel, line, pE: p });
   const prob = (x) => x.pE;
   const keep = (list) => oneSidePerPick(list, prob).map((x) => `${x.origin}:${x.sel}:${x.line}`);
-  // Más 55% (RN All) frente a Menos 53%: queda el Más.
+  // Más 55% (de un método) frente a Menos 53% (del otro): queda el Más.
   assert.deepEqual(keep([b('picks', 'over', 0.55), b('picks', 'under', 0.53)]), ['picks:over:2.5']);
   // Otra línea u otro partido no compiten; con el mismo %, los dos.
   assert.deepEqual(keep([b('picks', 'over', 0.55), b('picks', 'under', 0.6, 3.5), b('picks', 'under', 0.53, 2.5, 'e2')]).length, 3);

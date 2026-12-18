@@ -19,25 +19,27 @@ export function coreBets(days = {}, { date = 'todos', sport = 'todos', origin = 
   const out = new Map();
   for (const d of dates) {
     const { leagues = [], rows = [] } = days[d] || {};
-    for (const [o, s, eventId, market, sel, line, st, odds, g, rn, rl, pE, pR, ps, pos, role, cl, pU] of rows) {
+    for (const [o, s, eventId, market, sel, line, st, odds, g, rn, rl, pE, pR, ps, pos, role, cl] of rows) {
       const from = CORE_ORIGINS[o];
       const sp = CORE_SPORTS[s];
       if (origin && from !== origin) continue;
       if (sport !== 'todos' && sp !== sport) continue;
+      // Picks que solo mandó RN All (listas guardadas antes de quitarla): sin % de los dos métodos.
+      if (from === 'picks' && !Number.isFinite(pE) && !Number.isFinite(pR)) continue;
       const key = `${o}|${eventId}|${market}|${sel}|${line}`;
       const old = out.get(key);
       const status = CORE_STATUS_OF[st] || 'pending';
       if (old && (old.status !== 'pending' || status === 'pending')) continue;
       const [country, league] = leagues[g] || ['', ''];
       const ext = ps ? { player: playerOf(market), pSide: ps === 'a' ? 'away' : 'home', pos: pos ?? null, starter: role === 't' ? true : role === 's' ? false : null } : {};
-      out.set(key, { date: d, origin: from, sport: sp, eventId, market, sel, line, status, odds, country, league, rn: rn ?? null, rl: rl ?? null, pE: pE ?? null, pR: pR ?? null, pU: pU ?? null, cl: cl ?? null, ...ext });
+      out.set(key, { date: d, origin: from, sport: sp, eventId, market, sel, line, status, odds, country, league, rn: rn ?? null, rl: rl ?? null, pE: pE ?? null, pR: pR ?? null, cl: cl ?? null, ...ext });
     }
   }
   return oneSidePerPick([...out.values()], (b) => maxProb(b));
 }
 
-// Mayor % que le dio algún método a un pick (estadístico, red neuronal o RN All).
-const maxProb = (b) => Math.max(...[b.pE, b.pR, b.pU].filter(Number.isFinite));
+// Mayor % que le dio algún método a un pick (estadístico o red neuronal).
+const maxProb = (b) => Math.max(...[b.pE, b.pR].filter(Number.isFinite));
 
 // Picks con los dos lados del mismo partido, mercado y línea (un método mandó Más y otro
 // Menos): cuenta solo el lado con mayor %; con el mismo %, los dos. Solo en los picks:
@@ -217,8 +219,7 @@ export function sideRows(bets, { split = false } = {}) {
 export function probOf(b, method = 'ambos') {
   if (method === 'estadistico') return b.pE;
   if (method === 'red_neuronal') return b.pR;
-  if (method === 'red_unica') return b.pU;
-  const ps = [b.pE, b.pR, b.pU].filter((p) => p != null);
+  const ps = [b.pE, b.pR].filter((p) => p != null);
   return ps.length ? ps.reduce((a, x) => a + x, 0) / ps.length : null;
 }
 
@@ -343,7 +344,7 @@ export function corePlayerBets(days = {}, { date = 'todos', sport = 'todos', ori
   }
   // Un solo lado por partido y línea en los picks, con el % de cada uno (de la lista principal del día).
   const probs = new Map();
-  for (const d of dates) for (const [o, , eventId, market, sel, line, , , , , , pE, pR, , , , , pU] of days[d]?.rows || []) if (CORE_ORIGINS[o] === 'picks') probs.set(`${eventId}|${market}|${sel}|${line}`, Math.max(...[pE, pR, pU].filter(Number.isFinite)));
+  for (const d of dates) for (const [o, , eventId, market, sel, line, , , , , , pE, pR] of days[d]?.rows || []) if (CORE_ORIGINS[o] === 'picks') probs.set(`${eventId}|${market}|${sel}|${line}`, Math.max(...[pE, pR].filter(Number.isFinite)));
   return oneSidePerPick([...out.values()], (b) => probs.get(`${b.eventId}|${b.market}|${b.sel}|${b.line}`));
 }
 
