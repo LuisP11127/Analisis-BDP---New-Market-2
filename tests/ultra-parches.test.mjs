@@ -5,6 +5,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { applyUltraMode, evaluateUltraMarket, isValidHcaError, openingProbsFromAnalysis, ultraLine } from '../docs/js/analysis/ultra.js';
+import { DEFAULT_SETTINGS, hitScore, levelOf, lowOdds } from '../docs/js/analysis/picks.js';
+
+// Nivel esperado de un pick: por su nota de acierto (desde el 18/12/2026 las reglas ya no suben de nivel).
+const lvl = (p) => (lowOdds(p) ? 'sin_nivel' : levelOf(hitScore(p), DEFAULT_SETTINGS));
 import { hcaBlocked } from '../docs/js/errores.js';
 import { Corrector } from '../docs/js/analysis/neural.js';
 import { NetworkSet } from '../docs/js/analysis/networks.js';
@@ -40,7 +44,7 @@ test('Steam: cambiar de casas (PC con la extensión, después el celular) no es 
   const pair = [cand('e1', 'football', 'OU', 'over', 2.5, 1.7, 0.6, 0.55), cand('e1', 'football', 'OU', 'under', 2.5, 2.1, 0.4, 0.45)];
   const res = evaluateUltraMarket(pair, { openingProbs: opening, currentProbs: openingProbsFromAnalysis(later) });
   assert.notEqual(res.ultraRule, 'steam_4');
-  assert.equal(res.level, 'baja');
+  assert.equal(res.level, lvl(res.pick ?? res));
 });
 
 test('Steam: en el primer análisis del día (apertura = ahora) no hay movimiento', () => {
@@ -48,7 +52,7 @@ test('Steam: en el primer análisis del día (apertura = ahora) no hay movimient
   const analysis = { candidates: [cand('e1', 'football', 'OU', 'over', 2.5, 1.6, 0.7, 0.6), cand('e1', 'football', 'OU', 'under', 2.5, 2.3, 0.3, 0.4)], lines, picks: [], combos: [] };
   applyUltraMode(analysis, { openingProbs: openingProbsFromAnalysis(analysis) });
   assert.equal(analysis.picks[0].ultraRule, undefined);
-  assert.equal(analysis.picks[0].level, 'baja');
+  assert.equal(analysis.picks[0].level, lvl(analysis.picks[0]));
 });
 
 test('Steam: se mide en la casa de la mejor cuota (+5 % en Apuesta Total) y se guarda en el pick', () => {
@@ -57,7 +61,7 @@ test('Steam: se mide en la casa de la mejor cuota (+5 % en Apuesta Total) y se g
   const analysis = { candidates: [cand('e1', 'football', 'OU', 'over', 2.5, 1.78, 0.55, 0.53), cand('e1', 'football', 'OU', 'under', 2.5, 2.02, 0.45, 0.47)], lines: now, picks: [], combos: [] };
   applyUltraMode(analysis, { openingProbs: openingProbsFromAnalysis({ lines: open }) });
   const [pick] = analysis.picks;
-  assert.deepEqual([pick.sel, pick.level, pick.ultraRule], ['over', 'alta', 'steam_4']);
+  assert.deepEqual([pick.sel, pick.level, pick.ultraRule], ['over', lvl(pick), 'steam_4']);
   assert.ok(pick.steam >= 0.04 && pick.steam < 0.07, `steam ${pick.steam}`);
   // Se guarda en el historial con la regla (para medirla aparte).
   const stored = compactAnalysis({ id: 'x', method: 'estadistico', created: '2026-12-05T10:00:00Z', date: '2026-12-05', events: {}, picks: [pick], combos: [], candidates: analysis.candidates });
@@ -82,7 +86,7 @@ test('Varias líneas en un mercado (Apuesta Total 24.5, Betano 25.5): el error n
   const corners = [k('over', 10.5, 2.3, 0.4), k('under', 10.5, 1.6, 0.6), k('over', 9.5, 1.9, 0.5), k('under', 9.5, 1.9, 0.5)];
   const a = { candidates: corners, lines: {}, picks: [], combos: [] };
   applyUltraMode(a, { erroresGrid: [{ eventId: 'e3', sport: 'football', market: 'OU.corners', sel: 'over', line: 9.5, combos: { 'all|5|alta': [11, 5, 5] } }] });
-  assert.deepEqual([a.picks[0].sel, a.picks[0].line, a.picks[0].level, a.picks[0].ultraRule], ['over', 9.5, 'baja', 'corners_5_alta']);
+  assert.deepEqual([a.picks[0].sel, a.picks[0].line, a.picks[0].level, a.picks[0].ultraRule], ['over', 9.5, lvl(a.picks[0]), 'corners_5_alta']);
   // Sin señales, la línea más pareja según el mercado.
   const balanced = ultraLine([cand('e4', 'football', 'OU', 'over', 3.5, 2.6, 0.35, 0.36), cand('e4', 'football', 'OU', 'under', 3.5, 1.5, 0.65, 0.64), cand('e4', 'football', 'OU', 'over', 2.5, 1.9, 0.5, 0.49), cand('e4', 'football', 'OU', 'under', 2.5, 1.9, 0.5, 0.51)]);
   assert.equal(balanced[0].line, 2.5);
@@ -102,12 +106,13 @@ test('Filtro HCA: el mismo en los errores de cuota y en Ultra; un local que reci
   assert.equal(hcaBlocked('football', 'HCP', 'home', -10.5, 0), false);
 });
 
-test('Alta en un mercado sin calibrar queda en Moderada-alta (como levelOf)', () => {
-  const pair = [cand('e1', 'football', 'OU.shots', 'over', 24.5, 1.9, 0.56, 0.52), cand('e1', 'football', 'OU.shots', 'under', 24.5, 1.9, 0.44, 0.48)];
-  const open = new Map([['e1|apuestatotal|OU.shots|over|24.5', 0.46]]);
-  const now = new Map([['e1|apuestatotal|OU.shots|over|24.5', 0.52]]);
+test('un mercado sin calibrar también llega a Alta por la nota de acierto', () => {
+  // Nota de Alta: cuota 1.55 con la casa en 62 %.
+  const pair = [cand('e1', 'football', 'OU.shots', 'over', 24.5, 1.55, 0.66, 0.62), cand('e1', 'football', 'OU.shots', 'under', 24.5, 2.4, 0.34, 0.38)];
+  const open = new Map([['e1|apuestatotal|OU.shots|over|24.5', 0.56]]);
+  const now = new Map([['e1|apuestatotal|OU.shots|over|24.5', 0.62]]);
   const res = evaluateUltraMarket(pair, { openingProbs: open, currentProbs: now });
-  assert.deepEqual([res.ultraRule, res.level], ['steam_4', 'moderada_alta']);
+  assert.deepEqual([res.ultraRule, res.level], ['steam_4', 'alta']);
 });
 
 test('Combinadas de Ultra: con la probabilidad real de cada pick (nada inflado)', () => {
@@ -116,7 +121,7 @@ test('Combinadas de Ultra: con la probabilidad real de cada pick (nada inflado)'
   const erroresGrid = ['a', 'b', 'c', 'd'].map((id) => ({ eventId: id, sport: 'football', market: 'OU', sel: 'under', line: 2.5, combos: { 'all|10|media': [1.5, 8, 10] } }));
   const analysis = { candidates, lines: {}, picks: [], combos: [] };
   applyUltraMode(analysis, { erroresGrid });
-  assert.ok(analysis.picks.every((p) => p.level === 'alta' && p.p === 0.69), 'los picks guardan su p');
+  assert.ok(analysis.picks.every((p) => p.level === 'alta' && p.level === lvl(p) && p.p === 0.69), 'los picks guardan su p');
   assert.ok(analysis.combos.length > 0);
   for (const k of analysis.combos) {
     for (const leg of k.legs) assert.equal(leg.p, 0.69);
@@ -177,5 +182,5 @@ test('Jugadores 5 Inversa ya no sube de nivel (se quitó de las reglas)', () => 
   const c = (sel, price, p) => cand('e9', 'basketball', 'OU.pl_reb#Y', sel, 6.5, price, p, 0.5);
   const analysis = { candidates: [c('over', 1.9, 0.5), c('under', 1.9, 0.5)], lines: {}, picks: [], combos: [] };
   applyUltraMode(analysis, { selectorRun: { jugadores5: [{ inv: true, eventId: 'e9', market: 'OU.pl_reb#Y', sel: 'under', line: 6.5 }] } });
-  assert.deepEqual([analysis.picks[0].level, analysis.picks[0].ultraRule], ['baja', undefined]);
+  assert.deepEqual([analysis.picks[0].level, analysis.picks[0].ultraRule], [lvl(analysis.picks[0]), undefined]);
 });

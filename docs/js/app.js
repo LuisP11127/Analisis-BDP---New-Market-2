@@ -44,6 +44,13 @@ const LS = {
 function savedSettings() {
   const { marketGroups, markets, ...saved } = LS.get('bdp:ajustes', {}) || {};
   if (Array.isArray(markets) && !saved.marketsOff) saved.marketsOff = MARKETS.filter((m) => m.id !== 'basketball:OU.player' && !markets.includes(m.id)).map((m) => m.id);
+  // Desde el 18/12/2026 los cortes de nivel son de la nota de acierto (61 / 57.5 / 54), no
+  // de la probabilidad del modelo (80 / 70 / 60): los guardados con el sentido de antes se dejan.
+  if (saved.alta >= 0.7) {
+    delete saved.alta;
+    delete saved.moderadaAlta;
+    delete saved.moderada;
+  }
   return { ...DEFAULT_SETTINGS, ...saved };
 }
 
@@ -743,9 +750,9 @@ app.uploadLocal = async () => {
 function openSettings() {
   const s = app.state.settings;
   const f = $('#settings-form');
-  f.alta.value = Math.round(s.alta * 100);
-  f.moderadaAlta.value = Math.round(s.moderadaAlta * 100);
-  f.moderada.value = Math.round(s.moderada * 100);
+  f.alta.value = Math.round(s.alta * 1000) / 10;
+  f.moderadaAlta.value = Math.round(s.moderadaAlta * 1000) / 10;
+  f.moderada.value = Math.round(s.moderada * 1000) / 10;
   f.minOdds.value = s.minOdds;
   f.comboTargets.value = s.comboTargets.join(', ');
   f.comboMinProb.value = Math.round(s.comboMinProb * 100);

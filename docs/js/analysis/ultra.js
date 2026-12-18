@@ -1,36 +1,27 @@
-// Motor "Modo A+ Ultra" (Misma Línea, Total Sin Bajas de máxima precisión):
-// Mantiene activos todos los mercados (ninguno se borra), pero promueve a
-// Sin Bajas (Alta / Moderada-alta) únicamente las selecciones con alguna de estas
-// señales sobre una misma línea, enviando las demás (~50/50) a Baja.
+// Motor "Modo A+ Ultra" (Misma Línea):
+// Mantiene activos todos los mercados (ninguno se borra). Por cada mercado elige una sola
+// línea (la del error de cuota o la más pareja) y el lado con más probabilidad fusionada
+// 50/50 entre modelo y mercado, salvo las señales de abajo, que eligen el lado.
 //
-// Ojo: los umbrales salieron de ~46 días de historial; las reglas se guardan en cada pick
-// (ultraRule) para medirlas aparte con los resultados que vengan.
-//  - Excluye ML (Ganador) y BTTS@h1 (Ambos anotan 1.er tiempo) de Sin Bajas.
-//  - Nivel Alta:
+// Nivel (desde el 18/12/2026): lo da la nota de acierto (picks.hitScore) con los cortes de
+// los ajustes, igual para todas las apuestas, para que un nivel más alto acierte más. Las
+// señales ya no suben de nivel: se guardan en cada pick (ultraRule) para seguir midiéndolas.
+//  - Señales:
 //      1) Steam >= +4 % en la MISMA casa (probabilidad sin margen de esa casa frente a la
 //         del primer análisis del día de esa casa) + apoyo del modelo (>= 52 %).
 //      2) Trampa 10/10 en sensibilidad baja (all|5|baja con hits === of >= 10 sin all|5|alta):
 //         se invierte al lado contrario si su cuota es >= 1.65.
 //      3) Fútbol OU Menos con error all|10|media y cuota >= 1.62.
-//      (Jugadores 5 Inversa se quitó: 52.9 % en 17 apuestas, sin ventaja.)
-//  - Nivel Moderada-alta:
 //      4) Total de córners de fútbol (OU.corners) con el modelo entre 55 % y 60 % y cuota
-//         >= 1.50. Es lo único de los niveles por probabilidad de antes que ganó en los
-//         tres tramos del historial: 18/10–14/11 +5.3 % (130), 15/11–04/12 +4.0 % (74),
-//         05/12–15/12 +20.9 % (44). Desde 60 % hay pocas apuestas y perdieron.
-//  - Reglas que pasaron a Baja (siguen guardando ultraRule para medirlas):
-//      - Córners con error all|5|alta (corners_5_alta): 89 apuestas, 47 %, ROI −16 %
-//        del 5 al 15 de diciembre.
-//      - Convergencia neutra all|5|alta (convergencia_neutra_5_alta): 106 apuestas, 47 %,
-//        ROI −16 % en el mismo tramo.
-//  - Nivel Baja:
-//      El resto de selecciones cae a Baja usando el lado con mayor probabilidad fusionada
-//      50/50 entre modelo y mercado.
-//  - Un mercado sin calibrar no llega a Alta (queda en Moderada-alta, como en levelOf).
+//         >= 1.50.
+//      5) Córners con error all|5|alta (corners_5_alta) y convergencia neutra all|5|alta
+//         (convergencia_neutra_5_alta).
+//  - Cuota menor a 1.50: sin nivel. Un mercado sin calibrar también puede llegar a Alta: la
+//    nota se apoya sobre todo en la cuota (las de Alta sin calibrar acertaban más).
 import { clamp, groupBy, logit, sigmoid } from '../util.js';
 import { hcaBlocked } from '../errores.js';
 import { candidateKey, marketProbabilities } from './markets.js';
-import { buildCombos, DEFAULT_SETTINGS, isCalibrated, lowOdds, marketKey, MIN_LEVEL_ODDS, NO_LEVEL } from './picks.js';
+import { buildCombos, DEFAULT_SETTINGS, hitFactor, hitScore, levelOf, lowOdds, marketKey, MIN_LEVEL_ODDS, NO_LEVEL } from './picks.js';
 
 export const ULTRA_EXCLUDED_MARKETS = new Set(['ML', 'BTTS@h1']);
 export const ULTRA_CORNER_MARKETS = new Set(['OU.corners', 'OU.corners@h1', 'HCP.corners']);
@@ -104,7 +95,7 @@ export function ultraLine(list, { errIndex = null } = {}) {
 // Evalúa las selecciones de UNA línea de un mercado bajo las reglas Modo A+ Ultra.
 // openingProbs / currentProbs: de openingProbsFromAnalysis (apertura y ahora, casa por casa).
 // Devuelve { pick, level, ultraRule, reason, steam } o null si la lista está vacía.
-export function evaluateUltraMarket(list, { err = null, openingProbs = null, currentProbs = null } = {}) {
+export function evaluateUltraMarket(list, { err = null, openingProbs = null, currentProbs = null, settings = DEFAULT_SETTINGS } = {}) {
   if (!list?.length) return null;
   const first = list[0];
   const { sport, market, eventId } = first;
@@ -123,17 +114,21 @@ export function evaluateUltraMarket(list, { err = null, openingProbs = null, cur
     return Number.isFinite(pOpen) && Number.isFinite(pNow) ? pNow - pOpen : 0;
   };
 
-  // Nivel final: cuota mínima 1.50 y, sin calibrar, Alta baja a Moderada-alta (como levelOf).
-  const pack = (chosen, level, ultraRule, reason, steam = null) => ({
-    pick: chosen,
-    level: lowOdds(chosen) ? NO_LEVEL.id : level === 'alta' && !isCalibrated(chosen.sport, chosen.market) ? 'moderada_alta' : level,
-    ultraRule,
-    reason,
-    steam,
-  });
+  // Nivel: por la nota de acierto (cuota mínima 1.50), también en mercados sin calibrar.
+  const pack = (chosen, _signal, ultraRule, reason, steam = null) => {
+    const hit = hitScore(chosen);
+    return {
+      pick: chosen,
+      hit,
+      level: lowOdds(chosen) ? NO_LEVEL.id : levelOf(hit, settings),
+      ultraRule,
+      reason,
+      steam,
+    };
+  };
 
-  // Exclusión explícita de ML (Ganador) y BTTS@h1 de Sin Bajas: siempre van a Baja (o sin_nivel).
-  if (ULTRA_EXCLUDED_MARKETS.has(market)) return pack(bestFused(list), 'baja', null, null);
+  // Ganador (ML) y Ambos anotan 1.er tiempo: sin señales, el lado con más probabilidad fusionada.
+  if (ULTRA_EXCLUDED_MARKETS.has(market)) return pack(bestFused(list), null, null, null);
 
   // ---- PRIORIDAD 1: NIVEL ALTA ----
   // 1A. Steam fuerte (>= +4 % en la misma casa) + apoyo del modelo (>= 52 %).
@@ -144,19 +139,19 @@ export function evaluateUltraMarket(list, { err = null, openingProbs = null, cur
   }
   if (bestSteam) {
     const pct = (bestSteam.st * 100).toFixed(1);
-    return pack(bestSteam.c, 'alta', 'steam_4', `Modo A+ Ultra (Alta): movimiento de cuota +${pct}% en ${bestSteam.c.best.source} con respaldo del modelo`, Math.round(bestSteam.st * 1000) / 1000);
+    return pack(bestSteam.c, 'alta', 'steam_4', `Modo A+ Ultra (señal): movimiento de cuota +${pct}% en ${bestSteam.c.best.source} con respaldo del modelo`, Math.round(bestSteam.st * 1000) / 1000);
   }
 
   // 1B. Trampa 10/10 en sensibilidad baja (all|5|baja con 100 % sin all|5|alta): invertir al lado contrario.
   if (err?.is10of10Baja) {
     const opp = otherOf(err.sel);
-    if (opp && priceOf(opp) >= 1.65) return pack(opp, 'alta', 'trampa_10_10_inv', 'Modo A+ Ultra (Alta · Inversa): racha 10/10 sobre-reaccionada en sensibilidad baja');
+    if (opp && priceOf(opp) >= 1.65) return pack(opp, 'alta', 'trampa_10_10_inv', 'Modo A+ Ultra (señal · inversa): racha 10/10 sobre-reaccionada en sensibilidad baja');
   }
 
   // 1C. Fútbol OU Menos con señal all|10|media y cuota >= 1.62.
   if (sport === 'football' && market === 'OU' && err?.in10M && err.sel === 'under') {
     const under = bySel.get('under');
-    if (under && priceOf(under) >= 1.62) return pack(under, 'alta', 'futbol_ou_under', 'Modo A+ Ultra (Alta): Menos goles con desajuste sostenido (10 partidos)');
+    if (under && priceOf(under) >= 1.62) return pack(under, 'alta', 'futbol_ou_under', 'Modo A+ Ultra (señal): Menos goles con desajuste sostenido (10 partidos)');
   }
 
   // ---- PRIORIDAD 2: NIVEL MODERADA-ALTA ----
@@ -165,7 +160,7 @@ export function evaluateUltraMarket(list, { err = null, openingProbs = null, cur
     const side = list.reduce((a, b) => (modProb(b) > modProb(a) ? b : a));
     const p = modProb(side);
     if (p >= CORNERS_PROB[0] && p < CORNERS_PROB[1] && priceOf(side) >= MIN_LEVEL_ODDS) {
-      return pack(side, 'moderada_alta', 'corners_prob_55', `Modo A+ Ultra (Moderada-alta): total de córners con el modelo en ${Math.round(p * 100)} % (franja 55–60 %)`);
+      return pack(side, 'moderada_alta', 'corners_prob_55', `Modo A+ Ultra (señal): total de córners con el modelo en ${Math.round(p * 100)} % (franja 55–60 %)`);
     }
   }
 
@@ -173,13 +168,13 @@ export function evaluateUltraMarket(list, { err = null, openingProbs = null, cur
   // Córners con error all|5|alta y modelo >= 47 %.
   if (sport === 'football' && ULTRA_CORNER_MARKETS.has(market) && err?.in5A) {
     const side = bySel.get(err.sel);
-    if (side && modProb(side) >= 0.47 && priceOf(side) >= MIN_LEVEL_ODDS) return pack(side, 'baja', 'corners_5_alta', 'Modo A+ Ultra (Baja): desajuste de córners 5 partidos; la regla perdió del 5 al 15 de diciembre y ya no sube de nivel');
+    if (side && modProb(side) >= 0.47 && priceOf(side) >= MIN_LEVEL_ODDS) return pack(side, 'baja', 'corners_5_alta', 'Modo A+ Ultra (señal): desajuste de córners 5 partidos');
   }
   // Convergencia neutra all|5|alta (modelo 47–53 %, mercado >= 50 %, filtro HCA en básquet HCP, sin OU.cards).
   if (!ULTRA_EXCLUDED_CONV_MARKETS.has(market) && err?.in5A && isValidHcaError(err)) {
     const side = bySel.get(err.sel);
     if (side && modProb(side) >= 0.47 && modProb(side) < 0.53 && mktProb(side) >= 0.5 && priceOf(side) >= MIN_LEVEL_ODDS) {
-      return pack(side, 'baja', 'convergencia_neutra_5_alta', 'Modo A+ Ultra (Baja): convergencia neutra con error 5 partidos; la regla perdió del 5 al 15 de diciembre y ya no sube de nivel');
+      return pack(side, 'baja', 'convergencia_neutra_5_alta', 'Modo A+ Ultra (señal): convergencia neutra con error 5 partidos');
     }
   }
 
@@ -206,13 +201,14 @@ export function applyUltraMode(analysis, { erroresGrid = [], openingProbs = null
   for (const all of byMarket.values()) {
     const list = ultraLine(all, { errIndex });
     const k = lineKeyOf(list[0].eventId, list[0].market, list[0].line);
-    const res = evaluateUltraMarket(list, { err: errIndex.get(k) || null, openingProbs, currentProbs });
+    const res = evaluateUltraMarket(list, { err: errIndex.get(k) || null, openingProbs, currentProbs, settings });
     if (!res) continue;
-    const baseFactors = Array.isArray(res.pick.factors) ? res.pick.factors.filter((f) => !String(f).startsWith('Modo A+ Ultra')) : [];
+    const baseFactors = Array.isArray(res.pick.factors) ? res.pick.factors.filter((f) => !String(f).startsWith('Modo A+ Ultra') && !String(f).startsWith('Nota de acierto')) : [];
     const pick = {
       ...res.pick,
       level: res.level,
-      ...(res.ultraRule ? { ultraRule: res.ultraRule, factors: [...baseFactors, res.reason] } : { factors: baseFactors }),
+      hit: Math.round(res.hit * 1000) / 1000,
+      ...(res.ultraRule ? { ultraRule: res.ultraRule, factors: [...baseFactors, hitFactor(res.hit), res.reason] } : { factors: [...baseFactors, hitFactor(res.hit)] }),
       ...(res.steam != null ? { steam: res.steam } : {}),
     };
     picks.push(pick);
