@@ -1,15 +1,36 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bestCombo, buildCombos, DEFAULT_SETTINGS, levelOf, selectPicks } from '../docs/js/analysis/picks.js';
+import { bestCombo, buildCombos, DEFAULT_SETTINGS, hitScore, levelOf, selectPicks } from '../docs/js/analysis/picks.js';
 import { rng } from '../docs/js/util.js';
 
 const cand = (eventId, key, p, price, prices = { apuestatotal: price }, sport = 'football') => ({ eventId, key, sport, market: key.split('|')[0], p, best: { price, source: 'apuestatotal' }, prices });
 
-test('niveles de confianza', () => {
-  assert.equal(levelOf(0.85), 'alta');
-  assert.equal(levelOf(0.75), 'moderada_alta');
-  assert.equal(levelOf(0.65), 'moderada');
-  assert.equal(levelOf(0.55), 'baja');
+test('niveles de confianza por la nota de acierto (61 / 57.5 / 54)', () => {
+  assert.equal(levelOf(0.62), 'alta');
+  assert.equal(levelOf(0.58), 'moderada_alta');
+  assert.equal(levelOf(0.55), 'moderada');
+  assert.equal(levelOf(0.53), 'baja');
+  assert.equal(levelOf(0.62, undefined, false), 'moderada_alta', 'sin calibrar no llega a Alta');
+});
+
+test('nota de acierto: la cuota pesa más que el modelo y corrige los lados con sesgo', () => {
+  const c = (o) => ({ sport: 'football', market: 'OU', sel: 'under', line: 2.5, p: 0.55, pMarket: 0.55, best: { price: 1.7 }, ...o });
+  // Más probable según la casa: más nota.
+  assert.ok(hitScore(c({ pMarket: 0.62 })) > hitScore(c({ pMarket: 0.55 })));
+  // El modelo corrige poco: 10 puntos más del modelo suben la nota bastante menos que 10 de la casa.
+  const dModel = hitScore(c({ p: 0.65 })) - hitScore(c());
+  const dHouse = hitScore(c({ pMarket: 0.65 })) - hitScore(c());
+  assert.ok(dModel > 0 && dModel < dHouse / 3);
+  // Básquet: el Menos del total sube y el Más baja; el local baja.
+  const b = (o) => c({ sport: 'basketball', line: 160.5, ...o });
+  assert.ok(hitScore(b({ sel: 'under' })) > hitScore(b({ sel: 'over' })));
+  assert.ok(hitScore(b({ market: 'HCP', sel: 'home', line: -4.5 })) < hitScore(b({ market: 'HCP', sel: 'away', line: 4.5 })));
+  // Jugadores: el Más y las líneas bajas restan.
+  const pl = (o) => c({ sport: 'basketball', market: 'OU.pl_pts#X', line: 20.5, ...o });
+  assert.ok(hitScore(pl({ sel: 'over' })) < hitScore(pl({ sel: 'under' })));
+  assert.ok(hitScore(pl({ line: 1.5 })) < hitScore(pl({ line: 20.5 })));
+  // Sin la probabilidad de la casa: la cuota con un margen de 5 %.
+  assert.ok(Math.abs(hitScore(c({ pMarket: null, best: { price: 1 / 0.55 / 1.05 } })) - hitScore(c())) < 1e-9);
 });
 
 test('todos los mercados de cada partido, cada uno con su nivel (también Baja)', () => {
@@ -29,14 +50,19 @@ test('todos los mercados de cada partido, cada uno con su nivel (también Baja)'
   ]);
   const got = picks.map((p) => [p.eventId, p.key, p.level]);
   for (const x of [
-    [1, 'OU|over|2.5', 'alta'],
-    [1, 'OU.corners|over|9.5', 'moderada_alta'],
-    [1, 'BTTS|no|', 'baja'],
-    [2, 'HCP|home|-4.5', 'moderada'],
-    [2, 'OU.pl_pts#LeBron James|over|24.5', 'moderada_alta'],
-    [1, 'OU.cards|over|0.5', 'sin_nivel'],
+    [1, 'OU|over|2.5'],
+    [1, 'OU.corners|over|9.5'],
+    [1, 'BTTS|no|'],
+    [2, 'HCP|home|-4.5'],
+    [2, 'OU.pl_pts#LeBron James|over|24.5'],
   ])
-    assert.ok(got.some((g) => g.join() === x.join()), `falta ${x.join()}`);
+    assert.ok(got.some((g) => g[0] === x[0] && g[1] === x[1]), `falta ${x.join()}`);
+  assert.ok(got.some((g) => g.join() === '1,OU.cards|over|0.5,sin_nivel'), 'cuota menor a 1.5: sin nivel');
+  // El nivel sale de la nota de acierto, que se guarda en el pick.
+  for (const p of picks.filter((x) => x.level !== 'sin_nivel')) {
+    assert.equal(p.hit, Math.round(hitScore(p) * 1000) / 1000);
+    assert.equal(p.level, levelOf(hitScore(p)));
+  }
   assert.equal(picks.length, 6, 'un pick en cada uno de los 6 mercados, también sin valor');
   // La cuota mínima solo cuenta en las combinadas.
   assert.ok(!buildCombos([cand(1, 'OU.cards|over|0.5', 0.97, 1.02), cand(3, 'OU|over|2.5', 0.9, 1.5), cand(4, 'OU|over|2.5', 0.9, 1.5), cand(5, 'OU|over|2.5', 0.9, 1.5), cand(6, 'OU|over|2.5', 0.9, 1.5), cand(7, 'OU|over|2.5', 0.9, 1.5)]).some((k) => k.legs.some((l) => l.eventId === 1)));

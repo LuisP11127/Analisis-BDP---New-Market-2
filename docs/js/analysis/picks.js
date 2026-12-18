@@ -1,5 +1,5 @@
 // Niveles de confianza, mercados analizados (con su red especializada) y combinadas.
-import { groupBy } from '../util.js';
+import { clamp, groupBy, logit, sigmoid } from '../util.js';
 
 // Baja: menos de "moderada". Se muestra y se guarda en su propia fila, sin
 // sumarse a los totales de los otros niveles.
@@ -109,9 +109,10 @@ export function acceptsOffer(sport, market, line) {
 const allowedMarket = (c, s) => !(s.marketsOff || []).includes(marketKey(c.sport, c.market));
 
 export const DEFAULT_SETTINGS = {
-  alta: 0.8, // probabilidad mínima para "alta"
-  moderadaAlta: 0.7,
-  moderada: 0.6,
+  // Nota de acierto mínima de cada nivel (hitScore: cuota, modelo y lado de la apuesta).
+  alta: 0.61,
+  moderadaAlta: 0.575,
+  moderada: 0.54,
   minOdds: 1.5, // combinadas: no entran selecciones con cuota más baja (nunca menos de MIN_LEVEL_ODDS)
   comboTargets: [5, 10], // cuota mínima de cada combinada
   comboMinProb: 0.7, // probabilidad mínima de cada selección de una combinada
@@ -128,7 +129,34 @@ export const BETANO_PAGES = 40;
 
 export const BOOKMAKERS = { apuestatotal: 'Apuesta Total', betano: 'Betano', sofascore: 'Sofascore (referencia)' };
 
-// Nivel de confianza. Un mercado sin calibrar (calibrated: false) no llega a Alta.
+// Nota de acierto: probabilidad de acertar de una apuesta según la cuota sin margen de
+// la casa, el modelo y el lado de la apuesta. Regresión logística ajustada con las
+// 40 838 apuestas con cuota >= 1.5 del historial (18/10–15/12, método estadístico). La
+// cuota pesa más que el modelo (el modelo corrige ~20 % hacia lo suyo). Lados con sesgo
+// constante en los tres tramos: en básquet el Más del total pierde y el Menos gana más
+// de lo que dice la cuota; el local (ganador y hándicap) pierde; en jugadores, el Más y
+// las líneas bajas (<= 2.5) pierden un poco. Probada con tramos que no vio: acierto por
+// nivel 61 % / 57–60 % / 54–56 % / 50 % (Alta / Moderada-alta / Moderada / Baja).
+export const HIT_SCORE = { base: 0.051, house: 1.168, model: 0.201, basketOver: -0.275, basketUnder: 0.169, basketHome: -0.245, playerOver: -0.127, playerLowLine: -0.076 };
+const BASKET_TOTALS = new Set(['OU', 'OU@h1']);
+const BASKET_SIDES = new Set(['ML', 'HCP', 'HCP@h1']);
+export function hitScore(c) {
+  const w = HIT_SCORE;
+  const p = clamp(c.p ?? c.pBase ?? 0.5, 0.001, 0.999);
+  const price = priceOf(c);
+  const q = Number.isFinite(c.pMarket) && c.pMarket > 0.01 && c.pMarket < 0.99 ? c.pMarket : Number.isFinite(price) && price > 1 ? clamp(1 / price / 1.05, 0.01, 0.99) : p;
+  const player = /^OU\.pl_/.test(String(c.market));
+  let z = w.base + w.house * logit(q) + w.model * (logit(p) - logit(q));
+  if (c.sport === 'basketball' && BASKET_TOTALS.has(c.market)) z += c.sel === 'over' ? w.basketOver : c.sel === 'under' ? w.basketUnder : 0;
+  if (c.sport === 'basketball' && BASKET_SIDES.has(c.market) && c.sel === 'home') z += w.basketHome;
+  if (player && c.sel === 'over') z += w.playerOver;
+  if (player && Number.isFinite(c.line) && c.line <= 2.5) z += w.playerLowLine;
+  return sigmoid(z);
+}
+export const hitFactor = (score) => `Nota de acierto: ${Math.round(score * 1000) / 10} % (cuota sin margen, modelo y lado de la apuesta)`;
+
+// Nivel de confianza por la nota de acierto (hitScore). calibrated: false no llega a Alta
+// (ya no se usa con la nota; se deja para otras probabilidades).
 export function levelOf(p, s = DEFAULT_SETTINGS, calibrated = true) {
   if (p >= s.alta) return calibrated ? 'alta' : 'moderada_alta';
   if (p >= s.moderadaAlta) return 'moderada_alta';
@@ -154,7 +182,10 @@ export function selectPicks(candidates, s = DEFAULT_SETTINGS) {
   ).values()) {
     const best = list.reduce((a, b) => (b.p > a.p || (b.p === a.p && b.best.price > a.best.price) ? b : a));
     // Con cuota menor a MIN_LEVEL_ODDS: se muestra, sin nivel (no cuenta en las estadísticas).
-    picks.push({ ...best, level: lowOdds(best) ? NO_LEVEL.id : levelOf(best.p, s, isCalibrated(best.sport, best.market)) });
+    const hit = hitScore(best);
+    // La nota se apoya sobre todo en la cuota: un mercado sin calibrar también llega a Alta
+    // (con la regla de antes, las de Alta sin calibrar acertaban más que las calibradas).
+    picks.push({ ...best, hit: Math.round(hit * 1000) / 1000, level: lowOdds(best) ? NO_LEVEL.id : levelOf(hit, s) });
   }
   return picks.sort((a, b) => (a.start || 0) - (b.start || 0) || String(a.eventId).localeCompare(String(b.eventId)) || marketOrder(a) - marketOrder(b) || b.p - a.p);
 }
@@ -174,7 +205,7 @@ export function selectValuePicks(candidates, s = DEFAULT_SETTINGS) {
     (c) => `${c.eventId}|${c.market}`,
   ).values()) {
     const best = list.reduce((a, b) => (b.ev > a.ev ? b : a));
-    if (best.ev >= min) out.push({ ...best, level: levelOf(best.p, s), value: best.ev });
+    if (best.ev >= min) out.push({ ...best, level: levelOf(hitScore(best), s), value: best.ev });
   }
   return out.sort((a, b) => (a.start || 0) - (b.start || 0) || String(a.eventId).localeCompare(String(b.eventId)) || b.value - a.value);
 }

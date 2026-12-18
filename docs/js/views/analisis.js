@@ -358,7 +358,7 @@ function levelFilter(app, a) {
     'div',
     { class: 'segmented levels', role: 'group', 'aria-label': 'Nivel de confianza a mostrar' },
     btn('todos', 'Todos', picks.length, 'Todos los mercados'),
-    LEVELS.map((l) => btn(l.id, l.name, picks.filter((p) => p.level === l.id).length, `Confianza ${l.name.toLowerCase()}: ${ranges[l.id]}`)),
+    LEVELS.map((l) => btn(l.id, l.name, picks.filter((p) => p.level === l.id).length, `Confianza ${l.name.toLowerCase()}: nota de acierto ${ranges[l.id]} (cuota sin margen, modelo y lado de la apuesta)`)),
     picks.some((p) => p.level === NO_LEVEL.id) ? btn(NO_LEVEL.id, NO_LEVEL.name, picks.filter((p) => p.level === NO_LEVEL.id).length, NO_LEVEL_TITLE) : null,
     a.valuePicks ? btn('valor', 'Con valor', a.valuePicks.filter((p) => sport === 'todos' || p.sport === sport).length, `La opción con más valor de cada mercado, si llega a ${pct(valueMin)} (probabilidad × cuota − 1)`) : null,
   );
