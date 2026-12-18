@@ -13,7 +13,7 @@ import { fmtDay, fmtTime, h, pct } from '../util.js';
 
 const STATUS = { won: 'Ganada', lost: 'Perdida', void: 'Nula', pending: 'Pendiente', half_won: 'Medio ganada', half_lost: 'Medio perdida' };
 const SPORT_ORDER = ['football', 'basketball', 'baseball'];
-const METHOD_TAG = { estadistico: 'Est.', red_neuronal: 'Red', red_unica: 'RN All' };
+const METHOD_TAG = { estadistico: 'Est.', red_neuronal: 'Red' };
 
 const money = (x) => h('span', { class: x > 0 ? 'pos' : x < 0 ? 'neg' : '' }, `${x > 0 ? '+' : ''}${x.toFixed(2)} u`);
 const pill = (status) => h('span', { class: `status-pill ${status}` }, STATUS[status] || status);
@@ -295,7 +295,7 @@ export function renderSelector(root, app) {
     .sort()
     .reverse();
   if (!dates.length) {
-    root.append(h('div', { class: 'empty' }, `Todavía no hay apuestas del Selector en ${SELECTOR_SECTIONS.find(([id]) => id === section)?.[1] || section}: se eligen y se guardan con cada análisis individual o Triple Análisis.`));
+    root.append(h('div', { class: 'empty' }, `Todavía no hay apuestas del Selector en ${SELECTOR_SECTIONS.find(([id]) => id === section)?.[1] || section}: se eligen y se guardan con cada análisis individual o Doble Análisis.`));
     return;
   }
   for (const date of dates) {

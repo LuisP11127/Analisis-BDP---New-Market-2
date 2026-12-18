@@ -248,7 +248,7 @@ const NOTES = {
   liga: 'Todas las apuestas guardadas (picks del estadístico y de la red neuronal de todos los niveles, con valor y errores de cuota), sin combinadas ni Random Bets, por liga. Apuestas: todas, también las pendientes y las nulas. Toca una liga para ver sus tipos de mercado; debajo de cada uno, sus dos lados uno al costado del otro (Más y Menos, Sí y No, Local y Visita) con acertadas/resueltas y %, todas las líneas juntas (el empate no entra).',
   jugadores:
     'Los Más/Menos de jugador (básquet) de todo el historial, sin los filtros de las demás secciones: los de cada análisis del día (también si después se volvió a analizar), con cualquier cuota (también menor a 1.5) y los errores de cuota de cualquier lugar (Todos, Local o Visita). Sin Random Bets: son sorteos entre estas mismas apuestas. Cada apuesta (partido, jugador, mercado, lado y línea) cuenta una vez en cada origen. Por eso estos números no coinciden con los de las demás secciones.',
-  pct: `El % que le dio el modelo a cada pick (el que se ve en el Historial) frente a lo que pasó: si dice 70% y se acierta 70 de cada 100, el modelo está bien calibrado. Solo los picks del estadístico, de la red neuronal y de RN All, de todos los niveles (sin "Con valor" ni errores de cuota). En "Todos", cada pick una vez con el promedio de los métodos que lo mandaron (casi siempre dicen lo mismo). En gris, los grupos con menos de ${PCT_FEW} resueltas: ahí el % real se mueve mucho por suerte.`,
+  pct: `El % que le dio el modelo a cada pick (el que se ve en el Historial) frente a lo que pasó: si dice 70% y se acierta 70 de cada 100, el modelo está bien calibrado. Solo los picks del estadístico y de la red neuronal, de todos los niveles (sin "Con valor" ni errores de cuota). En "Todos", cada pick una vez con el promedio de los métodos que lo mandaron (casi siempre dicen lo mismo). En gris, los grupos con menos de ${PCT_FEW} resueltas: ahí el % real se mueve mucho por suerte.`,
 };
 
 // "Por liga": una fila por liga (de más a menos apuestas) con apuestas, acertadas,
@@ -521,7 +521,6 @@ function pctControls(app) {
         ['ambos', 'Todos'],
         ['estadistico', 'Estadístico'],
         ['red_neuronal', 'Red neuronal'],
-        ['red_unica', 'RN All'],
       ],
       c.method || 'ambos',
       (id) => app.setCore({ method: id }),

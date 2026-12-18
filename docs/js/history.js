@@ -22,7 +22,6 @@ import { profitOf } from './analysis/outcomes.js';
 import { mergeRecords, recordFromSofascore } from './analysis/records.js';
 import { flashscoreRecords } from './flashscore-link.js';
 import { NetworkSet, networkOf } from './analysis/networks.js';
-import { UniqueNet } from './analysis/red-unica.js';
 import { isPlayerMarket, LEVELS, lowOdds, MARKETS, marketInfo, NO_LEVEL, setCalibration } from './analysis/picks.js';
 import { LEVELS as ERROR_LEVELS, mergeTracked, VENUE_NAMES } from './errores.js';
 import { sportOf } from './sports.js';
@@ -30,13 +29,16 @@ import { basketballLeague, PLAYER_STATS } from './analysis/players.js';
 
 export const INDEX = 'data/historial/index.json';
 export const MODEL = 'data/modelo/redes.json';
-export const UNIQUE_MODEL = 'data/modelo/red-unica.json'; // RN All
 export const CALIBRATION_FILE = 'data/modelo/calibracion.json';
 export const dayPath = (date) => `data/historial/${date}.json`;
 export const rowsPath = (month) => `data/entrenamiento/${month}.json`;
 
-const METHOD_NAME = { estadistico: 'estadístico', red_neuronal: 'red neuronal', red_unica: 'RN All' };
-const SUMMARY_VERSION = 10; // 10: por tipo de mercado de cada método (byMarketFrom); 9: 9: sin los lados (vs), que ya no se muestran; 8: sin las apuestas de cuota menor a 1.5; 7: errores de cuota por tipo de mercado; 3: nivel Baja fuera de los totales; 4: por tipo de mercado; 5: sin los mercados que ya no se analizan; 6: lados de cada tipo de mercado (vs) (los anteriores se recalculan)
+const METHOD_NAME = { estadistico: 'estadístico', red_neuronal: 'red neuronal' };
+// Métodos que se muestran y cuentan. Los análisis guardados de métodos que ya no existen
+// (RN All, hasta el 18/12/2026) quedan en los archivos de cada día, pero no se usan.
+export const SHOWN_METHODS = ['estadistico', 'red_neuronal'];
+export const shownAnalyses = (day) => (day?.analyses || []).filter((a) => SHOWN_METHODS.includes(a.method));
+const SUMMARY_VERSION = 11; // 11: sin RN All; 10: por tipo de mercado de cada método (byMarketFrom); 9: 9: sin los lados (vs), que ya no se muestran; 8: sin las apuestas de cuota menor a 1.5; 7: errores de cuota por tipo de mercado; 3: nivel Baja fuera de los totales; 4: por tipo de mercado; 5: sin los mercados que ya no se analizan; 6: lados de cada tipo de mercado (vs) (los anteriores se recalculan)
 
 // Versiones del análisis: los resultados de una no dicen nada de otra (otras líneas,
 // otro modelo), así que el Historial cuenta por defecto desde la actual. `from`: primer
@@ -334,7 +336,7 @@ const pickMarket = (p) => `${p.eventId}|${p.market ?? String(p.key).split('|')[0
 // varios análisis del día, cuenta una sola vez (el del análisis más reciente).
 export function latestByMethod(day) {
   const out = new Map(); // método -> { picks: Map, combos: Map, valuePicks: Map, valueCombos: Map }
-  const list = (day.analyses || []).slice().sort((a, b) => String(a.created).localeCompare(String(b.created)));
+  const list = shownAnalyses(day).slice().sort((a, b) => String(a.created).localeCompare(String(b.created)));
   for (const a of list) {
     if (!out.has(a.method)) out.set(a.method, { picks: new Map(), combos: new Map(), valuePicks: new Map(), valueCombos: new Map() });
     const m = out.get(a.method);
@@ -597,7 +599,7 @@ export function daySummary(day) {
       out.byMarketErrores = {};
       for (const b of errors) addResult((out.byMarketErrores[marketTypeOf(b.sport, b.market).key] ||= emptyStats()), b.status, b.odds);
     }
-    // Solo las de cada método (botones Estadístico, Red neuronal y RN All de la vista).
+    // Solo las de cada método (botones Estadístico y Red neuronal de la vista).
     for (const b of bets)
       for (const m of b.from)
         if (m !== 'errores') addResult((((out.byMarketFrom ||= {})[m] ||= {})[marketTypeOf(b.sport, b.market).key] ||= emptyStats()), b.status, b.odds);
@@ -670,7 +672,7 @@ async function refreshIndex(days) {
 // data/historial/core/<mes>.json: una fila por apuesta y origen (picks de los dos
 // métodos, "Con valor" y errores de cuota con el lugar Todos), sin combinadas ni Random Bets.
 export const CORE_FROM = '2026-10-18';
-export const CORE_VERSION = 9; // 9: equipo del jugador en pl; 8: apuestas de jugador de todo el historial (pl); 7: % de RN All; 6: sin las de cuota menor a 1.5; 2: % de cada método en los picks; 3: lado y posición de los jugadores; 4: titular o suplente; 5: cuota final
+export const CORE_VERSION = 10; // 10: sin RN All; 9: equipo del jugador en pl; 8: apuestas de jugador de todo el historial (pl); 7: % de RN All; 6: sin las de cuota menor a 1.5; 2: % de cada método en los picks; 3: lado y posición de los jugadores; 4: titular o suplente; 5: cuota final
 export const corePath = (month) => `data/historial/core/${month}.json`;
 export const CORE_SPORTS = ['football', 'basketball', 'baseball'];
 export const CORE_ORIGINS = ['picks', 'valor', 'errores'];
@@ -722,7 +724,8 @@ export function dayPlayers(day) {
 // Lista de Core de un día: { v, sig, leagues: [[país, liga]], rows: [[origen, deporte, partido,
 // mercado, lado, línea, resultado, cuota, liga, veces en últimos 5/10/15, exigencias,
 // % del estadístico, % de la red, jugador local o visita ('h' / 'a'), posición, titular
-// o suplente ('t' / 's'), cuota final de la casa (cl, para el CLV), % de RN All]] }.
+// o suplente ('t' / 's'), cuota final de la casa (cl, para el CLV)]] }. Las listas de
+// versiones anteriores pueden traer al final el % de RN All (ya no se usa).
 // Las veces y las exigencias, solo en los errores de cuota de los días con todas las
 // combinaciones (desde el 23/10): en cuántos de los últimos 5, 10 y 15 salió y en cuántas
 // exigencias. Los %, solo en los picks. El lado del jugador, su posición ("G", "F", "C") y si suele ser titular,
@@ -758,29 +761,23 @@ export function coreEntry(day, summary = daySummary(day)) {
         row.push(pl?.side ? (pl.side === 'away' ? 'a' : 'h') : null, pl?.pos || null, pl?.starter == null ? null : pl.starter ? 't' : 's');
         if (Number.isFinite(b.cl)) row.push(b.cl);
       }
-      // % de RN All (solo en los picks), al final: después de la cuota final.
-      const pU = origin === 'picks' ? probs.get(`${b.eventId}|${b.market}|${b.sel}|${b.line}`)?.[2] : null;
-      if (pU != null) {
-        while (row.length < 17) row.push(null);
-        row.push(pU);
-      }
       rows.push(row);
     }
   };
   const byMethod = latestByMethod(day);
   const methods = [...byMethod.values()];
-  // % que le dio cada método a cada pick (estadístico, red neuronal, RN All; null si no la mandó).
+  // % que le dio cada método a cada pick (estadístico y red neuronal; null si no la mandó).
   const probs = new Map();
   const r3 = (x) => (Number.isFinite(x) ? Math.round(x * 1000) / 1000 : null);
-  const SLOT = { estadistico: 0, red_neuronal: 1, red_unica: 2 };
+  const SLOT = { estadistico: 0, red_neuronal: 1 };
   for (const [m, lists] of byMethod) {
     for (const p of lists.picks.values()) {
       const k = `${p.eventId}|${p.market}|${p.sel}|${p.line}`;
-      if (!probs.has(k)) probs.set(k, [null, null, null]);
+      if (!probs.has(k)) probs.set(k, [null, null]);
       if (SLOT[m] != null) probs.get(k)[SLOT[m]] = r3(p.p);
     }
   }
-  add('picks', methods.flatMap((m) => [...m.picks.values()]), (b) => [null, null, ...(probs.get(`${b.eventId}|${b.market}|${b.sel}|${b.line}`) || [null, null]).slice(0, 2)]);
+  add('picks', methods.flatMap((m) => [...m.picks.values()]), (b) => [null, null, ...(probs.get(`${b.eventId}|${b.market}|${b.sel}|${b.line}`) || [null, null])]);
   add('valor', methods.flatMap((m) => [...m.valuePicks.values()]));
   // Errores de cuota: los de todas las combinaciones con el lugar Todos; los días sin
   // ellas (antes del 23/10), los guardados con la combinación elegida (lugar Todos).
@@ -829,7 +826,7 @@ export function corePlayers(day, events = {}, leagueOf = () => null) {
       seen.set(k, { origin, b });
     }
   };
-  for (const a of day.analyses || []) {
+  for (const a of shownAnalyses(day)) {
     take('picks', a.picks);
     take('valor', a.valuePicks);
   }
@@ -1316,8 +1313,8 @@ export async function saveSelectorAdd(date, add, what = 'Analista') {
 // Tipos de sorteo: el general (Random Bets, todo lo del día) y el de cada vista del
 // detalle de cada día, con lo elegido en ella (scope: { view, sport, level, method,
 // type, combo }). "vs" ya no existe como vista; queda para nombrar sus sorteos guardados.
-export const RANDOM_ORIGINS = { estadistico: 'Estadístico', red_neuronal: 'Red neuronal', red_unica: 'RN All', errores: 'Error de cuota' };
-export const DRAW_KINDS = { general: 'General', ambos: 'Ambos', estadistico: 'Estadístico', red_neuronal: 'Red neuronal', red_unica: 'RN All', nivel: 'Nivel de confianza', vs: 'vs', mercado: 'Por tipo de mercado', errores: 'Errores de cuota' };
+export const RANDOM_ORIGINS = { estadistico: 'Estadístico', red_neuronal: 'Red neuronal', errores: 'Error de cuota' };
+export const DRAW_KINDS = { general: 'General', ambos: 'Ambos', estadistico: 'Estadístico', red_neuronal: 'Red neuronal', nivel: 'Nivel de confianza', vs: 'vs', mercado: 'Por tipo de mercado', errores: 'Errores de cuota' };
 export const drawKind = (r) => (DRAW_KINDS[r?.scope?.view] ? r.scope.view : 'general');
 // Nivel de un sorteo: 'todos', 'sinbaja' o uno de LEVELS.
 export const DRAW_LEVELS = [['todos', 'Todos los niveles'], ['sinbaja', 'Sin Baja'], ...LEVELS.map((l) => [l.id, l.name])];
@@ -1335,7 +1332,6 @@ export function drawLabel(scope) {
     ambos: [LEVEL_OF_DRAW[scope?.level || 'todos'], ...sport],
     estadistico: [LEVEL_OF_DRAW[scope?.level || 'todos'], ...sport],
     red_neuronal: [LEVEL_OF_DRAW[scope?.level || 'todos'], ...sport],
-    red_unica: [LEVEL_OF_DRAW[scope?.level || 'todos'], ...sport],
     nivel: [...method, LEVEL_OF_DRAW[scope?.level || 'todos']],
     vs: [...method, SIDE_OF_DRAW[scope?.side || 'todos'], LEVEL_OF_DRAW[scope?.level || 'todos'], ...sport],
     mercado: scope?.type ? [`${sportOf(marketTypeOfKey(scope.type).sport).name}: ${marketTypeOfKey(scope.type).name}`] : [],
@@ -1393,7 +1389,7 @@ export function randomPool(day, now = Date.now(), scope = null) {
     for (const e of day?.erroresGrid || []) if (e.combos?.[scope.combo]) add(e, 'errores');
     return [...pool.values()];
   }
-  const only = ['estadistico', 'red_neuronal', 'red_unica'].includes(view) ? view : view === 'nivel' ? scope.method : null;
+  const only = SHOWN_METHODS.includes(view) ? view : view === 'nivel' ? scope.method : null;
   for (const [method, { picks }] of latestByMethod(day || {})) {
     if (only && method !== only) continue;
     for (const p of picks.values()) {
@@ -1465,12 +1461,6 @@ export async function saveRandomDraw(date, n, { now = Date.now(), rand = randomI
 export async function loadNetwork() {
   const json = store.getMode() === 'local' ? (await store.readPublished(MODEL)) ?? (await store.read(MODEL).catch(() => null)) : await store.read(MODEL).catch(() => null);
   return NetworkSet.fromJSON(json);
-}
-
-// RN All: la red única (la entrena GitHub Actions con las demás).
-export async function loadUniqueNet() {
-  const json = store.getMode() === 'local' ? (await store.readPublished(UNIQUE_MODEL)) ?? (await store.read(UNIQUE_MODEL).catch(() => null)) : await store.read(UNIQUE_MODEL).catch(() => null);
-  return UniqueNet.fromJSON(json);
 }
 
 // Calibración de los mercados sin calibrar con el archivo diario (la escribe el flujo
