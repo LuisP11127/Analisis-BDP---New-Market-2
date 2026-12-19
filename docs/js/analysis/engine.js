@@ -17,6 +17,7 @@ import * as provider from '../provider.js';
 import { addTeamStats } from '../flashscore-link.js';
 import { sportOf } from '../sports.js';
 import { clamp, groupBy, limaDateOf } from '../util.js';
+import { consensusOf } from './consensus.js';
 import { buildFeatures, FEATURE_VERSION } from './features.js';
 import {
   balancedLines,
@@ -77,6 +78,8 @@ function lineText(ev, c, chosen) {
 const round1 = (x) => (Math.round(x * 10) / 10).toString();
 
 // Datos de un pick de jugador: su promedio, sus últimos valores y la línea.
+const consensusText = (c) => `Consenso de ${c.nCons} casas (sin Betano, solo referencia): ${Math.round(c.pCons * 100)}%`;
+
 function playerFactors(c, cand, chosen, ev) {
   const r = c.extra;
   const pl = c.player;
@@ -87,6 +90,8 @@ function playerFactors(c, cand, chosen, ev) {
     last.length ? `Últimos ${last.length} partidos: ${last.join(', ')}` : null,
     lineText(ev, cand, chosen),
     cand.pMarket != null ? `Según las cuotas (solo referencia): ${Math.round(cand.pMarket * 100)}%` : null,
+    cand.pCons != null ? consensusText(cand) : null,
+    c.vacated?.length ? `Bajas de su equipo que jugaban (solo referencia): ${c.vacated.map((v) => `${v.name} (${Math.round(v.min)} min)`).join(', ')}` : null,
     `${VIA.jugador}: ${Math.round(cand.pModel * 100)}%`,
   ].filter(Boolean);
 }
@@ -167,6 +172,7 @@ function factorsFor(ev, d, model, c, chosen = []) {
   const line = lineText(ev, c, chosen);
   if (line) out.push(line);
   if (c.pMarket != null) out.push(`Según las cuotas (solo referencia): ${Math.round(c.pMarket * 100)}%`);
+  if (c.pCons != null) out.push(consensusText(c));
   if (c.pModel != null) out.push(`${c.via === 'simulación' ? `Simulación (${SIMULATIONS} partidos)` : VIA[c.via] || 'Modelo'}: ${Math.round(c.pModel * 100)}%`);
   return out;
 }
@@ -668,6 +674,9 @@ export function baseCandidates(ev, d, offers, { xg, simulations = SIMULATIONS } 
       };
       const r = out ? null : playerProbability(player.games, spec.stat, sel, line, { context });
       if (r) Object.assign(c, { pModel: r.p, via: 'jugador', quality: Math.min(1, r.n / 10), extra: r, trend: (r.trend || 0) * (DIR[sel] ?? 0), minutes: r.minutes || 0, player });
+      // Bajas de su equipo que jugaban (solo se muestran y se guardan: no cambian la probabilidad).
+      const vacated = player?.side ? d?.players?.[player.side]?.vacated : null;
+      if (r && vacated?.length) c.vacated = vacated;
     } else if (fromModel.has(key)) {
       Object.assign(c, { pModel: fromModel.get(key), via: 'modelo', trend: spec.t === 'OU' && spec.stat === 'score' ? trend * (DIR[sel] ?? 0) : 0 });
     } else if (spec.stat !== 'score') {
@@ -712,8 +721,12 @@ export function baseCandidates(ev, d, offers, { xg, simulations = SIMULATIONS } 
     // Mercado sin señal del modelo (picks.noSkillMarket): la probabilidad es la de las
     // casas. pRaw sigue siendo la del modelo (archivo diario y redes).
     const noSkill = pM != null && noSkillMarket(ev.sport, c.market);
+    // Consenso de las otras casas (comparación de cuotas de Flashscore, sin Betano): solo
+    // se guarda y se muestra; todavía no cambia la probabilidad ni la nota.
+    const cs = consensusOf(d?.consensus, c.market, c.sel, c.line);
     const cand = {
       key: c.key,
+      ...(c.vacated ? { vac: Math.round(c.vacated.reduce((s, v) => s + v.min, 0)) } : {}),
       eventId: ev.id,
       sport: ev.sport,
       start: ev.start,
@@ -723,6 +736,7 @@ export function baseCandidates(ev, d, offers, { xg, simulations = SIMULATIONS } 
       family: familyOf(c.spec),
       pModel: c.pModel,
       pMarket: pM,
+      ...(cs ? { pCons: cs.p, nCons: cs.n } : {}),
       pBase: clamp(noSkill ? pM : c.pLive ?? c.pModel, 0.001, 0.999),
       ...(noSkill ? { noSkill: true } : {}),
       pRaw: clamp(c.pModel, 0.001, 0.999),

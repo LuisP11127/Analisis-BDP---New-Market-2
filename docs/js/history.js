@@ -105,6 +105,10 @@ export function compactAnalysis(result) {
       // Modo A+ Ultra: la regla que lo subió de nivel y el movimiento de cuota (para medirlas aparte).
       ...(c.ultraRule ? { ultraRule: c.ultraRule } : {}),
       ...(c.steam != null ? { steam: c.steam } : {}),
+      // Consenso de las otras casas (para medir si sirve antes de usarlo en la nota).
+      ...(c.pCons != null ? { pCons: c.pCons, nCons: c.nCons } : {}),
+      // Minutos de las bajas de su equipo que jugaban (jugadores de la NBA y la WNBA).
+      ...(c.vac ? { vac: c.vac } : {}),
       score: null,
     })),
     combos: result.combos.map((k) => storedCombo(k, byKey, result.events)),
@@ -116,6 +120,7 @@ export function compactAnalysis(result) {
             level: c.level,
             p: c.p,
             pMarket: c.pMarket ?? null,
+            ...(c.pCons != null ? { pCons: c.pCons, nCons: c.nCons } : {}),
             value: Math.round(c.value * 1e4) / 1e4,
             odds: c.best.price,
             source: c.best.source,

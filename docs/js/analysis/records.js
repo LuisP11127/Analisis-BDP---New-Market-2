@@ -23,6 +23,13 @@ export function parseFeedFirst(text = '') {
     });
 }
 
+// Árbitro del partido en el feed de incidencias (df_sui): "MIT÷REF¬MIV÷Osmers H." (ya
+// está antes de que empiece, si la liga lo anuncia). null si no viene.
+export function refereeOf(text = '') {
+  const m = /(?:^|¬|~)MIT÷REF¬MIV÷([^¬~]+)/.exec(String(text || ''));
+  return m ? m[1].trim() || null : null;
+}
+
 // "1er Tiempo" → h1, "2º Cuarto" → p2, "3er Set" → s3, "1a Entrada" / "2" → i1 / i2, "Partido" → ft.
 export function scopeOfLabel(label, sport) {
   const t = clean(label);

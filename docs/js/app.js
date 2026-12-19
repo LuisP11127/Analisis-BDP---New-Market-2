@@ -44,9 +44,10 @@ const LS = {
 function savedSettings() {
   const { marketGroups, markets, ...saved } = LS.get('bdp:ajustes', {}) || {};
   if (Array.isArray(markets) && !saved.marketsOff) saved.marketsOff = MARKETS.filter((m) => m.id !== 'basketball:OU.player' && !markets.includes(m.id)).map((m) => m.id);
-  // Desde el 18/12/2026 los cortes de nivel son de la nota de acierto (61 / 57.5 / 54), no
-  // de la probabilidad del modelo (80 / 70 / 60): los guardados con el sentido de antes se dejan.
-  if (saved.alta >= 0.7) {
+  // Desde el 18/12/2026 los cortes de nivel son de la nota de acierto, no de la probabilidad
+  // del modelo (80 / 70 / 60), y desde el 19/12 son 63 / 60 / 57.5: los guardados con el
+  // sentido de antes o con los cortes de fábrica anteriores (61 / 57.5 / 54) se dejan.
+  if (saved.alta >= 0.7 || (saved.alta === 0.61 && saved.moderadaAlta === 0.575 && saved.moderada === 0.54)) {
     delete saved.alta;
     delete saved.moderadaAlta;
     delete saved.moderada;
@@ -235,6 +236,8 @@ app.toggle = (events, checked) => {
   views.partidos.renderChips();
   views.partidos.renderList();
 };
+
+app.toast = toast;
 
 app.clearSelection = () => {
   app.state.selected.clear();

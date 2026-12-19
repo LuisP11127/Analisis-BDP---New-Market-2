@@ -54,9 +54,11 @@ const expandMatches = (list = []) => list.map(([st, home, gf, ga, r]) => ({ star
 // [titular, partidos]], ...]]. La posición ("G", "F", "C") y en cuántos de sus partidos
 // salió de titular van al final (null si no se saben): los archivos de antes no los tienen.
 const PLAYER_FIELDS = ['min', 'pts', 'reb', 'ast', 'tpm', 'stl', 'blk', 'tov', 'oreb', 'dreb', 'ftm', 'fgm', 'fga', 'tpa', 'fta'];
+// Al final, las bajas que jugaban ([[nombre, minutos]], players.vacatedMinutes) si hay.
 const compactPlayers = (side) => [
   side?.teamGames || 0,
   (side?.players || []).map((p) => [p.name, p.short || null, p.out ? 1 : 0, (p.games || []).map((g) => [Math.round(g.start / 1000), ...PLAYER_FIELDS.map((f) => g[f] ?? null)]), ...(p.starts ? [p.pos || null, p.starts] : p.pos ? [p.pos] : [])]),
+  ...(side?.vacated?.length ? [side.vacated.map((v) => [v.name, v.min])] : []),
 ];
 const expandPlayers = (c) => ({
   teamGames: c?.[0] || 0,
@@ -68,6 +70,7 @@ const expandPlayers = (c) => ({
     out: Boolean(out),
     games: (games || []).map(([st, ...v]) => ({ start: st * 1000, ...Object.fromEntries(PLAYER_FIELDS.map((f, i) => [f, v[i] ?? null])) })),
   })),
+  ...(c?.[2]?.length ? { vacated: c[2].map(([name, min]) => ({ name, min })) } : {}),
 });
 
 export function compactDetails(d, sport = null) {
@@ -77,6 +80,8 @@ export function compactDetails(d, sport = null) {
   if (d.players) out.pl = { s: d.players.source || 'espn', h: compactPlayers(d.players.home), a: compactPlayers(d.players.away) };
   if (d.h2hGames?.length) out.hg = d.h2hGames.map((m) => [Math.round(m.start / 1000), m.gf, m.ga, m.home ? 1 : 0]);
   if (d.mlb) out.mlb = compactMlb(d.mlb);
+  // Consenso de las otras casas (analysis/consensus.js): { mercado: [[línea, prob. lado 1, casas]] }.
+  if (d.consensus && Object.keys(d.consensus).length) out.cs = d.consensus;
   return out;
 }
 
@@ -115,6 +120,7 @@ export function expandDetails(c) {
     ...(c.pl ? { players: { source: c.pl.s || 'espn', home: expandPlayers(c.pl.h), away: expandPlayers(c.pl.a) } } : {}),
     ...(c.hg ? { h2hGames: c.hg.map(([st, gf, ga, home]) => ({ start: st * 1000, gf, ga, home: Boolean(home) })) } : {}),
     ...(c.mlb ? { mlb: expandMlb(c.mlb) } : {}),
+    ...(c.cs ? { consensus: c.cs } : {}),
   };
 }
 

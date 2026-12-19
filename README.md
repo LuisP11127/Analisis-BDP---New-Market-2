@@ -237,9 +237,13 @@ autorizadas).
   miércoles y viernes en GitHub Actions** (unos 36 minutos cada vez) con los resultados guardados y los partidos históricos (ver
   *Datos históricos*); la página solo lee `docs/data/modelo/redes.json`. El
   Historial muestra el estado de cada una, agrupadas por deporte.
-- **Todos los mercados de cada partido con su nivel de confianza**: alta
-  (≥ 80 %), moderada-alta (70–80 %), moderada (60–70 %) y **baja** (menos de
-  60 %), con la mejor cuota entre Apuesta Total y Betano. Cada mercado tiene su
+- **Todos los mercados de cada partido con su nivel de confianza**, según la
+  **nota de acierto** (la probabilidad de acertar según la cuota sin margen, el
+  modelo y el lado de la apuesta): alta (≥ 63 %), moderada-alta (60–63 %),
+  moderada (57,5–60 %) y **baja** (menos de 57,5 %), con la mejor cuota entre
+  Apuesta Total y Betano. Con el historial desde el 18/10 (cuota ≥ 1.5), Alta
+  acierta 65 % (unas 4 por día), Moderada-alta y Moderada 59 % y Baja 51 %; el
+  ROI sigue negativo en todos los niveles. Cada mercado tiene su
   apuesta aunque no tenga valor o su cuota sea muy baja. **Con cuota menor a 1.5**
   la apuesta se muestra y se guarda **sin nivel** ("Sin nivel"), y no cuenta en
   ninguna estadística (niveles, resúmenes del Historial, Core, errores de cuota,
@@ -258,8 +262,8 @@ autorizadas).
   remates, tiros al arco, los Más/Menos de jugador y el run line de la MLB solo se
   probaron con líneas simuladas (la media reciente: más fáciles de ganar que las
   de la casa), así que su probabilidad puede estar inflada. Se ven con la marca
-  "sin calibrar", no llegan a Alta (como mucho Moderada-alta) y no entran en "Con
-  valor" ni en las combinadas. **Se calibran solos** con 300 resultados con la
+  "sin calibrar" y no entran en "Con valor" ni en las combinadas (el nivel sale de
+  la nota de acierto, que pesa sobre todo la cuota). **Se calibran solos** con 300 resultados con la
   línea real de Apuesta Total: los de todos los partidos con cuotas que guarda el
   archivo diario (no solo los analizados). Cada día, al llegar a 300, el flujo
   *Archivo diario* busca la calibración que menos pierde
@@ -533,6 +537,13 @@ las redes, *Entrenar redes*):
   Total y los partidos de fútbol sin los tiempos (no se sabe si hubo prórroga); un
   mercado que falta en la última lectura se queda con la cuota de la anterior
   (`kt`: su hora).
+  Desde el 19/12/2026 cada partido de fútbol y básquet lleva también el
+  **consenso de las otras casas** (`cs`, leído a la hora `csa`): la probabilidad
+  sin margen de cada línea según la comparación de cuotas de Flashscore (Betsson,
+  Caliente, bet365, 1xBet, Stake, DoradoBet…, sin Betano), de al menos 3 casas
+  (`docs/js/analysis/consensus.js`). Y los de fútbol, el **árbitro** (`ref`, del
+  feed de incidencias). Los dos se guardan para medir si ayudan (el consenso con
+  la cuota de cierre; el árbitro, en las tarjetas) antes de usarlos en la nota.
 
 Otras fuentes de fútbol revisadas (guardadas por si hacen falta; hoy no se usan
 porque Sofascore, ESPN, football-data y Understat ya cubren lo mismo):
@@ -685,7 +696,15 @@ node scripts/historico/casas.mjs [--desde AAAA-MM-DD]   # Apuesta Total frente a
 2. Pega tu token de GitHub en **⚙ Ajustes** (una vez en cada dispositivo; ver
    abajo) para que el historial se guarde en el repositorio.
 3. Marca partidos o ligas y pulsa **Análisis estadístico**, **Análisis red
-   neuronal** o **Doble Análisis**. Cada análisis se guarda solo en el historial y
+   neuronal** o **Doble Análisis**. El botón **Empiezan en 3 h** marca los
+   partidos de la lista que empiezan en las próximas 3 horas, para un segundo
+   análisis con las bajas y alineaciones más claras. En el detalle de cada apuesta
+   se ven, solo como referencia, el **consenso de las otras casas** (si hay al
+   menos 3 en Flashscore) y, en los jugadores de la NBA y la WNBA, las **bajas de
+   su equipo que jugaban** (con sus minutos). Ninguno de los dos cambia la
+   probabilidad: con el archivo de la NBA, cuando falta alguien que jugaba sus
+   compañeros producen más, pero la casa ya sube sus líneas y las apuestas que
+   pasaban a Más por ese ajuste acertaban 48 %. Cada análisis se guarda solo en el historial y
    los partidos analizados se desmarcan; los que ya empezaron o terminaron también
    se desmarcan solos (no se pueden analizar).
 4. Al día siguiente, en **Historial**, pulsa **Actualizar resultados**. Los

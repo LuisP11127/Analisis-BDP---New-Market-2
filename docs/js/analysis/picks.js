@@ -110,9 +110,11 @@ const allowedMarket = (c, s) => !(s.marketsOff || []).includes(marketKey(c.sport
 
 export const DEFAULT_SETTINGS = {
   // Nota de acierto mínima de cada nivel (hitScore: cuota, modelo y lado de la apuesta).
-  alta: 0.61,
-  moderadaAlta: 0.575,
-  moderada: 0.54,
+  // Desde el 19/12/2026, 63 / 60 / 57.5 (antes 61 / 57.5 / 54): con el historial desde el 18/10,
+  // Alta 65 % (unas 4 por día), Moderada-alta 59 % y Moderada 59 % (antes 61.5 / 58.5 / 55.5 %).
+  alta: 0.63,
+  moderadaAlta: 0.6,
+  moderada: 0.575,
   minOdds: 1.5, // combinadas: no entran selecciones con cuota más baja (nunca menos de MIN_LEVEL_ODDS)
   comboTargets: [5, 10], // cuota mínima de cada combinada
   comboMinProb: 0.7, // probabilidad mínima de cada selección de una combinada
