@@ -768,7 +768,7 @@ async function withoutExtension(browser, errors) {
   await page.click('#tab-historial .day-views button:text-is("Todos")');
   await page.click('#tab-historial .bet-filters button:text-is("Todos")');
   const index = JSON.parse(repo.get('docs/data/historial/index.json').text).days[DAY];
-  // Con Ultra los picks de la prueba quedan en Baja: el resumen los guarda en byLevel.baja.
+  // Muchos picks de la prueba quedan en Baja: el resumen los guarda en byLevel.baja.
   const settled = (m) => m.won + m.lost + (m.byLevel?.baja?.won || 0) + (m.byLevel?.baja?.lost || 0);
   check('el resumen guarda los resultados de cada método (también los de Baja)', settled(index.methods.estadistico) > 0 && settled(index.methods.red_neuronal) > 0, JSON.stringify(index.methods).slice(0, 160));
   await page.click('#tab-historial .segmented button:has-text("Red neuronal")');
@@ -1160,8 +1160,7 @@ async function betanoTabs(browser) {
     const combos = await page.$$('#tab-analisis .card.combo');
     const matchCards = await page.$$('#tab-analisis .match-card');
     const noComboNote = (await page.textContent('#tab-analisis')).includes('No se pudo armar una combinada');
-    // Modo A+ Ultra: sin una regla que lo suba, cada pick queda en Baja, y las combinadas
-    // salen solo de los picks que subieron (si no hay, se dice por qué).
+    // Cada mercado con su nivel (también Baja), y las combinadas o el aviso de por qué no hay.
     check(
       'cada partido con todos sus mercados y su nivel (también Baja), y combinadas o el aviso de que no hay',
       levels.some((c) => c.includes('baja')) && matchCards.length > 0 && (combos.length > 0) !== noComboNote,
