@@ -142,10 +142,12 @@ test('mercados sin calibrar: no llegan a Alta y no entran en "Con valor" ni en l
     [true, false, false, false, true],
   );
   assert.deepEqual([levelOf(0.85), levelOf(0.85, DEFAULT_SETTINGS, false), levelOf(0.75, DEFAULT_SETTINGS, false)], ['alta', 'moderada_alta', 'moderada_alta']);
-  // Hándicap de córners al 85 % y con valor: pick Moderada-alta, fuera de "Con valor" y de las combinadas.
+  // Hándicap de córners al 85 % y con valor: el pick sale con el nivel de su nota de acierto
+  // (Moderada con los cortes 63 / 60 / 57.5: la cuota 1.9 pesa más que el 85 % del modelo),
+  // fuera de "Con valor" y de las combinadas.
   const hcp = [cand('e9', 'HCP.corners', 'home', -1.5, 0.85, 1.9), cand('e9', 'HCP.corners', 'away', -1.5, 0.15, 1.9)].map((c) => ({ ...c, ev: c.p * 1.9 - 1 }));
   const [pick] = selectPicks(hcp);
-  assert.deepEqual([pick.sel, pick.level], ['home', 'moderada_alta']);
+  assert.deepEqual([pick.sel, pick.level], ['home', 'moderada']);
   assert.deepEqual(selectValuePicks(hcp), []);
   const strong = [cand('e7', 'OU', 'over', 2.5, 0.8, 1.6), cand('e8', 'BTTS', 'yes', null, 0.8, 1.6)];
   assert.equal(buildCombos([...strong, ...hcp], { ...DEFAULT_SETTINGS, comboTargets: [2.5] }).every((k) => k.legs.every((l) => l.eventId !== 'e9')), true);

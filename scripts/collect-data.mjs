@@ -20,22 +20,23 @@
 // Uso: node scripts/collect-data.mjs [salida] (por defecto "site")
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { getFootballPlayerStats, getH2H, getMatchFeeds, getSportDay, SPORT_IDS } from '../extension/sources/flashscore.js';
+import { getFootballPlayerStats, getH2H, getMatchFeeds, getOddsComparison, getSportDay, SPORT_IDS } from '../extension/sources/flashscore.js';
 import { getBoxScore, getPeriodStats, getPlayerHistory, getPlayerLogs, PERIOD_FIELDS } from '../extension/sources/espn.js';
 import { getEventList, getMarkets } from '../extension/sources/apuestatotal.js';
 import { getTeamStrength } from '../extension/sources/understat.js';
 import { basicNorm, bestByName, countryCode, matchEvent } from '../docs/js/analysis/matching.js';
 import { offeredPlayers, offersFromApuestaTotal } from '../docs/js/analysis/markets.js';
-import { basketballLeague, isPreseason, matchPlayer, teamPlayersFromBox, teamPlayersFromPMS } from '../docs/js/analysis/players.js';
+import { basketballLeague, isPreseason, matchPlayer, teamPlayersFromBox, teamPlayersFromPMS, vacatedMinutes } from '../docs/js/analysis/players.js';
 import { isMlb } from '../docs/js/analysis/baseball.js';
 import { getGameContext, lastStarts } from '../extension/sources/mlb.js';
-import { addDays, limaToday } from '../docs/js/util.js';
+import { addDays, limaDateOf, limaToday } from '../docs/js/util.js';
 import { ACTIVE_SPORTS } from '../docs/js/sports.js';
 import { marketsOf } from '../docs/js/analysis/picks.js';
 import { compactDay, compactMatchData, compactMatchStats, compactResult, expandDay, expandOffers } from '../docs/js/data-format.js';
 import { firstHalfPoints, footballPlayersFromPMS, parseFsGames, parseFsIncidents, parseFsPlayers, parseFsStats, periodsFromRow, recordFromFlashscore } from '../docs/js/analysis/records.js';
 import { teamStatsFrom } from '../docs/js/analysis/teamstats.js';
-import { modelK, ODDS_DIR, saveModel, saveOdds } from './historico/archivo.mjs';
+import { modelK, ODDS_DIR, saveConsensus, saveModel, saveOdds } from './historico/archivo.mjs';
+import { consensusFrom, onlyOffered, refFromOffers } from '../docs/js/analysis/consensus.js';
 import { baseCandidates } from '../docs/js/analysis/engine.js';
 import { xgFromTeamStats } from '../docs/js/analysis/teamstats.js';
 
@@ -74,6 +75,8 @@ const DATA_FOOT_MAX = 1500; // partidos de fútbol nuevos por corrida (dos pedid
 const DATA_QUARTER_MS = 4 * 60000; // 1.er cuarto de los jugadores (jugada a jugada de ESPN; queda en caché)
 const DATA_QUARTER_MAX = 300; // partidos nuevos por corrida
 const CACHE_HOURS = 12;
+const CONSENSUS_MS = 2 * 60000; // consenso de las otras casas (comparación de cuotas de Flashscore)
+const CONSENSUS_SPORTS = new Set(['football', 'basketball']);
 const AHEAD = [0, 1];
 const BACK = [-7, -6, -5, -4, -3, -2, -1];
 const UNDERSTAT = {
@@ -402,7 +405,12 @@ async function playerLogsCached(ev, names) {
     // sin caché
   }
   const r = await getPlayerLogs({ league, home: ev.home.name, away: ev.away.name, start: ev.start, n: 10, names, regular: !isPreseason(ev) });
-  const keep = (side) => ({ teamGames: side.teamGames, players: side.players.filter((p) => names.some((n) => matchPlayer(n, [p]))) });
+  // Solo los jugadores ofrecidos, más las bajas que jugaban (vacated: se calculan antes de
+  // filtrar, porque la casa no ofrece a los que no juegan).
+  const keep = (side) => {
+    const vacated = vacatedMinutes(side.players);
+    return { teamGames: side.teamGames, players: side.players.filter((p) => names.some((n) => matchPlayer(n, [p]))), ...(vacated.length ? { vacated } : {}) };
+  };
   const data = { source: 'espn', home: keep(r.home), away: keep(r.away) };
   // Si ESPN falló con un equipo se publica lo que hay, pero no se guarda: la
   // próxima corrida lo vuelve a pedir.
@@ -664,6 +672,40 @@ async function main() {
     2,
   );
   log(`MLB: ${withMlb} partidos con abridores y contexto (${mlbErrors} errores)`);
+
+  // 3d2) Consenso de las otras casas (Betsson, Caliente, bet365, 1xBet, Stake...): la
+  //      probabilidad sin margen de cada línea según la comparación de cuotas de
+  //      Flashscore, sin Betano. Se guarda con el partido y en el archivo diario para
+  //      medir si ayuda antes de usarlo en la nota de acierto. Un pedido por partido,
+  //      con un tiempo máximo (los que no alcanzan, en la próxima corrida).
+  const consensusRun = { start: Date.now(), ok: 0, empty: 0, errors: 0, late: 0 };
+  const consensusSaved = new Map(); // fecha -> [[id, consenso]]
+  await pool(
+    withOdds.filter((ev) => CONSENSUS_SPORTS.has(ev.sport) && ev.state === 'pendiente' && ev.start > Date.now()).sort((a, b) => a.start - b.start),
+    async (ev) => {
+      if (Date.now() - consensusRun.start > CONSENSUS_MS) return void consensusRun.late++;
+      try {
+        const cs = onlyOffered(consensusFrom(await getOddsComparison(ev.id), refFromOffers(offers[ev.id])), offers[ev.id]);
+        if (!Object.keys(cs).length) return void consensusRun.empty++;
+        (details[ev.id] ||= { lastHome: [], lastAway: [], h2h: null }).consensus = cs;
+        const date = limaDateOf(ev.start);
+        if (!consensusSaved.has(date)) consensusSaved.set(date, []);
+        consensusSaved.get(date).push([ev.id, cs]);
+        consensusRun.ok++;
+      } catch {
+        consensusRun.errors++;
+      }
+    },
+    6,
+  );
+  for (const [date, entries] of consensusSaved) {
+    try {
+      await saveConsensus(date, entries.filter(([id]) => withSnapshot.has(id)));
+    } catch (e) {
+      log(`Archivo ${date}: ${e.message}`);
+    }
+  }
+  log(`Consenso de casas: ${consensusRun.ok} partidos (${consensusRun.empty} sin otras casas, ${consensusRun.late} para la próxima corrida, ${consensusRun.errors} errores)`);
 
   // 3e) Pestaña Datos: por partido, sus últimos partidos de cada equipo y sus
   //     enfrentamientos con las estadísticas de cada uno (córners, tarjetas,

@@ -28,7 +28,7 @@ import path from 'node:path';
 import { parseMarketId } from '../../docs/js/analysis/catalog.js';
 import { basicNorm } from '../../docs/js/analysis/matching.js';
 
-export const ODDS_DIR = path.resolve('.cache/archivo-cuotas'); // <fecha>.json: { id: [leídas (s), k, kt | null, kp | null, abre?] }
+export const ODDS_DIR = path.resolve('.cache/archivo-cuotas'); // <fecha>.json: { id: [leídas (s), k, kt | null, kp | null, abre?, consenso?] }
 export const PLAYER_FIELDS = ['min', 'pts', 'reb', 'ast', 'tpm', 'stl', 'blk', 'tov', 'oreb', 'dreb', 'ftm', 'fgm', 'fga', 'tpa', 'fta'];
 const SIDES = { OU: ['over', 'under'], HCP: ['home', 'away'], BTTS: ['yes', 'no'], ML: ['home', 'away'] };
 const FOOTBALL_STATS = { c: 'corners', y: 'yellows', r: 'reds', s: 'shots', t: 'shots_on', f: 'fouls', p: 'possession', o: 'offsides', x: 'xg' };
@@ -75,11 +75,12 @@ export async function saveOdds(date, events, now = Date.now()) {
   for (const [id, offers] of events) {
     const k = oddsK(offers);
     if (!Object.keys(k).length) continue;
-    const [prevAt, prevK = {}, prevKt, , prevOpen = null] = saved[id] || [];
+    const [prevAt, prevK = {}, prevKt, , prevOpen = null, prevCs = null] = saved[id] || [];
     const kt = {};
     for (const market of Object.keys(prevK)) if (!k[market]) kt[market] = prevKt?.[market] ?? prevAt;
     // kp (probabilidades del análisis) es de cada lectura: lo pone saveModel en esta corrida.
-    saved[id] = [at, { ...prevK, ...k }, Object.keys(kt).length ? kt : null, null, openingK(prevOpen, k, at)];
+    // El consenso de casas se conserva hasta que saveConsensus guarde uno nuevo.
+    saved[id] = [at, { ...prevK, ...k }, Object.keys(kt).length ? kt : null, null, openingK(prevOpen, k, at), prevCs];
     n++;
   }
   await fs.mkdir(ODDS_DIR, { recursive: true });
@@ -124,8 +125,27 @@ export async function saveModel(date, entries) {
   let n = 0;
   for (const [id, kp] of entries) {
     if (!saved[id] || !Object.keys(kp).length) continue;
-    const [at, k, kt = null, , open = null] = saved[id];
-    saved[id] = [at, k, kt, kp, open];
+    const [at, k, kt = null, , open = null, cs = null] = saved[id];
+    saved[id] = [at, k, kt, kp, open, cs];
+    n++;
+  }
+  await fs.writeFile(file, JSON.stringify(saved));
+  return n;
+}
+
+// Consenso de las otras casas (analysis/consensus.js) junto a la cuota guardada, con la
+// hora en que se leyó: { a: leído (s), k: consenso }. entries: [[id, consenso]].
+export async function saveConsensus(date, entries, now = Date.now()) {
+  if (!entries.length) return 0;
+  const file = path.join(ODDS_DIR, `${date}.json`);
+  const saved = (await readJsonFile(file)) || {};
+  const a = Math.round(now / 1000);
+  let n = 0;
+  for (const [id, cs] of entries) {
+    if (!saved[id] || !cs || !Object.keys(cs).length) continue;
+    const row = saved[id];
+    while (row.length < 5) row.push(null);
+    row[5] = { a, k: cs };
     n++;
   }
   await fs.writeFile(file, JSON.stringify(saved));
@@ -147,7 +167,7 @@ const pairOk = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFin
 // Partido terminado de Flashscore (getSportDay, con per = periodsFromRow) → fila del
 // archivo. stats: parseFsStats (fútbol); players: parseFsPlayers (básquet); odds:
 // [leídas, k] de saveOdds.
-export function archiveMatch(ev, { per = null, stats = null, players = null, odds = null } = {}) {
+export function archiveMatch(ev, { per = null, stats = null, players = null, odds = null, referee = null } = {}) {
   if (ev.state !== 'finalizado' || !ev.score || !Number.isFinite(ev.score.home) || !Number.isFinite(ev.score.away)) return null;
   const m = {
     id: ev.id,
@@ -171,6 +191,8 @@ export function archiveMatch(ev, { per = null, stats = null, players = null, odd
     if (Object.keys(s).length) m.s = s;
     const c1 = stats?.corners?.h1;
     if (pairOk(c1)) m.c1 = [c1[0], c1[1], c1[0] + c1[1]];
+    // Árbitro (para medir si sirve en las tarjetas).
+    if (referee) m.ref = referee;
   } else if (ev.sport === 'basketball') {
     if (periods) m.q = [periods.map((p) => p[0]), periods.map((p) => p[1])];
     const p = playersOf(players, ev);
@@ -186,6 +208,11 @@ export function archiveMatch(ev, { per = null, stats = null, players = null, odd
     if (k0) {
       m.k0 = k0;
       m.ka0 = odds[4].a;
+    }
+    // Consenso de las otras casas (cs) y su hora de lectura (csa).
+    if (odds[5]?.k && Object.keys(odds[5].k).length) {
+      m.cs = odds[5].k;
+      m.csa = odds[5].a;
     }
   }
   return m;
@@ -255,7 +282,8 @@ export function mergeMatches(old = [], fresh = []) {
 }
 
 // ¿Le falta algo que se puede pedir? Fútbol con cuotas: córners (también del 1.er
-// tiempo), tarjetas, remates y tiros al arco; básquet con Más/Menos de jugador: los
+// tiempo), tarjetas, remates y tiros al arco (el árbitro viene en el mismo pedido y no
+// se vuelve a pedir solo: muchas ligas no lo anuncian); básquet con Más/Menos de jugador: los
 // jugadores de los dos equipos. (Lo que la liga no tiene se pide solo los días que se
 // revisan.)
 const FOOTBALL_DETAIL = ['c', 'y', 's', 't'];

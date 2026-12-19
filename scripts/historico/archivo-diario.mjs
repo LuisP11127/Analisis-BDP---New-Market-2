@@ -11,7 +11,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { getMatchFeeds, getSportDay } from '../../extension/sources/flashscore.js';
-import { parseFsPlayers, parseFsStats, periodsFromRow } from '../../docs/js/analysis/records.js';
+import { parseFsPlayers, parseFsStats, periodsFromRow, refereeOf } from '../../docs/js/analysis/records.js';
 import { addDays, limaToday } from '../../docs/js/util.js';
 import { archiveMatch, archivePath, hasPlayerLines, mergeMatches, needsDetail, readOdds } from './archivo.mjs';
 import { log, pool, readJson, writeJson } from './comun.mjs';
@@ -35,8 +35,8 @@ async function feed(fsId, kind) {
 async function detailOf(ev) {
   try {
     if (ev.sport === 'football') {
-      const st = await feed(ev.id, 'st');
-      return st ? { stats: parseFsStats(st, 'football') } : {};
+      const [st, sui] = await Promise.all([feed(ev.id, 'st'), feed(ev.id, 'sui')]);
+      return { ...(st ? { stats: parseFsStats(st, 'football') } : {}), ...(refereeOf(sui) ? { referee: refereeOf(sui) } : {}) };
     }
     if (ev.sport === 'basketball') {
       const psn = await feed(ev.id, 'psn');
@@ -72,7 +72,7 @@ async function archiveDay(date, sport, day) {
       const want = sport === 'football' ? Boolean(base.k) : sport === 'basketball' && hasPlayerLines(base.k);
       if (!want || (prev && !needsDetail({ ...base, ...prev }, sport))) return base;
       const extra = await detailOf(ev);
-      if (extra.stats || extra.players) details++;
+      if (extra.stats || extra.players || extra.referee) details++;
       return archiveMatch(ev, { per, odds: odds[ev.id] || null, ...extra });
     },
     6,

@@ -9,7 +9,7 @@ import test from 'node:test';
 
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'archivo-'));
 process.chdir(dir); // la caché (.cache/archivo-cuotas) queda en una carpeta de prueba
-const { archiveMatch, archivePath, mergeMatches, modelK, needsDetail, oddsK, readOdds, saveModel, saveOdds } = await import('../scripts/historico/archivo.mjs');
+const { archiveMatch, archivePath, mergeMatches, modelK, needsDetail, oddsK, readOdds, saveConsensus, saveModel, saveOdds } = await import('../scripts/historico/archivo.mjs');
 
 const o = (market, sel, line, price, group) => ({ source: 'apuestatotal', market, sel, line, price, group });
 const offers = [
@@ -178,4 +178,31 @@ test('probabilidades del análisis: el lado 1 de cada línea, junto a la cuota d
   const next = (await readOdds('2026-10-20'))['fs:x'];
   assert.equal(next[3], null);
   assert.ok(next[2]['HCP.corners'], 'los mercados que faltaron quedan con su hora (con kt null antes)');
+});
+
+test('archivo: el consenso de las otras casas se guarda y pasa al partido', async () => {
+  await saveOdds('2026-10-21', [['fs:y', offers]], Date.UTC(2026, 9, 21, 15));
+  const cs = { OU: [[2.5, 0.5321, 5]] };
+  assert.equal(await saveConsensus('2026-10-21', [['fs:y', cs], ['fs:sin-cuota', cs], ['fs:y2', {}]], Date.UTC(2026, 9, 21, 15, 5)), 1);
+  assert.equal(await saveModel('2026-10-21', [['fs:y', { OU: [[2.5, 0.55]] }]]), 1);
+  // La corrida siguiente lee otra cuota y no alcanza a pedir el consenso: queda el anterior.
+  await saveOdds('2026-10-21', [['fs:y', offers.slice(0, 2)]], Date.UTC(2026, 9, 21, 16));
+  const saved = (await readOdds('2026-10-21'))['fs:y'];
+  assert.deepEqual(saved[5], { a: Date.UTC(2026, 9, 21, 15, 5) / 1000, k: cs });
+  const m = archiveMatch(ev('football'), { per: [[1, 0], [1, 1]], odds: saved });
+  assert.deepEqual([m.cs, m.csa], [cs, Date.UTC(2026, 9, 21, 15, 5) / 1000]);
+  // Sin consenso, el partido no lleva cs.
+  assert.equal(archiveMatch(ev('football'), { per: [[1, 0], [1, 1]], odds: saved.slice(0, 5) }).cs, undefined);
+});
+
+test('archivo: árbitro del partido de fútbol (feed de incidencias)', async () => {
+  const { refereeOf } = await import('../docs/js/analysis/records.js');
+  const sui = 'SA÷1¬~MIT÷REF¬MIV÷Osmers H.¬MIT÷RCO¬MIV÷81¬MIT÷VEN¬MIV÷WWK Arena¬~';
+  assert.equal(refereeOf(sui), 'Osmers H.');
+  assert.equal(refereeOf('MIT÷VEN¬MIV÷WWK Arena¬'), null);
+  assert.equal(refereeOf(null), null);
+  const m = archiveMatch(ev('football'), { per: [[1, 0], [1, 1]], referee: 'Osmers H.' });
+  assert.equal(m.ref, 'Osmers H.');
+  // Sin árbitro no se vuelve a pedir (muchas ligas no lo anuncian).
+  assert.equal(needsDetail({ k: { OU: [] }, s: { c: [1, 1], y: [1, 1], s: [1, 1], t: [1, 1] }, c1: [0, 0, 0] }, 'football'), false);
 });

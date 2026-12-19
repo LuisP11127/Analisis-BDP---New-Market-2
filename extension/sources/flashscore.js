@@ -129,6 +129,15 @@ export async function getFootballPlayerStats(fsId) {
   return { sse, sd };
 }
 
+// Comparación de cuotas de un partido (Betsson, Caliente, bet365, 1xBet, Stake,
+// DoradoBet, Betano...): la respuesta tal cual; la lee analysis/consensus.js. Solo
+// directo (GitHub Actions).
+const ODDS_API = 'https://global.ds.lsapp.eu/odds/pq_graphql';
+export async function getOddsComparison(fsId) {
+  const id = String(fsId).replace(/^fs:/, '');
+  return fetchDirect(`${ODDS_API}?_hash=oce&eventId=${id}&projectId=203&geoIpCode=PE&geoIpSubdivisionCode=`, { as: 'json', timeout: 15000 });
+}
+
 // Varios feeds a la vez: { nombre: texto o null (sin datos) }.
 async function feeds(names) {
   if (!names.length) return { texts: {}, mode: inExtension ? 'tab' : 'direct' };

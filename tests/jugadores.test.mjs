@@ -514,3 +514,23 @@ test('playerProbability: con los ajustes elegidos, la cuenta calibrada (más cer
   assert.ok(Math.abs(cal.p - 0.5) < Math.abs(raw.p - 0.5));
   close(cal.p + playerProbability(g, 'pl_pts', 'under', 20.5).p, 1, 1e-12);
 });
+
+test('bajas que jugaban: solo las que jugaron 2 de los 3 últimos partidos del equipo', async () => {
+  const { vacatedMinutes } = await import('../docs/js/analysis/players.js');
+  const { compactDetails, expandDetails } = await import('../docs/js/data-format.js');
+  const day = (k) => Date.UTC(2026, 11, 10 + k);
+  const games = (ks, min) => ks.map((k) => ({ start: day(k), min, pts: 10 }));
+  const players = [
+    { name: 'Titular', out: true, games: games([5, 4, 3, 2, 1], 34) }, // jugaba: cuenta
+    { name: 'Lesionado largo', out: true, games: games([1, 0], 30) }, // no juega hace rato: ya repartido
+    { name: 'Suplente corto', out: true, games: games([5, 4, 3], 5) }, // menos de 8 minutos
+    { name: 'Sano', out: false, games: games([5, 4, 3, 2, 1], 28) },
+  ];
+  assert.deepEqual(vacatedMinutes(players), [{ name: 'Titular', min: 34 }]);
+  assert.deepEqual(vacatedMinutes([]), []);
+  // Viaja en el archivo del día junto a los jugadores del equipo.
+  const d = { lastHome: [], lastAway: [], h2h: null, players: { source: 'espn', home: { teamGames: 5, players: [players[3]], vacated: [{ name: 'Titular', min: 34 }] }, away: { teamGames: 5, players: [] } } };
+  const back = expandDetails(JSON.parse(JSON.stringify(compactDetails(d, 'basketball'))));
+  assert.deepEqual(back.players.home.vacated, [{ name: 'Titular', min: 34 }]);
+  assert.equal(back.players.away.vacated, undefined);
+});

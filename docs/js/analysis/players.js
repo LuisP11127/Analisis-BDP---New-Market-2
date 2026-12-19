@@ -303,6 +303,27 @@ export function playerProbability(games, code, sel, line, { minGames = 5, maxGam
   };
 }
 
+// Bajas que jugaban: de los jugadores de un equipo en sus últimos partidos (ESPN, con la
+// marca de baja), los que están de baja para este partido y jugaron al menos 2 de los 3
+// últimos partidos del equipo, con sus minutos promedio en sus últimos 5. Los que ya
+// no jugaban no cuentan: sus minutos ya están repartidos en los partidos recientes de
+// sus compañeros. [{ name, min }]
+// Solo se muestra y se guarda: con el archivo de la NBA (15/10–18/12), los compañeros
+// producen más (+6 % con 20–40 minutos liberados, +19 % con 40 o más), pero la casa ya
+// sube sus líneas y las apuestas que pasaban a Más por este ajuste acertaban 48 %.
+export function vacatedMinutes(players = []) {
+  const starts = [...new Set(players.flatMap((p) => (p.games || []).map((g) => g.start)))].sort((a, b) => b - a).slice(0, 3);
+  const out = [];
+  for (const p of players) {
+    if (!p.out) continue;
+    const played = (p.games || []).filter((g) => toNum(g.min) > 0);
+    if (played.filter((g) => starts.includes(g.start)).length < 2) continue;
+    const min = mean(played.slice(0, 5).map((g) => toNum(g.min)));
+    if (min >= 8) out.push({ name: p.name, min: Math.round(min * 10) / 10 });
+  }
+  return out;
+}
+
 // ---- Liquidación ----
 
 // Valor del jugador en el partido terminado: { value } | { dnp: true } (no jugó: la casa
