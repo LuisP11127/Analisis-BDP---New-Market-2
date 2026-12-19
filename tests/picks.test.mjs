@@ -5,12 +5,12 @@ import { rng } from '../docs/js/util.js';
 
 const cand = (eventId, key, p, price, prices = { apuestatotal: price }, sport = 'football') => ({ eventId, key, sport, market: key.split('|')[0], p, best: { price, source: 'apuestatotal' }, prices });
 
-test('niveles de confianza por la nota de acierto (61 / 57.5 / 54)', () => {
-  assert.equal(levelOf(0.62), 'alta');
-  assert.equal(levelOf(0.58), 'moderada_alta');
-  assert.equal(levelOf(0.55), 'moderada');
-  assert.equal(levelOf(0.53), 'baja');
-  assert.equal(levelOf(0.62, undefined, false), 'moderada_alta', 'sin calibrar no llega a Alta');
+test('niveles de confianza por la nota de acierto (63 / 60 / 57.5)', () => {
+  assert.equal(levelOf(0.64), 'alta');
+  assert.equal(levelOf(0.61), 'moderada_alta');
+  assert.equal(levelOf(0.58), 'moderada');
+  assert.equal(levelOf(0.56), 'baja');
+  assert.equal(levelOf(0.64, undefined, false), 'moderada_alta', 'sin calibrar no llega a Alta');
 });
 
 test('nota de acierto: la cuota pesa más que el modelo y corrige los lados con sesgo', () => {

@@ -9,6 +9,7 @@ import { addDays, flag, fmtDay, fmtTime, groupBy, h, limaToday } from '../util.j
 import { basicNorm } from '../analysis/matching.js';
 
 const MAX_EXPANDED_ON_SEARCH = 60;
+const SOON_HOURS = 3; // botón "Empiezan en 3 h"
 // Datos automáticos más viejos que esto: aviso (las cuotas pueden haber cambiado). Se
 // publican cada 3 horas: con más de 4, GitHub atrasó o se saltó una actualización.
 const STALE_HOURS = 4;
@@ -90,6 +91,7 @@ export class PartidosView {
       h('button', { class: 'btn small', onclick: () => this.expandAll(true) }, 'Abrir todo'),
       h('button', { class: 'btn small', onclick: () => this.expandAll(false) }, 'Cerrar todo'),
       h('button', { class: 'btn small', onclick: () => app.clearSelection() }, 'Quitar marcas'),
+      h('button', { class: 'btn small', onclick: () => this.markSoon(), title: `Marca los partidos de la lista que empiezan en las próximas ${SOON_HOURS} horas (con los filtros de arriba): con bajas y alineaciones más claras` }, `Empiezan en ${SOON_HOURS} h`),
       h('button', { class: 'btn small ghost', onclick: () => app.loadSport(state.sport, { force: true }), title: 'Volver a pedir los partidos' }, '↻'),
     );
     this.root.append(this.chips, toolbar, this.list);
@@ -181,6 +183,17 @@ export class PartidosView {
           byName(a.first.tournament.name, b.first.tournament.name),
       );
     return { data, groups };
+  }
+
+  // Marca los partidos visibles que empiezan en las próximas SOON_HOURS horas (para un
+  // segundo análisis cerca del inicio, con bajas y alineaciones confirmadas).
+  markSoon(now = Date.now()) {
+    const { groups } = this.visibleGroups();
+    const soon = groups.flatMap((g) => g.events).filter((e) => e.state === 'pendiente' && e.start > now && e.start - now <= SOON_HOURS * 3600000);
+    if (!soon.length) return this.app.toast?.(`Ningún partido de la lista empieza en las próximas ${SOON_HOURS} horas`);
+    for (const g of groups) if (g.events.some((e) => soon.includes(e))) this.app.state.expanded.add(g.key);
+    this.app.toggle(soon, true);
+    this.app.toast?.(`${soon.length} partido${soon.length === 1 ? '' : 's'} marcado${soon.length === 1 ? '' : 's'}: empiezan en las próximas ${SOON_HOURS} horas`);
   }
 
   expandAll(open) {
