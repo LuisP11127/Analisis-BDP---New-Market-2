@@ -48,9 +48,12 @@ export const VERSIONS = [
   { id: 2, from: '2026-10-13', name: 'Línea más pareja de cada mercado, sin calibrar' },
   { id: 3, from: '2026-10-17', name: 'Calibrada con las líneas reales de la casa' },
   { id: 4, from: '2026-10-18', name: 'Fútbol con los últimos 30 partidos de cada equipo' },
-  // Desde aquí los niveles salen de las reglas del Modo A+ Ultra (no del % del modelo):
-  // no se mezclan con los de antes en los totales por nivel.
-  { id: 5, from: '2026-12-05', name: 'Modo A+ Ultra: niveles por reglas (Steam y errores de cuota 5|alta)' },
+  // Modo A+ Ultra (05/12–19/12/2026): el lado de cada mercado por la probabilidad fusionada
+  // 50/50 modelo + casas y por sus señales (Steam, errores de cuota). Sus picks quedan
+  // guardados con su ultraRule. Acertaba más (elegía al favorito) pero con peor ROI.
+  { id: 5, from: '2026-12-05', name: 'Modo A+ Ultra: lado por fusión modelo + casas y señales' },
+  // Sin el Modo A+ Ultra: el lado que el modelo ve más probable, en la línea más pareja.
+  { id: 6, from: '2026-12-20', name: 'Sin Modo Ultra: lado del modelo' },
 ];
 export const CURRENT_VERSION = VERSIONS[VERSIONS.length - 1];
 // Versión de un día (por su fecha).
@@ -102,9 +105,6 @@ export function compactAnalysis(result) {
       reference: Boolean(c.best.reference),
       prices: c.prices,
       factors: c.factors,
-      // Modo A+ Ultra: la regla que lo subió de nivel y el movimiento de cuota (para medirlas aparte).
-      ...(c.ultraRule ? { ultraRule: c.ultraRule } : {}),
-      ...(c.steam != null ? { steam: c.steam } : {}),
       // Consenso de las otras casas (para medir si sirve antes de usarlo en la nota).
       ...(c.pCons != null ? { pCons: c.pCons, nCons: c.nCons } : {}),
       // Minutos de las bajas de su equipo que jugaban (jugadores de la NBA y la WNBA).

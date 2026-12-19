@@ -113,7 +113,6 @@ export function lineGroups(lines = []) {
 // Filtro HCA (ventaja de localía) en el hándicap de básquet: un error a favor del local
 // que da 4.5 puntos o más se descarta si su margen promedio, encogido al 65 %, no le
 // deja al menos 3 puntos sobre la línea (avg: diferencia promedio del local, sin la línea).
-// Lo usan los errores de cuota y el Modo A+ Ultra (la misma regla en los dos).
 export const HCA_SHRINK = 0.65;
 export const HCA_CUSHION = 3.0;
 export function hcaBlocked(sport, market, sel, line, avg) {

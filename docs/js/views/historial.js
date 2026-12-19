@@ -1117,7 +1117,7 @@ export function renderHistorial(root, app) {
             'span',
             { class: 'day-line' },
             name ? h('b', {}, name) : null,
-            // Con Baja: con el Modo A+ Ultra la mayoría de los picks queda en Baja.
+            // Con Baja: la mayoría de los picks queda en Baja.
             h('span', { class: 'chip', title: 'Todos los picks del día, también los de nivel Baja' }, `${m.n + (m.byLevel?.baja?.n || 0)} picks`),
             m.won + m.lost ? h('span', { class: m.won >= m.lost ? 'chip ok' : 'chip err', title: 'Acertadas de las resueltas' }, `${m.won}/${m.won + m.lost} aciertos`) : null,
             ...levelChips(m),
