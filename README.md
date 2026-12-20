@@ -683,7 +683,6 @@ node scripts/historico/prueba.mjs [futbol] [nba] [mlb]   # prueba retrospectiva 
 node scripts/historico/ajuste-futbol.mjs                 # busca los ajustes del fútbol
 node scripts/historico/ajuste-nba.mjs                    # y los de la NBA
 node scripts/historico/prueba-jugadores.mjs             # Más/Menos de jugador de la NBA con las líneas reales del archivo diario
-node scripts/historico/cierre.mjs                        # cuota final de cada apuesta del historial (CLV)
 node scripts/historico/entrenar.mjs                      # entrena las 26 redes (docs/data/modelo/redes.json)
 node scripts/historico/archivo-diario.mjs [días]          # archivo de Flashscore con las cuotas de Apuesta Total (de la caché de la publicación)
 node scripts/historico/calibracion.mjs                   # calibra los mercados sin calibrar con el archivo (docs/data/modelo/calibracion.json)

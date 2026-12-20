@@ -677,7 +677,7 @@ async function refreshIndex(days) {
 // data/historial/core/<mes>.json: una fila por apuesta y origen (picks de los dos
 // métodos, "Con valor" y errores de cuota con el lugar Todos), sin combinadas ni Random Bets.
 export const CORE_FROM = '2026-10-18';
-export const CORE_VERSION = 10; // 10: sin RN All; 9: equipo del jugador en pl; 8: apuestas de jugador de todo el historial (pl); 7: % de RN All; 6: sin las de cuota menor a 1.5; 2: % de cada método en los picks; 3: lado y posición de los jugadores; 4: titular o suplente; 5: cuota final
+export const CORE_VERSION = 11; // 11: sin la cuota final (CLV); 10: sin RN All; 9: equipo del jugador en pl; 8: apuestas de jugador de todo el historial (pl); 7: % de RN All; 6: sin las de cuota menor a 1.5; 2: % de cada método en los picks; 3: lado y posición de los jugadores; 4: titular o suplente; 5: cuota final
 export const corePath = (month) => `data/historial/core/${month}.json`;
 export const CORE_SPORTS = ['football', 'basketball', 'baseball'];
 export const CORE_ORIGINS = ['picks', 'valor', 'errores'];
@@ -729,8 +729,8 @@ export function dayPlayers(day) {
 // Lista de Core de un día: { v, sig, leagues: [[país, liga]], rows: [[origen, deporte, partido,
 // mercado, lado, línea, resultado, cuota, liga, veces en últimos 5/10/15, exigencias,
 // % del estadístico, % de la red, jugador local o visita ('h' / 'a'), posición, titular
-// o suplente ('t' / 's'), cuota final de la casa (cl, para el CLV)]] }. Las listas de
-// versiones anteriores pueden traer al final el % de RN All (ya no se usa).
+// o suplente ('t' / 's')]] }. Las listas de versiones anteriores pueden traer al final
+// el % de RN All o la cuota final (ya no se usan).
 // Las veces y las exigencias, solo en los errores de cuota de los días con todas las
 // combinaciones (desde el 23/10): en cuántos de los últimos 5, 10 y 15 salió y en cuántas
 // exigencias. Los %, solo en los picks. El lado del jugador, su posición ("G", "F", "C") y si suele ser titular,
@@ -761,10 +761,9 @@ export function coreEntry(day, summary = daySummary(day)) {
       if (sport < 0) continue;
       const row = [CORE_ORIGINS.indexOf(origin), sport, b.eventId, b.market, b.sel, b.line ?? null, CORE_STATUS[b.status] || 'p', Number.isFinite(b.odds) ? b.odds : null, leagueOf(b.eventId), ...extra(b)];
       const pl = playerInfo(b);
-      if (pl?.side || Number.isFinite(b.cl)) {
+      if (pl?.side) {
         while (row.length < 13) row.push(null);
-        row.push(pl?.side ? (pl.side === 'away' ? 'a' : 'h') : null, pl?.pos || null, pl?.starter == null ? null : pl.starter ? 't' : 's');
-        if (Number.isFinite(b.cl)) row.push(b.cl);
+        row.push(pl.side === 'away' ? 'a' : 'h', pl.pos || null, pl.starter == null ? null : pl.starter ? 't' : 's');
       }
       rows.push(row);
     }
