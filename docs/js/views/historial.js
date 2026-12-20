@@ -160,15 +160,6 @@ function errorProb(e) {
   return ` · ${list.map(([m, p]) => `${TAG[m] || m} ${pct(p)}`).join(' · ')}`;
 }
 
-// " · final 1.80 (+2.8%)": la última cuota de la casa guardada antes del partido y
-// cuánto más pagaba la tomada (en las combinadas, la de la pata). Sin ella: nada.
-function clNote(b) {
-  const odds = Number.isFinite(b.price) ? b.price : b.odds;
-  if (!Number.isFinite(b.cl) || !Number.isFinite(odds)) return '';
-  const clv = (odds / b.cl - 1) * 100;
-  return ` · final ${b.cl.toFixed(2)} (${clv > 0 ? '+' : ''}${clv.toFixed(1)}%)`;
-}
-
 function errorLine(e) {
   const data = e.kind === 'margin' ? `diferencia ${e.avg > 0 ? '+' : ''}${e.avg}` : `prom. ${e.avg}`;
   const h2h = e.h2h ? ` · enfrent. ${e.kind === 'margin' && e.h2h.avg > 0 ? '+' : ''}${e.h2h.avg} (${e.h2h.hits} de ${e.h2h.of})` : '';
@@ -177,7 +168,7 @@ function errorLine(e) {
     {},
     pill(e.status),
     h('b', {}, withPos(e)),
-    h('span', { class: 'note' }, ` @ ${e.odds.toFixed(2)} ${BOOKMAKERS[e.source] || e.source}${clNote(e)}${errorProb(e)} · ${data} · ${e.hits} de ${e.of}${h2h}`),
+    h('span', { class: 'note' }, ` @ ${e.odds.toFixed(2)} ${BOOKMAKERS[e.source] || e.source}${errorProb(e)} · ${data} · ${e.hits} de ${e.of}${h2h}`),
     lowNote(e),
     e.noData ? h('span', { class: 'note' }, ' · sin datos para liquidarla') : null,
   );
@@ -732,7 +723,7 @@ function legLine(l, extra = [], after = []) {
     ...extra,
     h('span', {}, `${sport.icon} ${l.match} (${fmtTime(l.start)}): `),
     h('b', {}, withPos(l)),
-    h('span', { class: 'note' }, `${clNote(l)}${avgNote(l)}${score}`),
+    h('span', { class: 'note' }, `${avgNote(l)}${score}`),
     lowNote(l),
     ...after,
     l.noData ? h('span', { class: 'note' }, ' · sin datos para liquidarla') : null,
@@ -794,7 +785,7 @@ function betLine(b, name = '', ambos = false) {
     {},
     pill(b.status),
     h('b', {}, label),
-    h('span', { class: 'note' }, `@ ${b.odds.toFixed(2)} ${BOOKMAKERS[b.source] || b.source || ''}${clNote(b)}${avgNote(b)}`),
+    h('span', { class: 'note' }, `@ ${b.odds.toFixed(2)} ${BOOKMAKERS[b.source] || b.source || ''}${avgNote(b)}`),
     opinions,
     b.noData ? h('span', { class: 'note' }, ' · sin datos para liquidarla') : null,
     lowNote(b),

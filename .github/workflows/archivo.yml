@@ -6,8 +6,7 @@ name: Archivo diario
 # partidos terminados de los últimos días de Flashscore con la última cuota de
 # Apuesta Total antes de cada uno (de la caché de la publicación de cada hora) y sus
 # estadísticas (scripts/historico/archivo-diario.mjs); después calibra los mercados sin
-# calibrar con ese archivo (scripts/historico/calibracion.mjs). También pone la cuota
-# final de cada apuesta del historial (scripts/historico/cierre.mjs, para el CLV).
+# calibrar con ese archivo (scripts/historico/calibracion.mjs).
 on:
   schedule:
     - cron: '41 8 * * *'
@@ -55,12 +54,6 @@ jobs:
       - name: Guardar archivo
         if: always()
         run: scripts/historico/guardar.sh "Archivo diario de partidos"
-
-      # La cuota final de cada apuesta guardada (CLV en el Historial y en Core).
-      - name: Cuota final de las apuestas
-        run: node scripts/historico/cierre.mjs
-      - name: Guardar cuota final
-        run: 'scripts/historico/guardar.sh "Historial: cuota final de las apuestas" docs/data/historial'
 
       # Los mercados sin calibrar, con los resultados del archivo (al llegar a 300).
       - name: Calibración con el archivo

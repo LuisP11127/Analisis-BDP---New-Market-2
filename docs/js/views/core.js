@@ -2,7 +2,7 @@
 // de todos juntos. Cuatro secciones: todas las apuestas por tipo de mercado (global), los
 // errores de cuota (por mercado y liga, por lado y por número de repeticiones), las
 // apuestas con valor (por mercado y liga y por lado) y todas por liga.
-import { byEdge, byLeague, byLine, byPair, byPlayer, byProb, byTeam, byRepeat, byType, clvBeatOf, clvOf, coreBets, corePlayerBets, coreStats, dateRows, FEW, hitOf, MAX_LINES, meanOddsOf, ouStats, probBets, probStats, REPEAT_FROM, resolvedOf, roiOf, rowsHit, sideName, sideRows } from '../core.js';
+import { byEdge, byLeague, byLine, byPair, byPlayer, byProb, byTeam, byRepeat, byType, coreBets, corePlayerBets, coreStats, dateRows, FEW, hitOf, MAX_LINES, meanOddsOf, ouStats, probBets, probStats, REPEAT_FROM, resolvedOf, roiOf, rowsHit, sideName, sideRows } from '../core.js';
 import { CORE_FROM } from '../history.js';
 import { ACTIVE_SPORTS, sportOf } from '../sports.js';
 import { fmtDay, h, pct } from '../util.js';
@@ -73,16 +73,7 @@ const HEAD = [
   ['Cuota media', 'vsep'],
   ['Ganancia', 'vsep hide-sm'],
   ['ROI', ''],
-  ['CLV', 'vsep'],
-  ['> cuota final', 'hide-sm'],
   ['Pendientes', 'vsep hide-sm'],
-];
-// CLV: cuánto más pagaba la cuota tomada que la última de la casa antes del partido
-// (+2%: un 2 % más), de las apuestas que tienen esa cuota final; y cuántas le ganaron.
-const clvText = (x) => (x == null ? '–' : `${x > 0 ? '+' : ''}${(x * 100).toFixed(1)}%`);
-const clvCells = (s) => [
-  h('td', { class: `num vsep ${clvOf(s) > 0 ? 'pos' : clvOf(s) < 0 ? 'neg' : ''}`.trim(), title: s.clvN ? `${s.clvN} con cuota final` : 'sin cuota final' }, clvText(clvOf(s))),
-  h('td', { class: 'num hide-sm' }, clvBeatOf(s) == null ? '–' : pct(clvBeatOf(s))),
 ];
 const lowClass = (s, cls) => (resolvedOf(s) < FEW && !/total/.test(cls) ? ' few' : '');
 
@@ -99,7 +90,6 @@ function row(name, bets, cls = '') {
     h('td', { class: 'num vsep' }, odds == null ? '–' : odds.toFixed(2)),
     h('td', { class: 'num vsep hide-sm' }, s.staked ? money(s.profit) : '–'),
     roiCell(roiOf(s)),
-    clvCells(s),
     h('td', { class: 'num vsep hide-sm' }, `${s.pending}`),
   );
 }
@@ -262,8 +252,6 @@ const LEAGUE_HEAD = [
   ['Cuota media', 'vsep hide-sm'],
   ['Ganancia', 'vsep'],
   ['ROI', ''],
-  ['CLV', 'vsep'],
-  ['> cuota final', 'hide-sm'],
   ['Pendientes', 'vsep hide-sm'],
 ];
 function leagueRow(name, bets, cls = '', onclick = null) {
@@ -280,7 +268,6 @@ function leagueRow(name, bets, cls = '', onclick = null) {
     h('td', { class: 'num vsep hide-sm' }, odds == null ? '–' : odds.toFixed(2)),
     h('td', { class: 'num vsep' }, s.staked ? money(s.profit) : '–'),
     roiCell(roiOf(s)),
-    clvCells(s),
     h('td', { class: 'num vsep hide-sm' }, `${s.pending}`),
   );
 }
@@ -782,7 +769,7 @@ export function renderCore(root, app) {
       { class: 'panel core-body' },
       DIVISIONS[c.section] ? segmented('División', DIVISIONS[c.section], c.div[c.section] || DIVISIONS[c.section][0][0], (id) => app.setCore({ div: { ...c.div, [c.section]: id } }), 'core-divisions') : null,
       c.section === 'pct' ? pctControls(app) : null,
-      h('p', { class: 'note' }, NOTES[c.section], c.section === 'jugadores' ? '' : c.section === 'pct' ? ' Las medio ganadas cuentan como acertadas; ganancia a 1 u por apuesta.' : ` Acierto: acertadas de las resueltas (las medio ganadas cuentan como acertadas); a 1 u por apuesta. En gris, las filas con menos de ${FEW} resueltas. CLV: cuánto más pagaba la cuota tomada que la última cuota de Apuesta Total guardada antes del partido (de 0 a unas 4 horas antes), en las apuestas que la tienen (las de Betano y las líneas que se movieron, no); positivo y sostenido es la mejor señal de que se le gana a la casa, aunque el ROI todavía no lo muestre. "> cuota final": cuántas se tomaron a mejor cuota.`),
+      h('p', { class: 'note' }, NOTES[c.section], c.section === 'jugadores' ? '' : c.section === 'pct' ? ' Las medio ganadas cuentan como acertadas; ganancia a 1 u por apuesta.' : ` Acierto: acertadas de las resueltas (las medio ganadas cuentan como acertadas); a 1 u por apuesta. En gris, las filas con menos de ${FEW} resueltas.`),
       ...sectionBody(app, bets),
     ),
   );
