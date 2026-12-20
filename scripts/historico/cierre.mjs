@@ -2,8 +2,8 @@
 // última de la casa antes del partido). Para cada apuesta de Apuesta Total del historial
 // (picks, Con valor, combinadas, errores de cuota y sorteos) busca en el archivo diario
 // (data/historico/flashscore) la última cuota que se leyó de esa misma línea y lado, y
-// la guarda con la apuesta (cl). La recolección corre cada 3 horas, así que esa última
-// cuota es de 0 a unas 4 horas antes del partido. Sin el partido en el archivo, sin esa
+// la guarda con la apuesta (cl). La recolección corre cada 8 horas, así que esa última
+// cuota es de 0 a unas 9 horas antes del partido. Sin el partido en el archivo, sin esa
 // línea (p. ej. se movió a otra) o de Betano: sin cl.
 // Después rehace las listas de Core de los días que cambiaron. Corre en el flujo
 // "Archivo diario" (y se puede volver a correr: lo que ya tiene cl no se toca).

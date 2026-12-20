@@ -1,7 +1,7 @@
 // Pestaña "Partidos": fútbol, básquet y béisbol, con sus ligas y partidos del día y casillas para
 // marcar ligas completas o partidos sueltos. Dos fuentes:
 //  - Automático: partidos de Flashscore y cuotas de Apuesta Total publicados
-//    cada 3 horas (celular y PC, sin extensión). Hoy y mañana.
+//    cada 8 horas (celular y PC, sin extensión). Hoy y mañana.
 //  - Sofascore: con la extensión, cualquier día.
 import * as provider from '../provider.js';
 import { activeSports } from '../sports.js';
@@ -11,8 +11,8 @@ import { basicNorm } from '../analysis/matching.js';
 const MAX_EXPANDED_ON_SEARCH = 60;
 const SOON_HOURS = 3; // botón "Empiezan en 3 h"
 // Datos automáticos más viejos que esto: aviso (las cuotas pueden haber cambiado). Se
-// publican cada 3 horas: con más de 4, GitHub atrasó o se saltó una actualización.
-const STALE_HOURS = 4;
+// publican cada 8 horas: con más de 9, GitHub atrasó o se saltó una actualización.
+const STALE_HOURS = 9;
 
 // Liga fijada: deporte, país y nombre (no el id, que cambia entre Sofascore y Flashscore).
 export const pinKey = (e) => `${e.sport}|${basicNorm(e.category?.name || '')}|${basicNorm(e.tournament?.name || '')}`;
@@ -124,7 +124,7 @@ export class PartidosView {
       h(
         'div',
         { class: 'segmented', role: 'group', 'aria-label': 'Fuente de los partidos' },
-        btn('auto', 'Automático', 'Datos publicados cada 3 horas: funciona en el celular y en la PC'),
+        btn('auto', 'Automático', 'Datos publicados cada 8 horas: funciona en el celular y en la PC'),
         btn('sofascore', 'Sofascore', app.extOk ? 'Partidos de Sofascore con la extensión' : 'Necesita la extensión (solo PC)', !app.extOk),
       ),
       h('span', { class: 'note' }, info),
@@ -267,7 +267,7 @@ export class PartidosView {
         'div',
         { class: 'banner warn' },
         h('b', {}, 'Los datos automáticos todavía no están publicados. '),
-        'GitHub Actions los actualiza cada 3 horas (a veces se atrasa); vuelve a intentar más tarde.',
+        'GitHub Actions los actualiza cada 8 horas (a veces se atrasa); vuelve a intentar más tarde.',
       );
     }
     const dates = Object.keys(index.days || {}).sort();

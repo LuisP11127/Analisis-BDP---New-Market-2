@@ -2,7 +2,7 @@ name: Página
 
 # Publica la página (docs/ → Cloudflare Workers, ver wrangler.jsonc) con los datos
 # automáticos al día: partidos y resultados de Flashscore, cuotas de Apuesta Total y
-# xG de Understat (scripts/collect-data.mjs → data/fuente/). Corre cada 3 horas (en
+# xG de Understat (scripts/collect-data.mjs → data/fuente/). Corre cada 8 horas (en
 # un repositorio privado los minutos de GitHub Actions son limitados; GitHub a veces
 # atrasa o se salta corridas programadas) para que la página funcione en el celular y
 # en la PC sin la extensión.
@@ -20,7 +20,7 @@ on:
       - .github/workflows/pagina.yml
       - wrangler.jsonc
   schedule:
-    - cron: "13 */3 * * *"
+    - cron: "13 */8 * * *"
   workflow_dispatch:
 
 permissions:

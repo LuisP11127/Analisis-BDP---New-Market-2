@@ -13,7 +13,7 @@ autorizadas).
   - **Automático** (celular y PC, sin instalar nada): partidos de hoy y mañana de
     Flashscore con los mercados analizados de Apuesta Total, últimos partidos, H2H
     y estadísticas promedio de cada equipo (córners, tarjetas, tiros...) y xG de
-    Understat/Flashscore. GitHub Actions los actualiza **cada 3 horas**. Los
+    Understat/Flashscore. GitHub Actions los actualiza **cada 8 horas**. Los
     partidos con cuotas llevan la marca *cuotas*.
   - **Sofascore** (PC con la extensión): cualquier día, con forma, bajas y votos
     de Sofascore. Al analizar, la extensión suma las estadísticas de equipo de
@@ -516,7 +516,7 @@ las redes, *Entrenar redes*):
   tiempo, tarjetas, remates, tiros al arco, faltas, posesión, xG) y los jugadores
   del básquet con Más/Menos de jugador. Cada partido lleva **la línea y la cuota
   real de Apuesta Total** de todos sus mercados en la última publicación antes del
-  inicio: cada publicación (cada 3 horas) las guarda en su caché
+  inicio: cada publicación (cada 8 horas) las guarda en su caché
   (`scripts/historico/archivo.mjs`) y el archivo diario las junta con el resultado.
   Mismo formato que los históricos de ESPN y de la Euroliga (`k`: cuotas reales,
   `ka`: cuándo se leyeron). Se revisan los últimos 3 días: un partido que terminó
@@ -708,7 +708,7 @@ node scripts/historico/casas.mjs [--desde AAAA-MM-DD]   # Apuesta Total frente a
    los partidos analizados se desmarcan; los que ya empezaron o terminaron también
    se desmarcan solos (no se pueden analizar).
 4. Al día siguiente, en **Historial**, pulsa **Actualizar resultados**. Los
-   partidos automáticos se liquidan con los resultados publicados (cada 3 horas);
+   partidos automáticos se liquidan con los resultados publicados (cada 8 horas);
    los de Sofascore necesitan la extensión.
 
 ### Guardar en GitHub
@@ -744,8 +744,8 @@ La página se publica en **Cloudflare Workers** (solo archivos estáticos, entra
 el plan gratuito) y queda detrás de **Cloudflare Access**: solo entran las
 personas autorizadas. El workflow **Página** (`.github/workflows/pagina.yml`)
 copia `docs/`, le suma los datos automáticos y la sube con Wrangler
-(`wrangler.jsonc`) cada 3 horas y cada vez que cambia la página en `main`. Es cada
-3 horas y no cada hora porque en un repositorio privado GitHub Actions da 2000
+(`wrangler.jsonc`) cada 8 horas y cada vez que cambia la página en `main`. Es cada
+8 horas y no cada hora porque en un repositorio privado GitHub Actions da 2000
 minutos al mes y cada publicación tarda unos 5; además, GitHub a veces atrasa o
 se salta corridas programadas. Para publicar en el momento: **Actions → Página →
 Run workflow**. Si Flashscore devuelve muchos menos partidos que la corrida

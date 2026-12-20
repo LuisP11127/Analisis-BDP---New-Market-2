@@ -263,7 +263,7 @@ app.togglePin = (key) => {
   LS.set('bdp:fijadas', [...pinned]);
 };
 
-// Partidos automáticos (publicados cada 3 horas): hoy y mañana.
+// Partidos automáticos (publicados cada 8 horas): hoy y mañana.
 async function loadAuto(sport, force) {
   const day = await provider.loadDay(app.state.date, sport, { force });
   if (!day) {
