@@ -114,7 +114,7 @@ button, input, select { font: inherit; color: inherit; }
 /* En el celular entran las siete pestañas sin deslizar. */
 @media (max-width: 720px) {
   .tabs { gap: 0; padding: 0 2px; justify-content: space-between; scrollbar-width: none; }
-  .tabs button { flex: 1 0 auto; padding: 13px 3px 11px; font-size: clamp(11.5px, 3.35vw, 15px); position: relative; }
+  .tabs button { flex: 1 0 auto; padding: 13px 3px 11px; font-size: calc(clamp(11.5px, 3.35vw, 15px) * var(--fit, 1)); position: relative; }
   .tabs button .n { position: absolute; top: 2px; right: 0; margin: 0; font-size: 10px; padding: 0 5px; }
   .tabs .status { display: none; }
 }

@@ -1066,6 +1066,11 @@ async function navigationScenario(browser, errors) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'es-PE', timezoneId: 'America/Lima', isMobile: true, hasTouch: true });
   await context.clock.install({ time: NOW });
   await context.addInitScript(() => localStorage.setItem('bdp:github', JSON.stringify({ token: 'github_pat_prueba' })));
+  // Con una letra ancha (DejaVu Sans), como la de algunos sistemas: las pestañas igual tienen que entrar.
+  await context.route('**/css/app.css*', async (route) => {
+    const res = await route.fetch();
+    return route.fulfill({ response: res, body: `${await res.text()}\nbody { font-family: 'DejaVu Sans', Verdana, sans-serif; }` });
+  });
   await context.route('**/data/fuente/**', (route) => route.fulfill({ status: 404, body: '' }));
   const repo = githubMock(context);
   repo.set(`docs/data/historial/${DAY}.json`, { text: JSON.stringify(day), sha: 'n1' });

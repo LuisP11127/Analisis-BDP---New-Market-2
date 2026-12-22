@@ -195,6 +195,14 @@ function render() {
 }
 
 const browserHistory = window.history; // `history` es el módulo del historial de apuestas
+// En el celular las siete pestañas entran sin deslizar: con una letra ancha (la del
+// teléfono o una agrandada), se achican lo justo, hasta un 20%.
+function fitTabs() {
+  const nav = $('.tabs');
+  nav.style.removeProperty('--fit');
+  for (let fit = 0.96; fit >= 0.8 && nav.scrollWidth > nav.clientWidth; fit -= 0.04) nav.style.setProperty('--fit', fit.toFixed(2));
+}
+
 const TABS = ['partidos', 'datos', 'errores', 'analisis', 'selector', 'historial', 'core'];
 const tabOfUrl = () => (TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'partidos');
 const scrollOf = new Map(); // por dónde iba cada pestaña
@@ -942,6 +950,8 @@ async function init() {
   views.errores = new ErroresView($('#tab-errores'), app);
   for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => showTab(b.dataset.tab));
   if ('scrollRestoration' in browserHistory) browserHistory.scrollRestoration = 'manual'; // cada pestaña recuerda su lugar (scrollOf)
+  fitTabs();
+  window.addEventListener('resize', fitTabs);
   window.addEventListener('popstate', () => showTab(tabOfUrl(), { push: false }));
   showTab(tabOfUrl(), { push: false, draw: false }); // se dibuja más abajo, ya con la fuente y el guardado
   $('#date').addEventListener('change', (e) => e.target.value && setDate(e.target.value));
