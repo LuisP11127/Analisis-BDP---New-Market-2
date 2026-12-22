@@ -695,3 +695,5 @@ dialog { max-height: calc(100dvh - 32px); overflow-y: auto; }
 .hist-section > .grid2, .hist-section > .panel { margin-top: 8px; }
 .more-days { display: block; margin: 12px auto; }
 .compare-table td.num { white-space: normal; vertical-align: top; }
+/* Análisis: las tarjetas fuera de la pantalla no se dibujan hasta llegar a ellas. */
+.match-card { content-visibility: auto; contain-intrinsic-height: auto 900px; }

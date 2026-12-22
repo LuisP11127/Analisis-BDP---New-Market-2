@@ -109,9 +109,16 @@ function marketRow(p, method, { value = false } = {}) {
     h('div', { class: 'meter' }, h('span', { style: `width:${Math.round(p.p * 100)}%` })),
     nn ? h('div', { class: 'meta' }, `Estadístico ${pct(p.pBase)} → ${p.net || 'red'} ${pct(p.p)}`) : null,
     p.factors?.length || others.length
-      ? h('details', {}, h('summary', {}, 'Datos'), h('ul', {}, [...(p.factors || []), ...(others.length ? [`Otras cuotas: ${others.join(' · ')}`] : [])].map((f) => h('li', {}, f))))
+      ? factsFold([...(p.factors || []), ...(others.length ? [`Otras cuotas: ${others.join(' · ')}`] : [])])
       : null,
   );
+}
+
+// "Datos" de una apuesta: la lista se arma al abrirla (un análisis tiene miles).
+function factsFold(facts) {
+  const el = h('details', {}, h('summary', {}, 'Datos'));
+  el.addEventListener('toggle', () => el.open && el.children.length === 1 && el.append(h('ul', {}, facts.map((f) => h('li', {}, f)))));
+  return el;
 }
 
 // Si de Betano no se leyó todo el partido, por qué: entonces no es que Betano no tenga
@@ -248,7 +255,7 @@ function comparison(analyses) {
   const all = [...sets[0]].filter((k) => sets.every((s) => s.has(k))).length;
   const row = (name, f) => h('tr', {}, h('td', {}, name), list.map((x) => h('td', { class: 'num' }, f(x.a))));
   const sameRun = list.every((x) => x.a.run && x.a.run === list[0].a.run);
-  const only = list.map((x, i) => `${[...sets[i]].filter((k) => sets.every((s, j) => j === i || !s.has(k))).length} solo en el ${x.name.toLowerCase()}`);
+  const only = list.map((x, i) => `${[...sets[i]].filter((k) => sets.every((s, j) => j === i || !s.has(k))).length} solo en ${x.id === 'red_neuronal' ? 'la' : 'el'} ${x.name.toLowerCase()}`);
   const rn = analyses.red_neuronal?.network;
   return h(
     'div',
