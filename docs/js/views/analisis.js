@@ -1,5 +1,5 @@
 // Pestaña "Análisis": el último análisis estadístico y el último con red
-// neuronal, comparados. Los partidos van por deporte y, dentro, por liga; cada
+// neuronal del día elegido (hechos ahora o guardados en el historial), comparados. Los partidos van por deporte y, dentro, por liga; cada
 // partido muestra todos los mercados de la lista con su nivel de confianza
 // (también Baja) o, si no se pudo apostar, el motivo; los de jugador van aparte;
 // después, las combinadas.
@@ -7,7 +7,7 @@ import { MIN_SAMPLES } from '../analysis/neural.js';
 import { NETWORKS } from '../analysis/networks.js';
 import { BETANO_PAGES, BOOKMAKERS, DEFAULT_SETTINGS, isCalibrated, isPlayerMarket, LEVELS, marketInfo, MARKETS, MIN_LEVEL_ODDS, NO_LEVEL } from '../analysis/picks.js';
 import { sportOf } from '../sports.js';
-import { fmtDateTime, fmtTime, groupBy, h, pct } from '../util.js';
+import { fmtDateTime, fmtDay, fmtTime, groupBy, h, pct } from '../util.js';
 import { bySportAndLeague } from './grupos.js';
 import { selectorBlock } from './selector.js';
 
@@ -239,8 +239,8 @@ export function analysisText(a, filter = 'todos', sport = 'todos') {
 
 // Cuántos picks de cada nivel y combinadas dio cada método hecho (los dos), y
 // cuántos coinciden.
-function comparison(app) {
-  const list = METHODS.map(([id, name]) => ({ id, name, a: app.state.analyses[id] })).filter((x) => x.a);
+function comparison(analyses) {
+  const list = METHODS.map(([id, name]) => ({ id, name, a: analyses[id] })).filter((x) => x.a);
   if (list.length < 2) return null;
   const count = (a, level) => a.picks.filter((p) => p.level === level).length;
   const keys = (a) => new Set(a.picks.map((p) => `${p.eventId}|${p.key}`));
@@ -249,7 +249,7 @@ function comparison(app) {
   const row = (name, f) => h('tr', {}, h('td', {}, name), list.map((x) => h('td', { class: 'num' }, f(x.a))));
   const sameRun = list.every((x) => x.a.run && x.a.run === list[0].a.run);
   const only = list.map((x, i) => `${[...sets[i]].filter((k) => sets.every((s, j) => j === i || !s.has(k))).length} solo en el ${x.name.toLowerCase()}`);
-  const rn = app.state.analyses.red_neuronal?.network;
+  const rn = analyses.red_neuronal?.network;
   return h(
     'div',
     { class: 'panel compare' },
@@ -282,8 +282,7 @@ function comparison(app) {
   );
 }
 
-function methodSwitch(app) {
-  const { analyses, analysisView } = app.state;
+function methodSwitch(app, analyses, analysisView) {
   return h(
     'div',
     { class: 'segmented wide', role: 'group', 'aria-label': 'Análisis a mostrar' },
@@ -299,13 +298,20 @@ function methodSwitch(app) {
 }
 
 export function renderAnalisis(root, app) {
-  const { analyses, analysisView } = app.state;
+  const shown = app.shownAnalyses();
+  const { analyses } = shown;
+  const analysisView = app.shownView(shown);
   root.replaceChildren();
+  if (shown.loading) {
+    root.append(h('div', { class: 'empty' }, `Buscando el análisis guardado del ${fmtDay(app.state.date).toLowerCase()}…`));
+    return;
+  }
   if (!analyses.estadistico && !analyses.red_neuronal) {
     root.append(
       h(
         'div',
         { class: 'empty' },
+        h('p', {}, `No hay análisis del ${fmtDay(app.state.date).toLowerCase()}.`),
         'Marca partidos o ligas en la pestaña Partidos y pulsa ',
         h('b', {}, 'Análisis estadístico'),
         ', ',
@@ -317,7 +323,7 @@ export function renderAnalisis(root, app) {
     );
     return;
   }
-  root.append(...[comparison(app), methodSwitch(app)].filter(Boolean));
+  root.append(...[comparison(analyses), methodSwitch(app, analyses, analysisView)].filter(Boolean));
   const a = analyses[analysisView];
   if (!a) {
     root.append(
@@ -335,7 +341,8 @@ export function renderAnalisis(root, app) {
   }
   renderMethod(root, app, a);
   // Selector: lo que eligió de los picks del último análisis (individual o Doble Análisis).
-  const block = selectorBlock(app);
+  // Con un análisis traído del historial, lo del día entero está en la pestaña Selector.
+  const block = shown.live ? selectorBlock(app) : null;
   if (block) root.append(block);
 }
 
@@ -415,7 +422,7 @@ function renderMethod(root, app, a) {
       { class: 'row' },
       h('button', { class: 'btn small', onclick: () => app.copyAnalysis() }, 'Copiar picks'),
       a.saved
-        ? h('span', { class: 'chip ok' }, 'Guardado en el historial')
+        ? h('span', { class: 'chip ok', title: a.fromHistory ? 'Es el último guardado de ese día; si hiciste otros, están en el Historial' : null }, a.fromHistory ? 'Traído del historial' : 'Guardado en el historial')
         : app.canSave() && a.candidates.length
           ? h('button', { class: 'btn small', onclick: () => app.saveAnalyses([a]) }, 'Guardar en historial')
           : h('span', { class: 'chip warn' }, 'Sin guardar'),

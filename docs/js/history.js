@@ -131,6 +131,24 @@ export function compactAnalysis(result) {
   };
 }
 
+// Al revés de compactAnalysis: un análisis guardado con la forma que muestra la pestaña
+// Análisis. Las candidatas son solo las que se guardaron (picks, "Con valor" y combinadas).
+export function expandAnalysis(stored) {
+  const open = (p, ev) => ({ ...p, best: { price: p.odds, source: p.source, reference: Boolean(p.reference) }, ev });
+  const picks = (stored.picks || []).map((p) => open(p, p.p * p.odds - 1));
+  const valuePicks = stored.valuePicks?.map((p) => open(p, p.value));
+  const combos = stored.combos || [];
+  const valueCombos = stored.valueCombos || [];
+  const legs = [...combos, ...valueCombos].flatMap((k) => k.legs);
+  return { ...stored, events: stored.events || {}, sources: stored.sources || {}, settings: stored.settings || {}, picks, combos, valueCombos, ...(valuePicks ? { valuePicks } : {}), candidates: [...legs, ...picks, ...(valuePicks || [])], saved: true, fromHistory: true };
+}
+
+// El último análisis guardado de cada método en un día: { estadistico, red_neuronal } (o null).
+export function lastAnalyses(day) {
+  const last = (m) => shownAnalyses(day).filter((a) => a.method === m).reduce((a, b) => (!a || String(b.created) >= String(a.created) ? b : a), null);
+  return Object.fromEntries(SHOWN_METHODS.map((m) => [m, last(m)]).map(([m, a]) => [m, a && expandAnalysis(a)]));
+}
+
 const storedCombo = (k, byKey, events) => ({
   id: k.id,
   source: k.source,

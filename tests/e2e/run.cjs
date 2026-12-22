@@ -189,7 +189,10 @@ function githubMock(context) {
     const blob = url.pathname.match(/^\/repos\/LuisP11127\/Analisis-BDP---New-Market-2\/git\/blobs\/(.+)$/);
     if (blob) {
       const f = [...files.values()].find((x) => x.sha === blob[1]);
-      return f ? json(200, { content: Buffer.from(f.text).toString('base64'), encoding: 'base64', sha: f.sha }) : json(404, { message: 'Not Found' });
+      if (!f) return json(404, { message: 'Not Found' });
+      // Como GitHub: el archivo tal cual si se pide así (Accept: raw); si no, en base64.
+      if (/\.raw/.test(req.headers().accept || '')) return route.fulfill({ status: 200, headers: { ...cors, 'Content-Type': 'text/plain; charset=utf-8' }, body: f.text });
+      return json(200, { content: Buffer.from(f.text).toString('base64'), encoding: 'base64', sha: f.sha });
     }
     const m = url.pathname.match(/^\/repos\/LuisP11127\/Analisis-BDP---New-Market-2\/contents\/(.+)$/);
     if (!m) return json(404, {});
