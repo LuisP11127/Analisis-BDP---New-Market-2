@@ -73,6 +73,8 @@ const app = {
     analysisView: 'estadistico', // método que se ve en la pestaña Análisis
     levelFilter: 'todos', // nivel de confianza que se ve en la pestaña Análisis
     sportFilter: 'todos', // deporte que se ve en Análisis y en el detalle de cada día del Historial
+    dayPanel: { date: null, view: null }, // Historial, arriba: día (null: hoy) y lista abierta (views/dia.js)
+    histDays: 14, // días de la lista del Historial que se muestran
     histMethod: 'ambos', // detalle de cada día en Historial: 'ambos' o un método
     histLevel: 'sinbaja', // nivel de las apuestas que se ven en cada día (history.LEVEL_FILTERS)
     histStatus: 'todas', // resultado de las apuestas que se ven en cada día (history.STATUS_FILTERS)
@@ -444,6 +446,16 @@ async function runAnalysis(methods) {
 
 app.setHistMethod = (method) => {
   app.state.histMethod = method;
+  render();
+};
+
+app.setDayPanel = (patch) => {
+  Object.assign(app.state.dayPanel, patch);
+  render();
+};
+
+app.showMoreDays = () => {
+  app.state.histDays += 14;
   render();
 };
 

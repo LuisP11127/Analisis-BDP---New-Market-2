@@ -215,6 +215,21 @@ export function evaluate(market, sel, line, rec) {
   return evalSpec(spec, String(sel), line == null || line === '' ? null : Number(line), rec);
 }
 
+// El número que decidió una apuesta con línea: lo que hizo el jugador, el total del partido o
+// de un equipo o, en los hándicaps, la diferencia del local (null: no hay o no aplica).
+export function amountOf(market, rec) {
+  const spec = typeof market === 'string' ? parseMarketId(market) : market;
+  if (!spec || !rec || !['OU', 'OU3', 'HCP', 'HCP3'].includes(spec.t)) return null;
+  if (String(spec.stat).startsWith('pl_')) {
+    const pv = playerValue(rec, spec.n, spec.stat);
+    return pv && !pv.dnp ? pv.value : null;
+  }
+  const v = qty(rec, spec.stat, spec.scope);
+  if (!v) return null;
+  if (spec.t.startsWith('HCP')) return v[0] - v[1];
+  return spec.team === 'home' ? v[0] : spec.team === 'away' ? v[1] : v[0] + v[1];
+}
+
 function evalSpec(spec, sel, line, rec) {
   const { t, stat, scope, team, n } = spec;
   const neg = sel.startsWith('!');

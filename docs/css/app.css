@@ -20,6 +20,8 @@
   --baja: #6b7785;
   --rand: #0f766e;
   --rand-text: #ffffff;
+  --gain: #2f6fd0;
+  --loss: #c2570c;
   --radius: 12px;
   --shadow: 0 1px 2px rgba(16, 24, 40, 0.06);
   color-scheme: light;
@@ -45,6 +47,8 @@
     --modalta: #7fb0ff;
     --mod: #f0a948;
     --baja: #9aa5b1;
+    --gain: #5b8def;
+    --loss: #d9722e;
     --rand: #5eead4;
     --rand-text: #0b1220;
     --shadow: none;
@@ -653,3 +657,41 @@ dialog { max-height: calc(100dvh - 32px); overflow-y: auto; }
   .pl-table.pl-dates td:first-child { min-width: 0; max-width: 9rem; }
   .pl-table .chip { padding: 1px 5px; font-size: 11px; }
 }
+
+/* Historial, arriba: el día por nivel (views/dia.js) y los últimos 7 días. */
+.banner.slim { background: none; border: 0; padding: 0; margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+.today-panel, .week-panel { margin-bottom: 14px; }
+.today-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.today-head h3 { flex: 1; margin: 0; text-align: center; }
+.today-panel tr.total td { font-weight: 600; border-top: 2px solid var(--line); }
+.segmented.today-views { display: grid; grid-template-columns: repeat(3, 1fr); }
+.segmented.today-views button { white-space: normal; }
+.panel-detail { margin-top: 12px; }
+.bet-match { flex-basis: 100%; }
+.open-match + .open-match { margin-top: 10px; }
+.leg-list li.versus { display: block; }
+.week-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.week-head h3 { margin: 0; }
+.week-charts { display: grid; gap: 14px 22px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); }
+.week-chart { margin: 0; min-width: 0; }
+.week-bars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin-top: 4px; }
+.week-day { position: relative; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; border-radius: 6px; }
+.week-day:hover, .week-day:focus-visible { background: var(--surface-2); }
+.week-plot { position: relative; height: 120px; }
+.week-plot::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--line); }
+.week-bar { position: absolute; left: 50%; width: min(24px, 56%); transform: translateX(-50%); min-height: 2px; }
+.week-bar.up { bottom: 50%; background: var(--gain); border-radius: 4px 4px 0 0; }
+.week-bar.down { top: 50%; background: var(--loss); border-radius: 0 0 4px 4px; }
+.week-val { position: absolute; left: 0; right: 0; font-size: 11px; line-height: 14px; }
+.week-val.up { bottom: calc(50% + (50% - 16px) * var(--h) + 1px); }
+.week-val.down { top: calc(50% + (50% - 16px) * var(--h) + 1px); }
+.week-date { display: block; color: var(--muted); }
+.week-hit { display: block; font-weight: 600; }
+.week-tip { display: none; position: absolute; z-index: 5; bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%); width: max-content; max-width: 190px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); box-shadow: 0 4px 14px rgba(16, 24, 40, 0.16); text-align: left; }
+.week-day:hover .week-tip, .week-day:focus .week-tip { display: block; }
+.week-day:nth-child(-n+2) .week-tip { left: 0; transform: none; }
+.week-day:nth-child(n+6) .week-tip { left: auto; right: 0; transform: none; }
+.hist-section { margin-bottom: 8px; }
+.hist-section > .grid2, .hist-section > .panel { margin-top: 8px; }
+.more-days { display: block; margin: 12px auto; }
+.compare-table td.num { white-space: normal; vertical-align: top; }
