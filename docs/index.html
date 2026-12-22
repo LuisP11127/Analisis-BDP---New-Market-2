@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
+  <div class="top">
   <header class="topbar">
     <div class="brand"><img src="img/logo.svg" alt="" width="28" height="28"><span>Análisis <b>BDP</b></span></div>
     <div class="date-nav">
@@ -24,20 +25,21 @@
       <button class="btn primary" id="run-stats" disabled title="Análisis estadístico"><span class="long">Análisis estadístico</span><span class="short">Estadístico</span></button>
       <button class="btn nn" id="run-nn" disabled title="Análisis con red neuronal"><span class="long">Análisis red neuronal</span><span class="short">Red neuronal</span></button>
       <button class="btn both" id="run-both" disabled title="Hace los dos análisis a la vez (estadístico y red neuronal) y guarda cada uno por separado"><span class="long">Doble Análisis</span><span class="short">Doble</span></button>
-      <button class="icon-btn" id="open-settings" aria-label="Ajustes" title="Ajustes">⚙</button>
     </div>
+    <button class="icon-btn" id="open-settings" aria-label="Ajustes" title="Ajustes">⚙</button>
   </header>
 
   <nav class="tabs">
     <button data-tab="partidos" class="active">Partidos</button>
     <button data-tab="datos">Datos</button>
-    <button data-tab="errores">Errores de cuota <span class="n" hidden></span></button>
+    <button data-tab="errores"><span class="long">Errores de cuota</span><span class="short">Errores</span> <span class="n" hidden></span></button>
     <button data-tab="analisis">Análisis</button>
     <button data-tab="selector">Selector</button>
     <button data-tab="historial">Historial</button>
     <button data-tab="core">Core</button>
     <span class="status" id="ext-status"></span>
   </nav>
+  </div>
 
   <main>
     <section id="tab-partidos"></section>

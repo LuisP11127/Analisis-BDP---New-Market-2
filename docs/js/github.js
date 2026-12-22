@@ -37,11 +37,11 @@ export function setConfig({ token, repo, branch } = {}) {
 
 export const forget = () => setConfig({ token: '' });
 
-function gh(path, { method = 'GET', body, accept = 'application/vnd.github+json' } = {}) {
+function gh(path, { method = 'GET', body, accept = 'application/vnd.github+json', cache = 'no-store' } = {}) {
   const { token } = getConfig();
   return fetch(API + path, {
     method,
-    cache: 'no-store',
+    cache,
     headers: {
       Accept: accept,
       Authorization: `Bearer ${token}`,
@@ -100,12 +100,15 @@ export async function getFile({ path, fresh = false }) {
   if (!meta) return null;
   if (meta.content && meta.encoding === 'base64') return { text: fromBase64(meta.content), sha: meta.sha };
   // Archivos de más de 1 MB: la API no incluye el contenido; se lee el "blob"
-  // (hasta 100 MB). Nunca se devuelve un archivo vacío por error.
-  const blob = await gh(`/repos/${cfg.repo}/git/blobs/${meta.sha}`);
+  // (hasta 100 MB), tal cual y no en base64: comprimido pesa un tercio (el día del
+  // 20/12/2026, 0.7 MB en vez de 2.1) y no hay que decodificarlo. El contenido de un sha no
+  // cambia nunca, así que si el navegador ya lo tiene no se vuelve a descargar. Nunca se
+  // devuelve un archivo vacío por error.
+  const blob = await gh(`/repos/${cfg.repo}/git/blobs/${meta.sha}`, { accept: 'application/vnd.github.raw+json', cache: 'force-cache' });
   if (!blob.ok) throw new Error(`GitHub respondió HTTP ${blob.status} al leer ${path}`);
-  const data = await blob.json();
-  if (data.encoding !== 'base64' || typeof data.content !== 'string') throw new Error(`No se pudo leer el contenido de ${path}`);
-  return { text: fromBase64(data.content), sha: meta.sha };
+  const text = await blob.text();
+  if (!text) throw new Error(`No se pudo leer el contenido de ${path}`);
+  return { text, sha: meta.sha };
 }
 
 // Crea o reemplaza un archivo con un commit. Con `sha` (el del archivo leído, o null

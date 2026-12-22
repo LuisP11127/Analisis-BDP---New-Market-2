@@ -68,10 +68,13 @@ const app = {
     search: '',
     onlyPending: true,
     expanded: new Set(),
-    analyses: { estadistico: null, red_neuronal: null }, // último análisis de cada método
+    analyses: { estadistico: null, red_neuronal: null }, // último análisis de cada método hecho en esta sesión
+    analysesDate: null, // día elegido cuando se hicieron
     analysisView: 'estadistico', // método que se ve en la pestaña Análisis
     levelFilter: 'todos', // nivel de confianza que se ve en la pestaña Análisis
     sportFilter: 'todos', // deporte que se ve en Análisis y en el detalle de cada día del Historial
+    dayPanel: { date: null, view: null }, // Historial, arriba: día (null: hoy) y lista abierta (views/dia.js)
+    histDays: 14, // días de la lista del Historial que se muestran
     histMethod: 'ambos', // detalle de cada día en Historial: 'ambos' o un método
     histLevel: 'sinbaja', // nivel de las apuestas que se ven en cada día (history.LEVEL_FILTERS)
     histStatus: 'todas', // resultado de las apuestas que se ven en cada día (history.STATUS_FILTERS)
@@ -157,6 +160,7 @@ const extOutdated = (v) => Boolean(v) && !/prueba/.test(v) && versionBefore(v, E
 
 function renderHeader() {
   const n = app.state.selected.size;
+  document.body.classList.toggle('has-sel', n > 0);
   $('#sel-count').textContent = `${n} ${n === 1 ? 'partido marcado' : 'partidos marcados'}`;
   for (const id of ['#run-stats', '#run-nn', '#run-both']) $(id).disabled = !app.canAnalyze();
   $('#date').value = app.state.date;
@@ -190,12 +194,37 @@ function render() {
   if (app.state.tab === 'selector' && $('#tab-selector')) renderSelector($('#tab-selector'), app);
 }
 
-function showTab(tab) {
+const browserHistory = window.history; // `history` es el módulo del historial de apuestas
+// En el celular las siete pestañas entran sin deslizar: con una letra ancha (la del
+// teléfono o una agrandada), se achican lo justo, hasta un 20%.
+function fitTabs() {
+  const nav = $('.tabs');
+  nav.style.removeProperty('--fit');
+  for (let fit = 0.96; fit >= 0.8 && nav.scrollWidth > nav.clientWidth; fit -= 0.04) nav.style.setProperty('--fit', fit.toFixed(2));
+}
+
+const TABS = ['partidos', 'datos', 'errores', 'analisis', 'selector', 'historial', 'core'];
+const tabOfUrl = () => (TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'partidos');
+const scrollOf = new Map(); // por dónde iba cada pestaña
+
+// La pestaña va en la dirección (#historial): al recargar se queda en ella y el botón
+// atrás vuelve a la anterior. push: false al llegar desde la dirección misma.
+function showTab(tab, { push = true, draw = true } = {}) {
+  const before = app.state.tab;
+  if (tab !== before) scrollOf.set(before, window.scrollY);
   app.state.tab = tab;
-  for (const b of document.querySelectorAll('.tabs button')) b.classList.toggle('active', b.dataset.tab === tab);
+  document.body.dataset.tab = tab;
+  if (push && tab !== tabOfUrl()) browserHistory.pushState(null, '', `#${tab}`);
+  for (const b of document.querySelectorAll('.tabs button')) {
+    const on = b.dataset.tab === tab;
+    b.classList.toggle('active', on);
+    if (on) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  }
   // Sin la sección (un index.html anterior todavía en la caché del navegador), se salta.
-  for (const t of ['partidos', 'datos', 'errores', 'analisis', 'selector', 'historial', 'core']) if ($(`#tab-${t}`)) $(`#tab-${t}`).hidden = t !== tab;
-  render();
+  for (const t of TABS) if ($(`#tab-${t}`)) $(`#tab-${t}`).hidden = t !== tab;
+  if (draw) render();
+  if (tab !== before) window.scrollTo?.({ top: scrollOf.get(tab) || 0 });
 }
 app.showTab = showTab;
 
@@ -316,6 +345,30 @@ app.setDate = setDate;
 
 app.canSave = () => store.canWrite();
 
+// Lo que muestra la pestaña Análisis para el día elegido: lo hecho en esta sesión o, si no
+// hay (se recargó la página, otro dispositivo), lo último guardado de ese día en el historial.
+const savedOf = new WeakMap(); // día leído → sus últimos análisis
+const NO_ANALYSES = { estadistico: null, red_neuronal: null };
+app.shownAnalyses = () => {
+  const { date, analyses, analysesDate, index, dayCache } = app.state;
+  if (analysesDate === date && Object.values(analyses).some(Boolean)) return { analyses, live: true };
+  if (!index) return { analyses: NO_ANALYSES, loading: !app.state.indexError };
+  if (!index.days?.[date]) return { analyses: NO_ANALYSES };
+  if (!dayCache.has(date)) {
+    app.ensureDay(date);
+    return { analyses: NO_ANALYSES, loading: true };
+  }
+  const day = dayCache.get(date);
+  if (!day) return { analyses: NO_ANALYSES };
+  if (!savedOf.has(day)) savedOf.set(day, history.lastAnalyses(day));
+  return { analyses: savedOf.get(day), saved: true };
+};
+// Método que se ve: el elegido o, si ese día solo se guardó el otro, el otro.
+app.shownView = ({ analyses, saved } = app.shownAnalyses()) => {
+  const view = app.state.analysisView;
+  return !saved || analyses[view] ? view : Object.keys(analyses).find((m) => analyses[m]) || view;
+};
+
 // Guarda en el historial los análisis que aún no se guardaron.
 app.saveAnalyses = async (list = Object.values(app.state.analyses)) => {
   // También sin picks si tiene errores de cuota (el modelo pide más partidos que los errores).
@@ -365,9 +418,12 @@ async function runAnalysis(methods) {
       network: app.state.network,
       onProgress: (text, fraction) => busy(title, text, fraction),
     });
+    if (app.state.analysesDate !== app.state.date) app.state.analyses = { estadistico: null, red_neuronal: null };
+    app.state.analysesDate = app.state.date;
     Object.assign(app.state.analyses, results);
     app.state.analysisView = methods[0];
     idle();
+    scrollOf.delete('analisis'); // un análisis nuevo se ve desde arriba
     showTab('analisis');
     // Errores de cuota (lee los datos de los partidos): van al historial con el análisis.
     const errores = await views.errores.track().catch(() => []);
@@ -398,6 +454,16 @@ async function runAnalysis(methods) {
 
 app.setHistMethod = (method) => {
   app.state.histMethod = method;
+  render();
+};
+
+app.setDayPanel = (patch) => {
+  Object.assign(app.state.dayPanel, patch);
+  render();
+};
+
+app.showMoreDays = () => {
+  app.state.histDays += 14;
   render();
 };
 
@@ -597,7 +663,8 @@ app.setAnalysisView = (method) => {
 
 app.copyAnalysis = async () => {
   try {
-    const a = app.state.analyses[app.state.analysisView];
+    const shown = app.shownAnalyses();
+    const a = shown.analyses[app.shownView(shown)];
     await navigator.clipboard.writeText(analysisText(a, app.state.levelFilter, viewSport(app, a)));
     toast('Picks copiados');
   } catch {
@@ -610,10 +677,16 @@ app.copyAnalysis = async () => {
 app.reloadHistory = async () => {
   app.state.indexError = null;
   try {
+    const before = app.state.index?.days || {};
     app.state.index = await history.loadIndex({ upgrade: true });
+    // Los días ya leídos cuyo resumen no cambió se quedan: volver a descargarlos no trae nada nuevo.
+    const { days } = app.state.index;
+    for (const date of [...app.state.dayCache.keys()]) {
+      const same = app.state.dayCache.get(date) && before[date] && JSON.stringify(before[date]) === JSON.stringify(days[date]);
+      if (!same) app.state.dayCache.delete(date);
+    }
     app.state.network = await history.loadNetwork();
     app.state.calibration = await history.loadCalibration();
-    app.state.dayCache.clear();
     app.state.core.days = null; // Core se vuelve a leer al abrirla
     if (store.isGithub()) {
       const paths = await store.localPaths();
@@ -623,18 +696,24 @@ app.reloadHistory = async () => {
     app.state.indexError = e.message;
     toast(`No se pudo leer el historial: ${e.message}`, 6000);
   }
-  for (const date of app.state.openDays) loadDay(date);
+  for (const date of new Set([...app.state.openDays, ...app.state.selector.open])) app.ensureDay(date);
   render();
 };
 
+// Solo queda la última lectura pedida de cada día (una anterior puede terminar después).
+const dayTurn = new Map();
 async function loadDay(date) {
+  const turn = (dayTurn.get(date) || 0) + 1;
+  dayTurn.set(date, turn);
+  let day = null;
   try {
-    app.state.dayCache.set(date, await store.read(history.dayPath(date)));
+    day = await store.read(history.dayPath(date));
   } catch (e) {
-    app.state.dayCache.set(date, null);
     toast(e.message);
   }
-  if (app.state.tab === 'historial' || app.state.tab === 'selector') render();
+  if (dayTurn.get(date) !== turn) return;
+  app.state.dayCache.set(date, day);
+  if (['analisis', 'historial', 'selector'].includes(app.state.tab)) render();
 }
 
 // Lee el día (una vez) aunque no esté abierto: Random Bets sortea entre sus apuestas.
@@ -680,11 +759,11 @@ app.randomBets = async (n, scope = null) => {
 };
 
 app.toggleDay = (date) => {
-  const { openDays, dayCache } = app.state;
+  const { openDays } = app.state;
   if (openDays.has(date)) openDays.delete(date);
   else {
     openDays.add(date);
-    if (!dayCache.has(date)) loadDay(date);
+    app.ensureDay(date);
   }
   render();
 };
@@ -870,6 +949,11 @@ async function init() {
   views.datos = new DatosView($('#tab-datos'), app);
   views.errores = new ErroresView($('#tab-errores'), app);
   for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => showTab(b.dataset.tab));
+  if ('scrollRestoration' in browserHistory) browserHistory.scrollRestoration = 'manual'; // cada pestaña recuerda su lugar (scrollOf)
+  fitTabs();
+  window.addEventListener('resize', fitTabs);
+  window.addEventListener('popstate', () => showTab(tabOfUrl(), { push: false }));
+  showTab(tabOfUrl(), { push: false, draw: false }); // se dibuja más abajo, ya con la fuente y el guardado
   $('#date').addEventListener('change', (e) => e.target.value && setDate(e.target.value));
   $('#prev-day').addEventListener('click', () => setDate(addDays(app.state.date, -1)));
   $('#next-day').addEventListener('click', () => setDate(addDays(app.state.date, 1)));

@@ -20,6 +20,8 @@
   --baja: #6b7785;
   --rand: #0f766e;
   --rand-text: #ffffff;
+  --gain: #2f6fd0;
+  --loss: #c2570c;
   --radius: 12px;
   --shadow: 0 1px 2px rgba(16, 24, 40, 0.06);
   color-scheme: light;
@@ -45,6 +47,8 @@
     --modalta: #7fb0ff;
     --mod: #f0a948;
     --baja: #9aa5b1;
+    --gain: #5b8def;
+    --loss: #d9722e;
     --rand: #5eead4;
     --rand-text: #0b1220;
     --shadow: none;
@@ -65,13 +69,15 @@ button, input, select { font: inherit; color: inherit; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
 .btn.nn { background: var(--nn); border-color: var(--nn); color: #fff; font-weight: 600; }
 .btn.both { background: linear-gradient(90deg, var(--accent), var(--nn)); border-color: transparent; color: #fff; font-weight: 600; }
-.btn .short { display: none; }
+.short { display: none; }
 .btn.small { padding: 4px 10px; font-size: 13px; }
 .btn.ghost { background: transparent; }
 .icon-btn { border: 1px solid var(--line); background: var(--surface); border-radius: 9px; width: 36px; height: 36px; cursor: pointer; }
 
-/* Barra superior */
-.topbar { position: sticky; top: 0; z-index: 10; background: var(--surface); border-bottom: 1px solid var(--line); padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+/* Barra superior: en la PC quedan fijas la barra y las pestañas; en el celular (o en una
+   pantalla baja), solo las pestañas, para no perder espacio. */
+.top { position: sticky; top: 0; z-index: 10; }
+.topbar { background: var(--surface); border-bottom: 1px solid var(--line); padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .brand { font-size: 18px; font-weight: 700; margin-right: auto; display: flex; align-items: center; gap: 8px; }
 .brand img { display: block; border-radius: 7px; }
 .brand b { color: var(--accent); }
@@ -79,20 +85,39 @@ button, input, select { font: inherit; color: inherit; }
 .date-nav input { border: 1px solid var(--line); border-radius: 9px; padding: 6px 8px; background: var(--surface); }
 .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .sel-count { font-size: 13px; color: var(--muted); }
+@media (max-width: 720px), (max-height: 560px) {
+  .top { display: contents; }
+}
 @media (max-width: 720px) {
-  .actions { width: 100%; }
-  .actions { gap: 6px; }
-  .actions .btn { flex: 1; padding-left: 6px; padding-right: 6px; font-size: 14px; }
+  .long { display: none; }
+  .short { display: inline; }
+  .topbar { flex-wrap: nowrap; gap: 8px; padding: 8px 12px; }
+  .brand { margin-right: 0; }
+  .brand span { display: none; }
+  .date-nav { flex: 1; min-width: 0; }
+  .date-nav input { flex: 1; min-width: 0; }
+  .topbar .icon-btn { flex: none; }
+  /* Los botones del análisis van abajo, a la mano, en Partidos y con algo marcado. */
+  .actions { display: none; }
+  body[data-tab="partidos"].has-sel .actions { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; gap: 6px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -2px 10px rgba(16, 24, 40, 0.08); }
+  body[data-tab="partidos"].has-sel main { padding-bottom: 120px; }
+  body[data-tab="partidos"].has-sel #toast { bottom: 100px; }
+  .actions .btn { flex: 1; padding-left: 6px; padding-right: 6px; font-size: 14px; min-height: 42px; }
   .actions .sel-count { width: 100%; }
-  .btn .long { display: none; }
-  .btn .short { display: inline; }
 }
 
-.tabs { display: flex; gap: 4px; padding: 8px 16px 0; border-bottom: 1px solid var(--line); background: var(--surface); align-items: flex-end; overflow-x: auto; }
+.tabs { position: sticky; top: 0; z-index: 10; display: flex; gap: 4px; padding: 8px 16px 0; border-bottom: 1px solid var(--line); background: var(--surface); align-items: flex-end; overflow-x: auto; }
 .tabs button { border: 0; background: transparent; padding: 8px 14px; border-bottom: 2px solid transparent; cursor: pointer; color: var(--muted); font-weight: 600; white-space: nowrap; }
 .tabs button .n { margin-left: 4px; font-size: 11px; font-weight: 700; color: var(--accent-text); background: var(--accent); border-radius: 999px; padding: 1px 6px; vertical-align: 1px; }
 .tabs button.active { color: var(--text); border-bottom-color: var(--accent); }
 .tabs .status { margin-left: auto; padding-bottom: 8px; font-size: 13px; white-space: nowrap; }
+/* En el celular entran las siete pestañas sin deslizar. */
+@media (max-width: 720px) {
+  .tabs { gap: 0; padding: 0 2px; justify-content: space-between; scrollbar-width: none; }
+  .tabs button { flex: 1 0 auto; padding: 13px 3px 11px; font-size: calc(clamp(11.5px, 3.35vw, 15px) * var(--fit, 1)); position: relative; }
+  .tabs button .n { position: absolute; top: 2px; right: 0; margin: 0; font-size: 10px; padding: 0 5px; }
+  .tabs .status { display: none; }
+}
 
 main { max-width: 1100px; margin: 0 auto; padding: 16px 16px 64px; }
 
@@ -205,6 +230,7 @@ table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); }
 th { color: var(--muted); font-weight: 600; font-size: 13px; }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+td.num { white-space: nowrap; }
 @media (max-width: 720px) {
   table { font-size: 13px; }
   th, td { padding: 6px 3px; }
@@ -398,7 +424,7 @@ dialog { max-height: calc(100dvh - 32px); overflow-y: auto; }
 .datos-days { display: flex; margin-bottom: 8px; }
 .datos-days button { flex: 1; }
 .banner.pregame { margin: 8px 0 0; }
-.datos-list { position: sticky; top: 72px; max-height: calc(100dvh - 88px); overflow-y: auto; }
+.datos-list { position: sticky; top: 122px; max-height: calc(100dvh - 138px); overflow-y: auto; }
 .datos-detail { display: grid; gap: 12px; min-width: 0; }
 .datos-detail .back { display: none; }
 @media (max-width: 900px) {
@@ -536,7 +562,11 @@ dialog { max-height: calc(100dvh - 32px); overflow-y: auto; }
 .core-filters { margin-bottom: 12px; }
 .core-filters .toolbar { flex-wrap: wrap; align-items: center; gap: 10px; margin: 0; }
 .core-table td.num { white-space: nowrap; }
-.core-sections { flex-wrap: wrap; }
+.segmented.core-sections { display: grid; grid-template-columns: repeat(6, 1fr); }
+.segmented.core-sections button { white-space: normal; }
+@media (max-width: 640px) {
+  .segmented.core-sections { grid-template-columns: repeat(3, 1fr); }
+}
 .core-body .core-divisions { margin-bottom: 10px; }
 .core-body h4 { margin: 16px 0 6px; }
 /* Tablas como "Aciertos por mercado y liga": cabecera en gris, grupos separados con líneas
@@ -627,3 +657,43 @@ dialog { max-height: calc(100dvh - 32px); overflow-y: auto; }
   .pl-table.pl-dates td:first-child { min-width: 0; max-width: 9rem; }
   .pl-table .chip { padding: 1px 5px; font-size: 11px; }
 }
+
+/* Historial, arriba: el día por nivel (views/dia.js) y los últimos 7 días. */
+.banner.slim { background: none; border: 0; padding: 0; margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+.today-panel, .week-panel { margin-bottom: 14px; }
+.today-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.today-head h3 { flex: 1; margin: 0; text-align: center; }
+.today-panel tr.total td { font-weight: 600; border-top: 2px solid var(--line); }
+.segmented.today-views { display: grid; grid-template-columns: repeat(3, 1fr); }
+.segmented.today-views button { white-space: normal; }
+.panel-detail { margin-top: 12px; }
+.bet-match { flex-basis: 100%; }
+.open-match + .open-match { margin-top: 10px; }
+.leg-list li.versus { display: block; }
+.week-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.week-head h3 { margin: 0; }
+.week-charts { display: grid; gap: 14px 22px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); }
+.week-chart { margin: 0; min-width: 0; }
+.week-bars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin-top: 4px; }
+.week-day { position: relative; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; border-radius: 6px; }
+.week-day:hover, .week-day:focus-visible { background: var(--surface-2); }
+.week-plot { position: relative; height: 120px; }
+.week-plot::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--line); }
+.week-bar { position: absolute; left: 50%; width: min(24px, 56%); transform: translateX(-50%); min-height: 2px; }
+.week-bar.up { bottom: 50%; background: var(--gain); border-radius: 4px 4px 0 0; }
+.week-bar.down { top: 50%; background: var(--loss); border-radius: 0 0 4px 4px; }
+.week-val { position: absolute; left: 0; right: 0; font-size: 11px; line-height: 14px; }
+.week-val.up { bottom: calc(50% + (50% - 16px) * var(--h) + 1px); }
+.week-val.down { top: calc(50% + (50% - 16px) * var(--h) + 1px); }
+.week-date { display: block; color: var(--muted); }
+.week-hit { display: block; font-weight: 600; }
+.week-tip { display: none; position: absolute; z-index: 5; bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%); width: max-content; max-width: 190px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); box-shadow: 0 4px 14px rgba(16, 24, 40, 0.16); text-align: left; }
+.week-day:hover .week-tip, .week-day:focus .week-tip { display: block; }
+.week-day:nth-child(-n+2) .week-tip { left: 0; transform: none; }
+.week-day:nth-child(n+6) .week-tip { left: auto; right: 0; transform: none; }
+.hist-section { margin-bottom: 8px; }
+.hist-section > .grid2, .hist-section > .panel { margin-top: 8px; }
+.more-days { display: block; margin: 12px auto; }
+.compare-table td.num { white-space: normal; vertical-align: top; }
+/* Análisis: las tarjetas fuera de la pantalla no se dibujan hasta llegar a ellas. */
+.match-card { content-visibility: auto; contain-intrinsic-height: auto 900px; }

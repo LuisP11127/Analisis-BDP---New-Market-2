@@ -10,7 +10,11 @@ const { pathToFileURL } = require('url');
 
 const ROOT = path.resolve(__dirname, '../..');
 const OUT = path.resolve(process.argv[2] || path.join(ROOT, 'tests/e2e/capturas'));
-const PORT = 8123;
+const PORT = Number(process.env.E2E_PUERTO) || 8123;
+// E2E_PARTE: solo una parte (principal, celular, selector, navegacion o betano), para correrlas a la vez;
+// cada una con su E2E_PUERTO y su carpeta. Sin ella, todas en orden.
+const PART = process.env.E2E_PARTE || '';
+const runs = (part) => !PART || PART === part;
 const URL = `http://localhost:${PORT}/`;
 const MOCK = fs.readFileSync(path.join(__dirname, 'mock-extension.js'), 'utf8');
 
@@ -189,7 +193,10 @@ function githubMock(context) {
     const blob = url.pathname.match(/^\/repos\/LuisP11127\/Analisis-BDP---New-Market-2\/git\/blobs\/(.+)$/);
     if (blob) {
       const f = [...files.values()].find((x) => x.sha === blob[1]);
-      return f ? json(200, { content: Buffer.from(f.text).toString('base64'), encoding: 'base64', sha: f.sha }) : json(404, { message: 'Not Found' });
+      if (!f) return json(404, { message: 'Not Found' });
+      // Como GitHub: el archivo tal cual si se pide así (Accept: raw); si no, en base64.
+      if (/\.raw/.test(req.headers().accept || '')) return route.fulfill({ status: 200, headers: { ...cors, 'Content-Type': 'text/plain; charset=utf-8' }, body: f.text });
+      return json(200, { content: Buffer.from(f.text).toString('base64'), encoding: 'base64', sha: f.sha });
     }
     const m = url.pathname.match(/^\/repos\/LuisP11127\/Analisis-BDP---New-Market-2\/contents\/(.+)$/);
     if (!m) return json(404, {});
@@ -219,11 +226,17 @@ const LOW_THRESHOLDS = () => {
   if (localStorage.getItem('bdp:ajustes') == null) localStorage.setItem('bdp:ajustes', JSON.stringify({ alta: 0.6, moderadaAlta: 0.57, moderada: 0.54, comboMinProb: 0.55 }));
 };
 
+// Los bloques plegables arman su contenido al abrirse (views/plegable.js). Estas pruebas
+// revisan también lo de los cerrados, así que aquí se arman apenas aparecen (sin abrirlos);
+// que de verdad esperen a abrirse lo revisa navigationScenario.
+const BUILD_FOLDS = () => new MutationObserver(() => document.querySelectorAll('details.fold').forEach((d) => d.build?.())).observe(document, { childList: true, subtree: true });
+
 async function withoutExtension(browser, errors) {
   const { DAY, files } = await fixtures();
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'es-PE', timezoneId: 'America/Lima', isMobile: true, hasTouch: true });
   await context.clock.install({ time: NOW });
   await context.addInitScript(LOW_THRESHOLDS);
+  await context.addInitScript(BUILD_FOLDS);
   await context.route('**/data/fuente/**', (route) => {
     const rel = new globalThis.URL(route.request().url()).pathname.split('/data/fuente/')[1];
     return files[rel] ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(files[rel]) }) : route.fulfill({ status: 404, body: '' });
@@ -477,6 +490,7 @@ async function withoutExtension(browser, errors) {
   await page.waitForSelector('.day');
   check('el historial muestra que guarda en GitHub', (await page.textContent('#tab-historial .banner')).includes('Guardando en GitHub'));
   // Random Bets: sortea 3 entre todas las apuestas por jugar del día (los dos métodos y los errores de cuota).
+  await page.click('.hist-section > summary:has-text("Random Bets")');
   await page.waitForFunction(() => /por jugar/.test(document.querySelector('.random-panel .random-pool')?.textContent || ''), null, { timeout: 15000 });
   const poolText = await page.textContent('.random-panel .random-pool');
   await page.fill('.random-panel .random-n', '3');
@@ -771,7 +785,7 @@ async function withoutExtension(browser, errors) {
   // Muchos picks de la prueba quedan en Baja: el resumen los guarda en byLevel.baja.
   const settled = (m) => m.won + m.lost + (m.byLevel?.baja?.won || 0) + (m.byLevel?.baja?.lost || 0);
   check('el resumen guarda los resultados de cada método (también los de Baja)', settled(index.methods.estadistico) > 0 && settled(index.methods.red_neuronal) > 0, JSON.stringify(index.methods).slice(0, 160));
-  await page.click('#tab-historial .segmented button:has-text("Red neuronal")');
+  await page.click('#tab-historial .day-views button:has-text("Red neuronal")');
   // Solo los de la red, cada uno con su etiqueta (también los de nivel Baja).
   const redLines = await page.$$eval('.day-body .leg-list li:has(.status-pill)', (els) => els.filter((e) => !e.closest('.errores-block, .value-block, .combo-item')).map((e) => [...e.querySelectorAll('.method-tag')].map((t) => t.className).join(' ')));
   check('el detalle del día se filtra por método (con la etiqueta de la red en cada apuesta)', (await page.$$('.day-body .method-tag.estadistico')).length === 0 && redLines.length > 0 && redLines.every((c) => /red_neuronal/.test(c)), `est: ${(await page.$$('.day-body .method-tag.estadistico')).length} · sin red: ${JSON.stringify(redLines.filter((c) => !/red_neuronal/.test(c)).slice(0, 3))} · ${redLines.length}`);
@@ -856,6 +870,7 @@ async function selectorScenario(browser, errors) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'es-PE', timezoneId: 'America/Lima', isMobile: true, hasTouch: true });
   await context.clock.install({ time: NOW });
   await context.addInitScript(LOW_THRESHOLDS);
+  await context.addInitScript(BUILD_FOLDS);
   await context.route('**/data/fuente/**', (route) => {
     const rel = new globalThis.URL(route.request().url()).pathname.split('/data/fuente/')[1];
     return files[rel] ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(files[rel]) }) : route.fulfill({ status: 404, body: '' });
@@ -1036,6 +1051,85 @@ async function selectorScenario(browser, errors) {
   await context.close();
 }
 
+// Un día guardado con los dos métodos: la pestaña va en la dirección (recargar y botón
+// atrás), el análisis vuelve del historial, los bloques se arman al abrirse, cada día se
+// descarga una vez, y el panel del día con sus tres listas.
+async function navigationScenario(browser, errors) {
+  const hist = await import(pathToFileURL(path.join(ROOT, 'docs/js/history.js')).href);
+  const hour = 3600e3;
+  const ev = (id, start, home, away) => ({ id, sport: 'football', start, league: 'Liga 1 - Clausura', country: 'PERÚ', home, away, url: null });
+  const events = { a: ev('a', NOW - 5 * hour, 'Alianza', 'Cristal'), b: ev('b', NOW - hour, 'Melgar', 'Cienciano'), c: ev('c', NOW + 3 * hour, 'Grau', 'Cusco') };
+  const pick = (eventId, market, sel, line, level, status, extra = {}) => ({ key: `${market}|${sel}|${line ?? ''}`, eventId, sport: 'football', start: events[eventId].start, match: `${events[eventId].home} vs ${events[eventId].away}`, url: null, market, sel, line, label: `${market} ${sel} ${line ?? ''}`, status, level, p: 0.62, pBase: 0.62, odds: 1.8, source: 'apuestatotal', reference: false, prices: { apuestatotal: 1.8 }, factors: [], score: status === 'pending' ? null : { home: 2, away: 1 }, ...extra });
+  const shared = [pick('a', 'OU', 'under', 2.5, 'alta', 'lost'), pick('a', 'OU.corners', 'over', 9.5, 'moderada', 'lost', { real: 7 }), pick('b', 'OU', 'over', 2.5, 'moderada_alta', 'pending'), pick('c', 'BTTS', 'yes', null, 'moderada', 'pending')];
+  const run = (id, method, last) => ({ id, method, created: new Date(NOW - 6 * hour).toISOString(), run: 'x', date: DAY, settings: {}, version: 5, network: null, sources: {}, events, picks: [...shared, last], combos: [] });
+  const day = { date: DAY, analyses: [run('e1', 'estadistico', pick('a', 'OU.cards', 'over', 4.5, 'baja', 'won')), run('r1', 'red_neuronal', pick('a', 'OU.cards', 'under', 4.5, 'baja', 'lost'))] };
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'es-PE', timezoneId: 'America/Lima', isMobile: true, hasTouch: true });
+  await context.clock.install({ time: NOW });
+  await context.addInitScript(() => localStorage.setItem('bdp:github', JSON.stringify({ token: 'github_pat_prueba' })));
+  // Con una letra ancha (DejaVu Sans), como la de algunos sistemas: las pestañas igual tienen que entrar.
+  await context.route('**/css/app.css*', async (route) => {
+    const res = await route.fetch();
+    return route.fulfill({ response: res, body: `${await res.text()}\nbody { font-family: 'DejaVu Sans', Verdana, sans-serif; }` });
+  });
+  await context.route('**/data/fuente/**', (route) => route.fulfill({ status: 404, body: '' }));
+  const repo = githubMock(context);
+  repo.set(`docs/data/historial/${DAY}.json`, { text: JSON.stringify(day), sha: 'n1' });
+  repo.set('docs/data/historial/index.json', { text: JSON.stringify({ days: { [DAY]: hist.daySummary(day) }, updated: 'x' }), sha: 'n2' });
+  const page = await context.newPage();
+  page.on('pageerror', (e) => errors.push(`(navegación) ${e.message}`));
+  let dayReads = 0;
+  page.on('request', (r) => (dayReads += r.method() === 'GET' && r.url().includes(`/contents/docs/data/historial/${DAY}.json`) ? 1 : 0));
+
+  await page.goto(`${URL}#historial`);
+  await page.waitForSelector('.today-panel');
+  const active = await page.textContent('.tabs button.active');
+  const title = await page.textContent('.today-head h3');
+  const totals = (await page.textContent('.today-panel .day-table')).replace(/\s+/g, ' ');
+  check('la dirección #historial abre el Historial, con el panel de hoy sin descargar el día', active === 'Historial' && /^Hoy, /.test(title) && /Total0220%/.test(totals) && dayReads === 0, `${active} · ${title} · ${totals} · ${dayReads} lecturas`);
+  await page.click('.today-views button:has-text("Perdidas con nivel")');
+  await page.waitForSelector('.panel-detail li');
+  const lost = await page.$$eval('.panel-detail li', (els) => els.map((e) => e.textContent));
+  check('Perdidas con nivel: las perdidas, de Alta a Moderada, y por cuánto fallaron', lost.length === 2 && /salió 3 · falló por 0\.5 · marcador 2-1/.test(lost[0]) && /salió 7 · falló por 2\.5/.test(lost[1]), lost.join(' | '));
+  await page.click('.today-views button:has-text("En juego")');
+  const openText = await page.textContent('.panel-detail');
+  check('En juego y próximas: separa lo que se juega de lo que falta', /En juego: 1 apuesta/.test(openText) && /Por empezar: 1 apuesta/.test(openText) && /Melgar vs Cienciano/.test(openText), openText);
+  await page.click('.today-views button:has-text("Estadístico vs Red")');
+  const cmp = (await page.textContent('.compare-table')).replace(/\s+/g, ' ');
+  check('Estadístico vs Red: el mercado donde eligieron distinto y quién acertó', /Eligieron distinto \(1\)1\/1 · 100%\+0\.80 u0\/1 · 0%-1\.00 u/.test(cmp), cmp);
+  await page.locator('.today-panel').screenshot({ path: path.join(OUT, '13-celular-panel-del-dia.png') });
+  await page.locator('.week-panel').screenshot({ path: path.join(OUT, '13b-celular-7-dias.png') });
+  const bars = await page.$$eval('.week-chart', (els) => els.map((e) => e.querySelectorAll('.week-bar').length));
+  check('Últimos 7 días: una barra por día con resultados en cada nivel', bars.join() === '1,0,1', bars.join());
+
+  await page.click('#tab-historial .day-head');
+  await page.waitForSelector('.day-body .hist-sport');
+  const before = await page.$$eval('.day-body .hist-sport li', (els) => els.length);
+  await page.click('.day-body .fold-all button:has-text("Desplegar todo")');
+  const after = await page.$$eval('.day-body .hist-sport li', (els) => els.length);
+  const closed = await page.$$eval('.day-body details.fold', (els) => els.filter((e) => !e.open).length);
+  check('los bloques del día se arman recién al abrirlos', before === 0 && after === 4 && closed === 0, `${before} → ${after} · ${closed} cerrados`);
+  await page.evaluate(() => window.scrollTo(0, 600));
+  await page.waitForTimeout(100);
+  const scrolled = await page.evaluate(() => ({ y: window.scrollY, top: document.querySelector('.tabs').getBoundingClientRect().top, fit: document.querySelector('.tabs').scrollWidth <= document.querySelector('.tabs').clientWidth + 1 }));
+  check('en el celular las pestañas quedan fijas arriba y entran las siete', scrolled.y > 100 && Math.abs(scrolled.top) < 1 && scrolled.fit, JSON.stringify(scrolled));
+
+  await page.click('.tabs button[data-tab="analisis"]');
+  await page.waitForSelector('#tab-analisis .chip:has-text("Traído del historial")');
+  const y1 = await page.evaluate(() => window.scrollY);
+  await page.goBack();
+  const back = await page.evaluate(() => ({ hash: location.hash, y: window.scrollY, hidden: document.querySelector('#tab-historial').hidden }));
+  check('el botón atrás vuelve a la pestaña anterior, donde estaba', y1 === 0 && back.hash === '#historial' && !back.hidden && Math.abs(back.y - scrolled.y) < 3, JSON.stringify({ y1, ...back }));
+  check('el día se descarga una sola vez', dayReads === 1, `${dayReads} lecturas`);
+  await page.goForward();
+  await page.reload();
+  await page.waitForSelector('#tab-analisis .chip:has-text("Traído del historial")');
+  const analysis = await page.textContent('#tab-analisis');
+  check('al recargar, Análisis muestra lo guardado de ese día', /3 partidos analizados/.test(analysis) && /Alianza/.test(analysis), analysis.slice(0, 200));
+  await page.screenshot({ path: path.join(OUT, '14-celular-analisis-guardado.png') });
+  check('navegación: sin desplazamiento horizontal', !(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)));
+  await context.close();
+}
+
 async function betanoTabs(browser) {
   const { collectEventInPage, MARKET_TAB, NOT_MARKET_TAB } = await import(pathToFileURL(path.join(ROOT, 'extension/sources/betano.js')).href);
   const context = await browser.newContext();
@@ -1061,6 +1155,295 @@ async function betanoTabs(browser) {
   }
 }
 
+// La página con la extensión simulada (PC), y al final en el celular.
+async function mainScenario(browser, errors) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'es-PE', timezoneId: 'America/Lima' });
+  await context.clock.install({ time: NOW });
+  await context.addInitScript(LOW_THRESHOLDS);
+  await context.addInitScript(BUILD_FOLDS);
+  await context.addInitScript(MOCK);
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: URL });
+  const page = await context.newPage();
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && !m.text().includes('404') && errors.push(m.text())); // 404: datos publicados que no existen en la prueba
+
+  // 1) Partidos
+  await page.goto(URL);
+  await page.waitForSelector('.league');
+  check('detecta la extensión', (await page.getAttribute('#ext-status .chip:has-text("Extensión")', 'title')).includes('9.9.9'));
+  check('con la extensión empieza con Sofascore', (await page.textContent('.segmented button.active')) === 'Sofascore');
+  const leagues = await page.$$eval('.league .name', (els) => els.map((e) => e.textContent));
+  check('muestra las ligas de fútbol ordenadas por país (no por importancia)', leagues.join(',') === 'Premier League,Serie A,Liga 1', leagues.join(', '));
+  // Pin: Liga 1 fijada arriba, también al volver a abrir la página; al quitarla vuelve a su lugar.
+  await page.click('.league:has-text("Liga 1") .pin-btn');
+  const pinnedOrder = await page.$$eval('.league .name', (els) => els.map((e) => e.textContent).join(','));
+  await page.reload();
+  await page.waitForSelector('.league');
+  const afterReload = await page.$$eval('.league .name', (els) => els.map((e) => e.textContent).join(','));
+  const pressed = await page.getAttribute('.league:has-text("Liga 1") .pin-btn', 'aria-pressed');
+  await page.click('.league:has-text("Liga 1") .pin-btn');
+  const unpinned = await page.$$eval('.league .name', (els) => els.map((e) => e.textContent).join(','));
+  check('el pin fija una liga arriba y se recuerda', pinnedOrder === 'Liga 1,Premier League,Serie A' && afterReload === pinnedOrder && pressed === 'true' && unpinned === 'Premier League,Serie A,Liga 1', `${pinnedOrder} · ${afterReload} · ${unpinned}`);
+  const times = await page.$$eval('.league:has-text("Liga 1") .match .time', (els) => els.map((e) => e.textContent));
+  check('partidos de cada liga ordenados por hora', times.join() === [...times].sort().join(), times.join(' '));
+  await page.click('.league:has-text("Premier League") .league-head input');
+  await page.click('.league:has-text("Liga 1") .league-head input');
+  await page.click('.sport:has-text("Básquet")');
+  await page.waitForSelector('.league:has-text("NBA")');
+  await page.click('.league:has-text("NBA") .league-head input');
+  const sportChips = await page.$$eval('.sport', (els) => els.map((e) => e.textContent));
+  check('solo fútbol, básquet y béisbol', sportChips.length === 3 && ['Fútbol', 'Básquet', 'Béisbol'].every((n, i) => sportChips[i].includes(n)), sportChips.join(' | '));
+  await page.click('.sport:has-text("Béisbol")');
+  await page.waitForSelector('.league:has-text("MLB")');
+  await page.click('.league:has-text("MLB") .league-head input');
+  await page.click('.sport:has-text("Fútbol")');
+  await page.waitForSelector('.match');
+  const count = await page.textContent('#sel-count');
+  check('marca ligas completas de varios deportes', count.startsWith('11 '), count);
+  check('no deja marcar partidos ya empezados', await page.$eval('.league:has-text("Serie A") .league-head input', (el) => el.disabled));
+  await page.screenshot({ path: path.join(OUT, '1-partidos.png'), fullPage: true });
+
+  // 2) Análisis estadístico
+  await page.click('#run-stats');
+  await page.waitForSelector('#tab-analisis .summary h2', { timeout: 60000 });
+  await page.waitForSelector('.chip:has-text("Guardado en el historial")', { timeout: 30000 });
+  const summary = await page.textContent('#tab-analisis .summary');
+  check('analiza los 11 partidos', summary.includes('11 partidos analizados'), summary.slice(0, 120));
+  check('Apuesta Total emparejada', /Apuesta Total · \d+ partidos/.test(summary), summary.match(/Apuesta Total[^A-Z]*/)?.[0]);
+  check('Betano emparejada aunque falle en otros deportes', /Betano · \d+ partidos/.test(summary), summary.match(/Betano[^A-Z]*/)?.[0]);
+  const log = await page.evaluate(() => window.__BDP_MOCK_LOG__);
+  check('abre la página de cada partido de Betano (todos los mercados)', log.includes('betano.getEventMarkets'));
+  // Algunos partidos del simulador no traen todos los mercados principales: se verifican por pestañas.
+  check('verifica por pestañas los partidos de Betano a los que les falta un mercado principal', log.includes('betano.getEventMarkets:clicks'));
+  check('suma las estadísticas de equipo de Flashscore a los partidos de Sofascore', log.includes('flashscore.getTeamFeeds') && /Flashscore · \d+ partidos/.test(summary), summary.match(/Flashscore[^A-Z]*/)?.[0]);
+  // Filas de entrenamiento guardadas en el navegador: solo los mercados de la lista.
+  const rowMarkets = await page.evaluate(async () => {
+    const st = await import(new URL('js/storage.js', location.href).href);
+    const out = new Set();
+    for (const p of await st.localPaths()) if (p.includes('entrenamiento')) for (const r of (await st.read(p))?.rows || []) out.add(r.market);
+    return [...out];
+  });
+  const LIST = ['OU', 'BTTS', 'BTTS@h1', 'OU.corners', 'HCP.corners', 'OU.cards', 'OU.shots_on', 'OU.shots', 'OU.corners@h1', 'HCP', 'HCP@h1', 'OU@h1', 'ML'];
+  check(
+    'solo analiza los mercados de la lista (goles, córners, hándicap de córners, tarjetas, tiros, hándicap, ganador, jugador)',
+    ['OU', 'OU.corners', 'HCP.corners', 'OU.cards', 'OU.shots_on', 'HCP', 'ML'].every((m) => rowMarkets.includes(m)) && rowMarkets.every((m) => LIST.includes(m) || /^OU\.pl_/.test(m)),
+    rowMarkets.join(' '),
+  );
+  check('analiza los Más/Menos de jugador de Betano con los datos de ESPN', rowMarkets.some((m) => m.startsWith('OU.pl_pts#LeBron James')) && rowMarkets.some((m) => m.startsWith('OU.pl_pra#')), rowMarkets.filter((m) => m.startsWith('OU.pl_')).join(' '));
+  check('analiza los jugadores de Apuesta Total (asistencias y triples)', rowMarkets.some((m) => m.startsWith('OU.pl_ast#')) && rowMarkets.some((m) => m.startsWith('OU.pl_3pm#') && !m.endsWith('#por')), rowMarkets.filter((m) => /^OU\.pl_(ast|3pm)#/.test(m)).join(' '));
+  check('básquet: 1.er tiempo con las líneas extra .5 de Apuesta Total (la principal es entera)', rowMarkets.includes('OU@h1') && rowMarkets.includes('HCP@h1'), rowMarkets.filter((m) => m.includes('@h1')).join(' '));
+  check('"Double-double" no se analiza como Más/Menos', !rowMarkets.some((m) => /double/i.test(m)));
+  // Béisbol: el análisis gira en torno a los abridores (y el contexto) de la MLB.
+  const baseballFactors = await page.evaluate(async () => {
+    const st = await import(new URL('js/storage.js', location.href).href);
+    const out = [];
+    for (const p of await st.localPaths()) if (p.includes('historial/2')) for (const a of (await st.read(p))?.analyses || []) for (const k of a.picks || []) if (k.sport === 'baseball') out.push(...(k.factors || []));
+    return out;
+  });
+  check(
+    'béisbol: abridores, bullpen, estadio y clima en los datos de cada pick',
+    ['Abridores: ', 'Bullpen en los 3 días anteriores', 'Estadio', 'Clima: '].every((t) => baseballFactors.some((f) => f.startsWith(t))) && baseballFactors.some((f) => f.includes('Gerrit Cole')),
+    [...new Set(baseballFactors.filter((f) => /Abridores|Bullpen|Estadio|Clima/.test(f)))].slice(0, 4).join(' | '),
+  );
+  check('fuente MLB en el análisis', /MLB · \d+ partidos/.test(summary), summary.match(/MLB[^A-Z]*/)?.[0]);
+  const levels = await page.$$eval('#tab-analisis .mrow', (rows) => rows.map((c) => c.className));
+  const combos = await page.$$('#tab-analisis .card.combo');
+  const matchCards = await page.$$('#tab-analisis .match-card');
+  const noComboNote = (await page.textContent('#tab-analisis')).includes('No se pudo armar una combinada');
+  // Cada mercado con su nivel (también Baja), y las combinadas o el aviso de por qué no hay.
+  check(
+    'cada partido con todos sus mercados y su nivel (también Baja), y combinadas o el aviso de que no hay',
+    levels.some((c) => c.includes('baja')) && matchCards.length > 0 && (combos.length > 0) !== noComboNote,
+    `${matchCards.length} partidos · ${levels.length} mercados · ${combos.length} combinadas · aviso: ${noComboNote}`,
+  );
+  // Por deporte y, dentro, por liga (en orden alfabético).
+  const sportHeads = await page.$$eval('#tab-analisis .grp-sport', (els) => els.map((e) => e.firstChild.textContent.trim()));
+  const leagueHeads = await page.$$eval('#tab-analisis .sport-group', (gs) => gs.map((g) => [...g.querySelectorAll('.grp-league')].map((e) => e.firstChild.textContent.trim())));
+  const sortedOk = leagueHeads.every((ls) => ls.join('|') === [...ls].sort((a, b) => a.localeCompare(b, 'es')).join('|'));
+  check('partidos por deporte y, dentro, por liga en orden', sportHeads[0] === '⚽ Fútbol' && sportHeads.length >= 2 && sortedOk && leagueHeads[0].length >= 2, `${sportHeads.join(', ')} · ${leagueHeads.map((l) => l.join(' / ')).join(' || ')}`);
+  // Cada partido de fútbol con los 10 mercados de la lista (con su apuesta o el motivo por el que no hay).
+  const footballRows = await page.$$eval('#tab-analisis .sport-group:first-child .match-card', (cards) => cards.map((c) => [...c.children].filter((e) => e.classList.contains('mrow')).length));
+  const missing = await page.$$eval('#tab-analisis .mrow.missing .meta', (els) => els.map((e) => e.textContent));
+  check('cada partido de fútbol muestra los 10 mercados de la lista', footballRows.length > 0 && footballRows.every((n) => n === 10), footballRows.join(', '));
+  check('los mercados sin apuesta dicen por qué', missing.length > 0 && missing.every((t) => /línea \.5|sin \.5|datos suficientes/.test(t)), [...new Set(missing)].join(' | '));
+  await page.click('#tab-analisis .segmented.sports button:has-text("Básquet")');
+  const onlyBasket = await page.$$eval('#tab-analisis .grp-sport', (els) => els.map((e) => e.firstChild.textContent.trim()));
+  check('el filtro por deporte muestra solo ese deporte', onlyBasket.join() === '🏀 Básquet', onlyBasket.join(', '));
+  await page.screenshot({ path: path.join(OUT, '2b-analisis-basquet.png'), fullPage: false });
+  await page.click('#tab-analisis .segmented.sports button:has-text("Todos")');
+  const playerRows = await page.$$eval('.match-card h4', (els) => els.map((e) => e.textContent));
+  check('los mercados de jugador van aparte en su partido', playerRows.some((t) => /^Jugadores \(\d+\)$/.test(t)), playerRows.join(' | '));
+  // Mercados sin calibrar (jugadores, hándicap de córners...): marcados y nunca Alta.
+  const uncal = await page.$$eval('#tab-analisis .mrow:has(.uncal)', (rows) => rows.map((r) => r.querySelector('.lvl-badge').textContent));
+  check('los mercados sin calibrar se marcan y no llegan a Alta', uncal.length > 0 && !uncal.includes('Alta'), `${uncal.length} sin calibrar: ${[...new Set(uncal)].join(', ')}`);
+  await page.click('#tab-analisis .segmented.levels:not(.sports) button:has-text("Baja")');
+  const onlyLow = await page.$$eval('#tab-analisis .mrow', (rows) => rows.map((c) => c.className));
+  check('el filtro por nivel muestra solo ese nivel', onlyLow.length > 0 && onlyLow.every((c) => c.includes('baja')), `${onlyLow.length} filas`);
+  await page.click('#tab-analisis .segmented.levels:not(.sports) button:has-text("Todos")');
+  const comboText = await page.$$eval('.card.combo .odds', (els) => els.map((e) => Number(e.textContent)));
+  check('las combinadas alcanzan la cuota objetivo', comboText.every((o) => o >= 5), comboText.join(', ') || 'sin combinadas');
+  await page.screenshot({ path: path.join(OUT, '2-analisis.png'), fullPage: true });
+  await page.click('text=Copiar picks');
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  check('copia los picks como texto, por deporte y liga', / vs /.test(copied) && copied.includes('@') && /\((Alta|Moderada-alta|Moderada|Baja)\)/.test(copied) && copied.includes('⚽ Fútbol') && /\n— /.test(copied), copied.split('\n').slice(0, 5).join(' | '));
+
+  // 3) Historial
+  await page.click('.tabs button[data-tab="historial"]');
+  await page.waitForSelector('.day');
+  check('el historial guarda el día con picks pendientes', (await page.textContent('.day')).includes('pendientes'));
+  check('avisa que se guarda solo en el navegador', (await page.textContent('#tab-historial .banner')).includes('solo en este navegador'));
+  // Dos guardados a la vez del mismo archivo (p. ej. desde dos pestañas) no se pisan.
+  const both = await page.evaluate(async () => {
+    const st = await import(new URL('js/storage.js', location.href).href);
+    const add = (k) => st.update('prueba/a-la-vez.json', async (v) => (await new Promise((r) => setTimeout(r, 20)), { ...(v || {}), [k]: true }), 'prueba');
+    await Promise.all([add('a'), add('b')]);
+    return st.read('prueba/a-la-vez.json');
+  });
+  check('en el navegador, dos guardados a la vez no se pisan', Boolean(both?.a && both?.b), JSON.stringify(both));
+
+  // 4) Actualizar resultados (se adelanta el reloj para que los partidos hayan terminado)
+  await page.evaluate(() => {
+    const real = Date.now.bind(Date);
+    Date.now = () => real() + 36 * 3600000;
+  });
+  await page.click('text=Actualizar resultados');
+  await page.waitForFunction(() => /Resultados:|No hay partidos|No se pudieron/.test(document.querySelector('#toast').textContent), null, { timeout: 60000 });
+  const toast = await page.textContent('#toast');
+  check('liquida las apuestas con los resultados', /Resultados: \d+ apuestas liquidadas/.test(toast), toast);
+  await page.waitForTimeout(500);
+  await page.click('.day-head');
+  await page.click('#tab-historial .bet-filters button:text-is("Todos")'); // con las de nivel Baja
+  await page.waitForSelector('.day-body .status-pill.won, .day-body .status-pill.lost', { state: 'attached' });
+  const pills = await page.$$eval('.day-body .status-pill', (els) => els.map((e) => e.textContent));
+  check('marca ganadas y perdidas', pills.includes('Ganada') && pills.includes('Perdida') && !pills.includes('Pendiente'), `${pills.length} apuestas`);
+  // Detalle del día por deporte y liga, en bloques plegables con su resumen, con filtro por deporte.
+  const [histSports, histLeagues] = await page.$$eval('.day-body > .hist-sport', (els) => [
+    els.map((e) => e.querySelector(':scope > summary .grp-sport').textContent.trim()),
+    [...els[0].querySelectorAll(':scope > .hist-league > summary .grp-league')].map((e) => e.textContent.trim()),
+  ]);
+  check('el detalle del día va por deporte y liga', histSports[0] === '⚽ Fútbol' && histSports.length >= 2 && histLeagues.length >= 2 && histLeagues.join('|') === [...histLeagues].sort((a, b) => a.localeCompare(b, 'es')).join('|'), `${histSports.join(', ')} · ${histLeagues.join(' / ')}`);
+  const folds = await page.$$eval('.day-body > .hist-sport', (els) => els.map((e) => ({ open: e.open, stats: e.querySelector(':scope > summary .fold-stats').textContent, leagues: [...e.querySelectorAll('.hist-league')].map((l) => l.open) })));
+  check(
+    'el detalle del día va en bloques plegables, cerrados, con el resumen de cada uno',
+    folds.length >= 2 && folds.every((f) => !f.open && /\d+ apuestas?/.test(f.stats) && /\d+\/\d+/.test(f.stats) && f.leagues.every((o) => !o)),
+    JSON.stringify(folds).slice(0, 200),
+  );
+  // Básquet: dentro de cada partido, las de equipo y un bloque por jugador (sin repetir su nombre en cada apuesta).
+  const players = await page.$$eval('.day-body > .hist-sport .hist-match .hist-player', (els) => els.map((e) => ({ name: e.querySelector('summary .fold-name').textContent, lines: [...e.querySelectorAll('li b')].map((b) => b.textContent) })));
+  check('NBA: los jugadores agrupados dentro de su partido', players.length > 0 && players.every((p) => p.lines.length > 0 && p.lines.every((l) => !l.startsWith(`${p.name}:`))), JSON.stringify(players.slice(0, 2)));
+  // Filtros de nivel y de resultado: con todos los niveles se ven más; "Ganadas", solo ganadas.
+  const shownPicks = () => page.$$eval('.day-body > .hist-sport li', (els) => els.length);
+  const allLevels = await shownPicks();
+  await page.click('#tab-historial .bet-filters button:text-is("Sin Baja")');
+  const noBaja = await shownPicks();
+  await page.click('#tab-historial .bet-filters button:text-is("Ganadas")');
+  const wonPills = await page.$$eval('.day-body > .hist-sport .status-pill', (els) => [...new Set(els.map((e) => e.textContent))]);
+  await page.click('#tab-historial .bet-filters button:text-is("Todas")');
+  check('el detalle del día se filtra por nivel (de entrada sin Baja) y por resultado', allLevels > noBaja && noBaja === (await shownPicks()) && wonPills.join() === 'Ganada', `todos ${allLevels} · sin Baja ${noBaja} · ganadas: ${wonPills.join(', ')}`);
+  await page.click('#tab-historial .bet-filters button:text-is("Todos")');
+  await page.click('#tab-historial .segmented.sports button:has-text("Béisbol")');
+  const histBaseball = await page.$$eval('.day-body .grp-sport', (els) => [...new Set(els.map((e) => e.textContent.trim()))]);
+  check('el detalle del día se filtra por deporte', histBaseball.join() === '⚾ Béisbol', histBaseball.join(', '));
+  await page.screenshot({ path: path.join(OUT, '3e-historial-beisbol.png'), fullPage: false });
+  await page.click('#tab-historial .segmented.sports button:has-text("Todos")');
+  const table = await page.textContent('.panel table');
+  check('calcula aciertos y ganancia por nivel', /%/.test(table), table.replace(/\s+/g, ' ').slice(0, 160));
+  const netPanel = await page.textContent('.panel:has(h3:text-is("Redes especializadas"))');
+  const netIds = ['Football_Goals_Model', 'Football_Corners_Model', 'Football_CornersH1_Model', 'Football_ShotsOnTarget_Model', 'Basketball_TotalsH1_Model', 'Basketball_PlayerPoints_Model', 'Basketball_PlayerPtsRebAst_Model', 'Baseball_Totals_Model'];
+  check(
+    'las redes especializadas: una por mercado, entrenadas en GitHub Actions (la página no reentrena)',
+    netIds.every((id) => netPanel.includes(id)) && !netPanel.includes('Basketball_PlayerProps_Model') && !netPanel.includes('Basketball_PlayerSteals_Model') && /GitHub Actions/.test(netPanel) && !(await page.$('text=Reentrenar ahora')),
+    netPanel.replace(/\s+/g, ' ').slice(0, 260),
+  );
+  const netRows = await page.$$eval('.nets-table tbody tr:not(.net-group)', (els) => els.length);
+  const netGroups = await page.$$eval('.nets-table tr.net-group th', (els) => els.map((e) => e.firstChild.textContent.trim()));
+  check('26 redes (18 de mercado y 8 de jugador), agrupadas', netRows === 26 && netGroups.join() === 'Fútbol,Básquet,Béisbol,Básquet: jugadores', `${netRows} redes · ${netGroups.join(', ')}`);
+  await page.screenshot({ path: path.join(OUT, '3-historial.png'), fullPage: true });
+  await page.click('.hist-section > summary:has-text("Redes neuronales")');
+  await (await page.$('.nets-panel')).screenshot({ path: path.join(OUT, '3d-redes.png') });
+
+  // 5) Análisis con red neuronal. Después del estadístico los partidos quedaron
+  // desmarcados: se vuelven a marcar los mismos 11.
+  const afterRun = await page.textContent('#sel-count');
+  check('después de analizar, los partidos quedan desmarcados', afterRun.startsWith('0 '), afterRun);
+  await page.click('.tabs button[data-tab="partidos"]');
+  await page.click('.sport:has-text("Fútbol")');
+  await page.waitForSelector('.league:has-text("Premier League")');
+  await page.click('.league:has-text("Premier League") .league-head input');
+  await page.click('.league:has-text("Liga 1") .league-head input');
+  await page.click('.sport:has-text("Básquet")');
+  await page.waitForSelector('.league:has-text("NBA")');
+  await page.click('.league:has-text("NBA") .league-head input');
+  await page.click('.sport:has-text("Béisbol")');
+  await page.waitForSelector('.league:has-text("MLB")');
+  await page.click('.league:has-text("MLB") .league-head input');
+  await page.click('.sport:has-text("Fútbol")');
+  check('se vuelven a marcar los 11', (await page.textContent('#sel-count')).startsWith('11 '), await page.textContent('#sel-count'));
+  await page.click('#run-nn');
+  await page.waitForSelector('#tab-analisis .summary h2:has-text("red neuronal")', { timeout: 60000 });
+  const nnBanner = await page.textContent('#tab-analisis .summary .banner');
+  check('el análisis con red neuronal explica el estado de las redes especializadas', /Redes especializadas que corrigen: \d+ de 26/.test(nnBanner), nnBanner.slice(0, 160));
+  const nnSummary = await page.textContent('#tab-analisis .summary');
+  check('el análisis ya no usa noticias', !/Noticias/.test(nnSummary), nnSummary.match(/Noticias[^A-Z]*/)?.[0] || '');
+  const compare = await page.textContent('#tab-analisis .compare');
+  check('compara el análisis estadístico con el de red neuronal', compare.includes('Estadístico') && compare.includes('Red neuronal') && /por separado/.test(compare), compare.replace(/\s+/g, ' ').slice(0, 200));
+  await page.click('#tab-analisis .segmented button:has-text("Estadístico")');
+  check('se puede volver a ver el análisis estadístico', (await page.textContent('#tab-analisis .summary h2')) === 'Análisis estadístico');
+  await page.screenshot({ path: path.join(OUT, '3b-comparacion.png'), fullPage: false });
+  await page.click('.tabs button[data-tab="historial"]');
+  await page.waitForSelector('.day-line');
+  const lines = await page.$$eval('.day-line b', (els) => els.map((e) => e.textContent));
+  check('el historial sigue cada método por separado', lines.join(',') === 'Estadístico,Red neuronal', lines.join(', '));
+  await page.waitForSelector('.day-body .method-tag'); // el día quedó abierto desde el paso 4
+  await page.screenshot({ path: path.join(OUT, '3c-historial-metodos.png'), fullPage: true });
+  const panels = await page.$$eval('#tab-historial .panel h3', (els) => els.map((e) => e.textContent));
+  check('resultados por nivel de cada método', panels.includes('Análisis estadístico') && panels.includes('Análisis con red neuronal'), panels.join(', '));
+  const tableOverflow = await page.evaluate(() => [...document.querySelectorAll('.panel')].some((p) => p.scrollWidth > p.clientWidth + 1));
+  check('las tablas del historial caben en su panel', !tableOverflow);
+
+  // 6) Celular
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.click('.tabs button[data-tab="analisis"]');
+  await page.waitForSelector('#tab-analisis .segmented.levels');
+  await page.screenshot({ path: path.join(OUT, '4-celular-analisis.png'), fullPage: false });
+  const levelsFit = await page.evaluate(() => {
+    const el = document.querySelector('#tab-analisis .segmented.levels');
+    const r = el.getBoundingClientRect();
+    return r.right <= window.innerWidth + 1 && el.scrollWidth <= el.clientWidth + 1;
+  });
+  check('el filtro por nivel cabe en el celular', levelsFit);
+  await (await page.$('#tab-analisis .segmented.levels')).screenshot({ path: path.join(OUT, '4b-celular-niveles.png') });
+  const sportsFit = await page.$eval('#tab-analisis .segmented.sports', (el) => el.getBoundingClientRect().right <= window.innerWidth + 1 && el.scrollWidth <= el.clientWidth + 1);
+  check('el filtro por deporte cabe en el celular', sportsFit);
+  await (await page.$('#tab-analisis .segmented.sports')).screenshot({ path: path.join(OUT, '4d-celular-deportes.png') });
+  await page.$eval('#tab-analisis .league-group', (el) => el.scrollIntoView());
+  await page.screenshot({ path: path.join(OUT, '4e-celular-partido.png'), fullPage: false });
+  const analysisOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+  // Lo que se sale, si algo se sale (para saber qué arreglar).
+  const wide = await page.evaluate(() => [...document.querySelectorAll('#tab-analisis *, .topbar *')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1).slice(0, 3).map((e) => `${e.tagName.toLowerCase()}.${e.className}`).join(', '));
+  check('sin desplazamiento horizontal en el análisis (celular)', !analysisOverflow, wide);
+  const switchFit = await page.$eval('#tab-analisis .segmented.wide', (el) => el.getBoundingClientRect().right <= window.innerWidth + 1 && el.scrollWidth <= el.clientWidth + 1);
+  check('los métodos caben en el celular', switchFit);
+  await page.click('.tabs button[data-tab="historial"]');
+  await page.waitForSelector('.nets-table');
+  await (await page.$('.nets-panel')).screenshot({ path: path.join(OUT, '4c-celular-redes.png') });
+  const netsFit = await page.evaluate(() => ({
+    page: document.documentElement.scrollWidth <= window.innerWidth + 1,
+    tables: [...document.querySelectorAll('.nets-panel .table-wrap')].every((w) => w.scrollWidth <= w.clientWidth + 1),
+    // Si algo se sale, cuál (el más externo de cada rama).
+    out: [...document.querySelectorAll('#tab-historial *')]
+      .filter((el) => el.getBoundingClientRect().right > window.innerWidth + 1 && !el.closest('.table-wrap'))
+      .filter((el, _, all) => !all.includes(el.parentElement))
+      .slice(0, 5)
+      .map((el) => `${el.tagName.toLowerCase()}.${[...el.classList].join('.')}: ${el.textContent.trim().slice(0, 60)}`),
+  }));
+  check('las redes caben en el celular (sin desplazamiento horizontal)', netsFit.page && netsFit.tables, JSON.stringify(netsFit));
+  await page.click('.tabs button[data-tab="partidos"]');
+  await page.screenshot({ path: path.join(OUT, '5-celular-partidos.png'), fullPage: false });
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+  check('sin desplazamiento horizontal en celular', !overflow);
+}
+
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const server = spawn('python3', ['-m', 'http.server', String(PORT), '--directory', path.join(ROOT, 'docs')], { stdio: 'ignore' });
@@ -1068,298 +1451,19 @@ async function betanoTabs(browser) {
   const browser = await chromium.launch();
   const errors = [];
   try {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'es-PE', timezoneId: 'America/Lima' });
-    await context.clock.install({ time: NOW });
-    await context.addInitScript(LOW_THRESHOLDS);
-    await context.addInitScript(MOCK);
-    await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: URL });
-    const page = await context.newPage();
-    page.on('pageerror', (e) => errors.push(e.message));
-    page.on('console', (m) => m.type() === 'error' && !m.text().includes('404') && errors.push(m.text())); // 404: datos publicados que no existen en la prueba
-
-    // 1) Partidos
-    await page.goto(URL);
-    await page.waitForSelector('.league');
-    check('detecta la extensión', (await page.getAttribute('#ext-status .chip:has-text("Extensión")', 'title')).includes('9.9.9'));
-    check('con la extensión empieza con Sofascore', (await page.textContent('.segmented button.active')) === 'Sofascore');
-    const leagues = await page.$$eval('.league .name', (els) => els.map((e) => e.textContent));
-    check('muestra las ligas de fútbol ordenadas por país (no por importancia)', leagues.join(',') === 'Premier League,Serie A,Liga 1', leagues.join(', '));
-    // Pin: Liga 1 fijada arriba, también al volver a abrir la página; al quitarla vuelve a su lugar.
-    await page.click('.league:has-text("Liga 1") .pin-btn');
-    const pinnedOrder = await page.$$eval('.league .name', (els) => els.map((e) => e.textContent).join(','));
-    await page.reload();
-    await page.waitForSelector('.league');
-    const afterReload = await page.$$eval('.league .name', (els) => els.map((e) => e.textContent).join(','));
-    const pressed = await page.getAttribute('.league:has-text("Liga 1") .pin-btn', 'aria-pressed');
-    await page.click('.league:has-text("Liga 1") .pin-btn');
-    const unpinned = await page.$$eval('.league .name', (els) => els.map((e) => e.textContent).join(','));
-    check('el pin fija una liga arriba y se recuerda', pinnedOrder === 'Liga 1,Premier League,Serie A' && afterReload === pinnedOrder && pressed === 'true' && unpinned === 'Premier League,Serie A,Liga 1', `${pinnedOrder} · ${afterReload} · ${unpinned}`);
-    const times = await page.$$eval('.league:has-text("Liga 1") .match .time', (els) => els.map((e) => e.textContent));
-    check('partidos de cada liga ordenados por hora', times.join() === [...times].sort().join(), times.join(' '));
-    await page.click('.league:has-text("Premier League") .league-head input');
-    await page.click('.league:has-text("Liga 1") .league-head input');
-    await page.click('.sport:has-text("Básquet")');
-    await page.waitForSelector('.league:has-text("NBA")');
-    await page.click('.league:has-text("NBA") .league-head input');
-    const sportChips = await page.$$eval('.sport', (els) => els.map((e) => e.textContent));
-    check('solo fútbol, básquet y béisbol', sportChips.length === 3 && ['Fútbol', 'Básquet', 'Béisbol'].every((n, i) => sportChips[i].includes(n)), sportChips.join(' | '));
-    await page.click('.sport:has-text("Béisbol")');
-    await page.waitForSelector('.league:has-text("MLB")');
-    await page.click('.league:has-text("MLB") .league-head input');
-    await page.click('.sport:has-text("Fútbol")');
-    await page.waitForSelector('.match');
-    const count = await page.textContent('#sel-count');
-    check('marca ligas completas de varios deportes', count.startsWith('11 '), count);
-    check('no deja marcar partidos ya empezados', await page.$eval('.league:has-text("Serie A") .league-head input', (el) => el.disabled));
-    await page.screenshot({ path: path.join(OUT, '1-partidos.png'), fullPage: true });
-
-    // 2) Análisis estadístico
-    await page.click('#run-stats');
-    await page.waitForSelector('#tab-analisis .summary h2', { timeout: 60000 });
-    await page.waitForSelector('.chip:has-text("Guardado en el historial")', { timeout: 30000 });
-    const summary = await page.textContent('#tab-analisis .summary');
-    check('analiza los 11 partidos', summary.includes('11 partidos analizados'), summary.slice(0, 120));
-    check('Apuesta Total emparejada', /Apuesta Total · \d+ partidos/.test(summary), summary.match(/Apuesta Total[^A-Z]*/)?.[0]);
-    check('Betano emparejada aunque falle en otros deportes', /Betano · \d+ partidos/.test(summary), summary.match(/Betano[^A-Z]*/)?.[0]);
-    const log = await page.evaluate(() => window.__BDP_MOCK_LOG__);
-    check('abre la página de cada partido de Betano (todos los mercados)', log.includes('betano.getEventMarkets'));
-    // Algunos partidos del simulador no traen todos los mercados principales: se verifican por pestañas.
-    check('verifica por pestañas los partidos de Betano a los que les falta un mercado principal', log.includes('betano.getEventMarkets:clicks'));
-    check('suma las estadísticas de equipo de Flashscore a los partidos de Sofascore', log.includes('flashscore.getTeamFeeds') && /Flashscore · \d+ partidos/.test(summary), summary.match(/Flashscore[^A-Z]*/)?.[0]);
-    // Filas de entrenamiento guardadas en el navegador: solo los mercados de la lista.
-    const rowMarkets = await page.evaluate(async () => {
-      const st = await import(new URL('js/storage.js', location.href).href);
-      const out = new Set();
-      for (const p of await st.localPaths()) if (p.includes('entrenamiento')) for (const r of (await st.read(p))?.rows || []) out.add(r.market);
-      return [...out];
-    });
-    const LIST = ['OU', 'BTTS', 'BTTS@h1', 'OU.corners', 'HCP.corners', 'OU.cards', 'OU.shots_on', 'OU.shots', 'OU.corners@h1', 'HCP', 'HCP@h1', 'OU@h1', 'ML'];
-    check(
-      'solo analiza los mercados de la lista (goles, córners, hándicap de córners, tarjetas, tiros, hándicap, ganador, jugador)',
-      ['OU', 'OU.corners', 'HCP.corners', 'OU.cards', 'OU.shots_on', 'HCP', 'ML'].every((m) => rowMarkets.includes(m)) && rowMarkets.every((m) => LIST.includes(m) || /^OU\.pl_/.test(m)),
-      rowMarkets.join(' '),
-    );
-    check('analiza los Más/Menos de jugador de Betano con los datos de ESPN', rowMarkets.some((m) => m.startsWith('OU.pl_pts#LeBron James')) && rowMarkets.some((m) => m.startsWith('OU.pl_pra#')), rowMarkets.filter((m) => m.startsWith('OU.pl_')).join(' '));
-    check('analiza los jugadores de Apuesta Total (asistencias y triples)', rowMarkets.some((m) => m.startsWith('OU.pl_ast#')) && rowMarkets.some((m) => m.startsWith('OU.pl_3pm#') && !m.endsWith('#por')), rowMarkets.filter((m) => /^OU\.pl_(ast|3pm)#/.test(m)).join(' '));
-    check('básquet: 1.er tiempo con las líneas extra .5 de Apuesta Total (la principal es entera)', rowMarkets.includes('OU@h1') && rowMarkets.includes('HCP@h1'), rowMarkets.filter((m) => m.includes('@h1')).join(' '));
-    check('"Double-double" no se analiza como Más/Menos', !rowMarkets.some((m) => /double/i.test(m)));
-    // Béisbol: el análisis gira en torno a los abridores (y el contexto) de la MLB.
-    const baseballFactors = await page.evaluate(async () => {
-      const st = await import(new URL('js/storage.js', location.href).href);
-      const out = [];
-      for (const p of await st.localPaths()) if (p.includes('historial/2')) for (const a of (await st.read(p))?.analyses || []) for (const k of a.picks || []) if (k.sport === 'baseball') out.push(...(k.factors || []));
-      return out;
-    });
-    check(
-      'béisbol: abridores, bullpen, estadio y clima en los datos de cada pick',
-      ['Abridores: ', 'Bullpen en los 3 días anteriores', 'Estadio', 'Clima: '].every((t) => baseballFactors.some((f) => f.startsWith(t))) && baseballFactors.some((f) => f.includes('Gerrit Cole')),
-      [...new Set(baseballFactors.filter((f) => /Abridores|Bullpen|Estadio|Clima/.test(f)))].slice(0, 4).join(' | '),
-    );
-    check('fuente MLB en el análisis', /MLB · \d+ partidos/.test(summary), summary.match(/MLB[^A-Z]*/)?.[0]);
-    const levels = await page.$$eval('#tab-analisis .mrow', (rows) => rows.map((c) => c.className));
-    const combos = await page.$$('#tab-analisis .card.combo');
-    const matchCards = await page.$$('#tab-analisis .match-card');
-    const noComboNote = (await page.textContent('#tab-analisis')).includes('No se pudo armar una combinada');
-    // Cada mercado con su nivel (también Baja), y las combinadas o el aviso de por qué no hay.
-    check(
-      'cada partido con todos sus mercados y su nivel (también Baja), y combinadas o el aviso de que no hay',
-      levels.some((c) => c.includes('baja')) && matchCards.length > 0 && (combos.length > 0) !== noComboNote,
-      `${matchCards.length} partidos · ${levels.length} mercados · ${combos.length} combinadas · aviso: ${noComboNote}`,
-    );
-    // Por deporte y, dentro, por liga (en orden alfabético).
-    const sportHeads = await page.$$eval('#tab-analisis .grp-sport', (els) => els.map((e) => e.firstChild.textContent.trim()));
-    const leagueHeads = await page.$$eval('#tab-analisis .sport-group', (gs) => gs.map((g) => [...g.querySelectorAll('.grp-league')].map((e) => e.firstChild.textContent.trim())));
-    const sortedOk = leagueHeads.every((ls) => ls.join('|') === [...ls].sort((a, b) => a.localeCompare(b, 'es')).join('|'));
-    check('partidos por deporte y, dentro, por liga en orden', sportHeads[0] === '⚽ Fútbol' && sportHeads.length >= 2 && sortedOk && leagueHeads[0].length >= 2, `${sportHeads.join(', ')} · ${leagueHeads.map((l) => l.join(' / ')).join(' || ')}`);
-    // Cada partido de fútbol con los 10 mercados de la lista (con su apuesta o el motivo por el que no hay).
-    const footballRows = await page.$$eval('#tab-analisis .sport-group:first-child .match-card', (cards) => cards.map((c) => [...c.children].filter((e) => e.classList.contains('mrow')).length));
-    const missing = await page.$$eval('#tab-analisis .mrow.missing .meta', (els) => els.map((e) => e.textContent));
-    check('cada partido de fútbol muestra los 10 mercados de la lista', footballRows.length > 0 && footballRows.every((n) => n === 10), footballRows.join(', '));
-    check('los mercados sin apuesta dicen por qué', missing.length > 0 && missing.every((t) => /línea \.5|sin \.5|datos suficientes/.test(t)), [...new Set(missing)].join(' | '));
-    await page.click('#tab-analisis .segmented.sports button:has-text("Básquet")');
-    const onlyBasket = await page.$$eval('#tab-analisis .grp-sport', (els) => els.map((e) => e.firstChild.textContent.trim()));
-    check('el filtro por deporte muestra solo ese deporte', onlyBasket.join() === '🏀 Básquet', onlyBasket.join(', '));
-    await page.screenshot({ path: path.join(OUT, '2b-analisis-basquet.png'), fullPage: false });
-    await page.click('#tab-analisis .segmented.sports button:has-text("Todos")');
-    const playerRows = await page.$$eval('.match-card h4', (els) => els.map((e) => e.textContent));
-    check('los mercados de jugador van aparte en su partido', playerRows.some((t) => /^Jugadores \(\d+\)$/.test(t)), playerRows.join(' | '));
-    // Mercados sin calibrar (jugadores, hándicap de córners...): marcados y nunca Alta.
-    const uncal = await page.$$eval('#tab-analisis .mrow:has(.uncal)', (rows) => rows.map((r) => r.querySelector('.lvl-badge').textContent));
-    check('los mercados sin calibrar se marcan y no llegan a Alta', uncal.length > 0 && !uncal.includes('Alta'), `${uncal.length} sin calibrar: ${[...new Set(uncal)].join(', ')}`);
-    await page.click('#tab-analisis .segmented.levels:not(.sports) button:has-text("Baja")');
-    const onlyLow = await page.$$eval('#tab-analisis .mrow', (rows) => rows.map((c) => c.className));
-    check('el filtro por nivel muestra solo ese nivel', onlyLow.length > 0 && onlyLow.every((c) => c.includes('baja')), `${onlyLow.length} filas`);
-    await page.click('#tab-analisis .segmented.levels:not(.sports) button:has-text("Todos")');
-    const comboText = await page.$$eval('.card.combo .odds', (els) => els.map((e) => Number(e.textContent)));
-    check('las combinadas alcanzan la cuota objetivo', comboText.every((o) => o >= 5), comboText.join(', ') || 'sin combinadas');
-    await page.screenshot({ path: path.join(OUT, '2-analisis.png'), fullPage: true });
-    await page.click('text=Copiar picks');
-    const copied = await page.evaluate(() => navigator.clipboard.readText());
-    check('copia los picks como texto, por deporte y liga', / vs /.test(copied) && copied.includes('@') && /\((Alta|Moderada-alta|Moderada|Baja)\)/.test(copied) && copied.includes('⚽ Fútbol') && /\n— /.test(copied), copied.split('\n').slice(0, 5).join(' | '));
-
-    // 3) Historial
-    await page.click('.tabs button[data-tab="historial"]');
-    await page.waitForSelector('.day');
-    check('el historial guarda el día con picks pendientes', (await page.textContent('.day')).includes('pendientes'));
-    check('avisa que se guarda solo en el navegador', (await page.textContent('#tab-historial .banner')).includes('solo en este navegador'));
-    // Dos guardados a la vez del mismo archivo (p. ej. desde dos pestañas) no se pisan.
-    const both = await page.evaluate(async () => {
-      const st = await import(new URL('js/storage.js', location.href).href);
-      const add = (k) => st.update('prueba/a-la-vez.json', async (v) => (await new Promise((r) => setTimeout(r, 20)), { ...(v || {}), [k]: true }), 'prueba');
-      await Promise.all([add('a'), add('b')]);
-      return st.read('prueba/a-la-vez.json');
-    });
-    check('en el navegador, dos guardados a la vez no se pisan', Boolean(both?.a && both?.b), JSON.stringify(both));
-
-    // 4) Actualizar resultados (se adelanta el reloj para que los partidos hayan terminado)
-    await page.evaluate(() => {
-      const real = Date.now.bind(Date);
-      Date.now = () => real() + 36 * 3600000;
-    });
-    await page.click('text=Actualizar resultados');
-    await page.waitForFunction(() => /Resultados:|No hay partidos|No se pudieron/.test(document.querySelector('#toast').textContent), null, { timeout: 60000 });
-    const toast = await page.textContent('#toast');
-    check('liquida las apuestas con los resultados', /Resultados: \d+ apuestas liquidadas/.test(toast), toast);
-    await page.waitForTimeout(500);
-    await page.click('.day-head');
-    await page.click('#tab-historial .bet-filters button:text-is("Todos")'); // con las de nivel Baja
-    await page.waitForSelector('.day-body .status-pill.won, .day-body .status-pill.lost', { state: 'attached' });
-    const pills = await page.$$eval('.day-body .status-pill', (els) => els.map((e) => e.textContent));
-    check('marca ganadas y perdidas', pills.includes('Ganada') && pills.includes('Perdida') && !pills.includes('Pendiente'), `${pills.length} apuestas`);
-    // Detalle del día por deporte y liga, en bloques plegables con su resumen, con filtro por deporte.
-    const [histSports, histLeagues] = await page.$$eval('.day-body > .hist-sport', (els) => [
-      els.map((e) => e.querySelector(':scope > summary .grp-sport').textContent.trim()),
-      [...els[0].querySelectorAll(':scope > .hist-league > summary .grp-league')].map((e) => e.textContent.trim()),
-    ]);
-    check('el detalle del día va por deporte y liga', histSports[0] === '⚽ Fútbol' && histSports.length >= 2 && histLeagues.length >= 2 && histLeagues.join('|') === [...histLeagues].sort((a, b) => a.localeCompare(b, 'es')).join('|'), `${histSports.join(', ')} · ${histLeagues.join(' / ')}`);
-    const folds = await page.$$eval('.day-body > .hist-sport', (els) => els.map((e) => ({ open: e.open, stats: e.querySelector(':scope > summary .fold-stats').textContent, leagues: [...e.querySelectorAll('.hist-league')].map((l) => l.open) })));
-    check(
-      'el detalle del día va en bloques plegables, cerrados, con el resumen de cada uno',
-      folds.length >= 2 && folds.every((f) => !f.open && /\d+ apuestas?/.test(f.stats) && /\d+\/\d+/.test(f.stats) && f.leagues.every((o) => !o)),
-      JSON.stringify(folds).slice(0, 200),
-    );
-    // Básquet: dentro de cada partido, las de equipo y un bloque por jugador (sin repetir su nombre en cada apuesta).
-    const players = await page.$$eval('.day-body > .hist-sport .hist-match .hist-player', (els) => els.map((e) => ({ name: e.querySelector('summary .fold-name').textContent, lines: [...e.querySelectorAll('li b')].map((b) => b.textContent) })));
-    check('NBA: los jugadores agrupados dentro de su partido', players.length > 0 && players.every((p) => p.lines.length > 0 && p.lines.every((l) => !l.startsWith(`${p.name}:`))), JSON.stringify(players.slice(0, 2)));
-    // Filtros de nivel y de resultado: con todos los niveles se ven más; "Ganadas", solo ganadas.
-    const shownPicks = () => page.$$eval('.day-body > .hist-sport li', (els) => els.length);
-    const allLevels = await shownPicks();
-    await page.click('#tab-historial .bet-filters button:text-is("Sin Baja")');
-    const noBaja = await shownPicks();
-    await page.click('#tab-historial .bet-filters button:text-is("Ganadas")');
-    const wonPills = await page.$$eval('.day-body > .hist-sport .status-pill', (els) => [...new Set(els.map((e) => e.textContent))]);
-    await page.click('#tab-historial .bet-filters button:text-is("Todas")');
-    check('el detalle del día se filtra por nivel (de entrada sin Baja) y por resultado', allLevels > noBaja && noBaja === (await shownPicks()) && wonPills.join() === 'Ganada', `todos ${allLevels} · sin Baja ${noBaja} · ganadas: ${wonPills.join(', ')}`);
-    await page.click('#tab-historial .bet-filters button:text-is("Todos")');
-    await page.click('#tab-historial .segmented.sports button:has-text("Béisbol")');
-    const histBaseball = await page.$$eval('.day-body .grp-sport', (els) => [...new Set(els.map((e) => e.textContent.trim()))]);
-    check('el detalle del día se filtra por deporte', histBaseball.join() === '⚾ Béisbol', histBaseball.join(', '));
-    await page.screenshot({ path: path.join(OUT, '3e-historial-beisbol.png'), fullPage: false });
-    await page.click('#tab-historial .segmented.sports button:has-text("Todos")');
-    const table = await page.textContent('.panel table');
-    check('calcula aciertos y ganancia por nivel', /%/.test(table), table.replace(/\s+/g, ' ').slice(0, 160));
-    const netPanel = await page.textContent('.panel:has(h3:text-is("Redes especializadas"))');
-    const netIds = ['Football_Goals_Model', 'Football_Corners_Model', 'Football_CornersH1_Model', 'Football_ShotsOnTarget_Model', 'Basketball_TotalsH1_Model', 'Basketball_PlayerPoints_Model', 'Basketball_PlayerPtsRebAst_Model', 'Baseball_Totals_Model'];
-    check(
-      'las redes especializadas: una por mercado, entrenadas en GitHub Actions (la página no reentrena)',
-      netIds.every((id) => netPanel.includes(id)) && !netPanel.includes('Basketball_PlayerProps_Model') && !netPanel.includes('Basketball_PlayerSteals_Model') && /GitHub Actions/.test(netPanel) && !(await page.$('text=Reentrenar ahora')),
-      netPanel.replace(/\s+/g, ' ').slice(0, 260),
-    );
-    const netRows = await page.$$eval('.nets-table tbody tr:not(.net-group)', (els) => els.length);
-    const netGroups = await page.$$eval('.nets-table tr.net-group th', (els) => els.map((e) => e.firstChild.textContent.trim()));
-    check('26 redes (18 de mercado y 8 de jugador), agrupadas', netRows === 26 && netGroups.join() === 'Fútbol,Básquet,Béisbol,Básquet: jugadores', `${netRows} redes · ${netGroups.join(', ')}`);
-    await page.screenshot({ path: path.join(OUT, '3-historial.png'), fullPage: true });
-    await (await page.$('.nets-panel')).screenshot({ path: path.join(OUT, '3d-redes.png') });
-
-    // 5) Análisis con red neuronal. Después del estadístico los partidos quedaron
-    // desmarcados: se vuelven a marcar los mismos 11.
-    const afterRun = await page.textContent('#sel-count');
-    check('después de analizar, los partidos quedan desmarcados', afterRun.startsWith('0 '), afterRun);
-    await page.click('.tabs button[data-tab="partidos"]');
-    await page.click('.sport:has-text("Fútbol")');
-    await page.waitForSelector('.league:has-text("Premier League")');
-    await page.click('.league:has-text("Premier League") .league-head input');
-    await page.click('.league:has-text("Liga 1") .league-head input');
-    await page.click('.sport:has-text("Básquet")');
-    await page.waitForSelector('.league:has-text("NBA")');
-    await page.click('.league:has-text("NBA") .league-head input');
-    await page.click('.sport:has-text("Béisbol")');
-    await page.waitForSelector('.league:has-text("MLB")');
-    await page.click('.league:has-text("MLB") .league-head input');
-    await page.click('.sport:has-text("Fútbol")');
-    check('se vuelven a marcar los 11', (await page.textContent('#sel-count')).startsWith('11 '), await page.textContent('#sel-count'));
-    await page.click('#run-nn');
-    await page.waitForSelector('#tab-analisis .summary h2:has-text("red neuronal")', { timeout: 60000 });
-    const nnBanner = await page.textContent('#tab-analisis .summary .banner');
-    check('el análisis con red neuronal explica el estado de las redes especializadas', /Redes especializadas que corrigen: \d+ de 26/.test(nnBanner), nnBanner.slice(0, 160));
-    const nnSummary = await page.textContent('#tab-analisis .summary');
-    check('el análisis ya no usa noticias', !/Noticias/.test(nnSummary), nnSummary.match(/Noticias[^A-Z]*/)?.[0] || '');
-    const compare = await page.textContent('#tab-analisis .compare');
-    check('compara el análisis estadístico con el de red neuronal', compare.includes('Estadístico') && compare.includes('Red neuronal') && /por separado/.test(compare), compare.replace(/\s+/g, ' ').slice(0, 200));
-    await page.click('#tab-analisis .segmented button:has-text("Estadístico")');
-    check('se puede volver a ver el análisis estadístico', (await page.textContent('#tab-analisis .summary h2')) === 'Análisis estadístico');
-    await page.screenshot({ path: path.join(OUT, '3b-comparacion.png'), fullPage: false });
-    await page.click('.tabs button[data-tab="historial"]');
-    await page.waitForSelector('.day-line');
-    const lines = await page.$$eval('.day-line b', (els) => els.map((e) => e.textContent));
-    check('el historial sigue cada método por separado', lines.join(',') === 'Estadístico,Red neuronal', lines.join(', '));
-    await page.waitForSelector('.day-body .method-tag'); // el día quedó abierto desde el paso 4
-    await page.screenshot({ path: path.join(OUT, '3c-historial-metodos.png'), fullPage: true });
-    const panels = await page.$$eval('#tab-historial .panel h3', (els) => els.map((e) => e.textContent));
-    check('resultados por nivel de cada método', panels.includes('Análisis estadístico') && panels.includes('Análisis con red neuronal'), panels.join(', '));
-    const tableOverflow = await page.evaluate(() => [...document.querySelectorAll('.panel')].some((p) => p.scrollWidth > p.clientWidth + 1));
-    check('las tablas del historial caben en su panel', !tableOverflow);
-
-    // 6) Celular
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.click('.tabs button[data-tab="analisis"]');
-    await page.waitForSelector('#tab-analisis .segmented.levels');
-    await page.screenshot({ path: path.join(OUT, '4-celular-analisis.png'), fullPage: false });
-    const levelsFit = await page.evaluate(() => {
-      const el = document.querySelector('#tab-analisis .segmented.levels');
-      const r = el.getBoundingClientRect();
-      return r.right <= window.innerWidth + 1 && el.scrollWidth <= el.clientWidth + 1;
-    });
-    check('el filtro por nivel cabe en el celular', levelsFit);
-    await (await page.$('#tab-analisis .segmented.levels')).screenshot({ path: path.join(OUT, '4b-celular-niveles.png') });
-    const sportsFit = await page.$eval('#tab-analisis .segmented.sports', (el) => el.getBoundingClientRect().right <= window.innerWidth + 1 && el.scrollWidth <= el.clientWidth + 1);
-    check('el filtro por deporte cabe en el celular', sportsFit);
-    await (await page.$('#tab-analisis .segmented.sports')).screenshot({ path: path.join(OUT, '4d-celular-deportes.png') });
-    await page.$eval('#tab-analisis .league-group', (el) => el.scrollIntoView());
-    await page.screenshot({ path: path.join(OUT, '4e-celular-partido.png'), fullPage: false });
-    const analysisOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
-    // Lo que se sale, si algo se sale (para saber qué arreglar).
-    const wide = await page.evaluate(() => [...document.querySelectorAll('#tab-analisis *, .topbar *')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1).slice(0, 3).map((e) => `${e.tagName.toLowerCase()}.${e.className}`).join(', '));
-    check('sin desplazamiento horizontal en el análisis (celular)', !analysisOverflow, wide);
-    const switchFit = await page.$eval('#tab-analisis .segmented.wide', (el) => el.getBoundingClientRect().right <= window.innerWidth + 1 && el.scrollWidth <= el.clientWidth + 1);
-    check('los métodos caben en el celular', switchFit);
-    await page.click('.tabs button[data-tab="historial"]');
-    await page.waitForSelector('.nets-table');
-    await (await page.$('.nets-panel')).screenshot({ path: path.join(OUT, '4c-celular-redes.png') });
-    const netsFit = await page.evaluate(() => ({
-      page: document.documentElement.scrollWidth <= window.innerWidth + 1,
-      tables: [...document.querySelectorAll('.nets-panel .table-wrap')].every((w) => w.scrollWidth <= w.clientWidth + 1),
-      // Si algo se sale, cuál (el más externo de cada rama).
-      out: [...document.querySelectorAll('#tab-historial *')]
-        .filter((el) => el.getBoundingClientRect().right > window.innerWidth + 1 && !el.closest('.table-wrap'))
-        .filter((el, _, all) => !all.includes(el.parentElement))
-        .slice(0, 5)
-        .map((el) => `${el.tagName.toLowerCase()}.${[...el.classList].join('.')}: ${el.textContent.trim().slice(0, 60)}`),
-    }));
-    check('las redes caben en el celular (sin desplazamiento horizontal)', netsFit.page && netsFit.tables, JSON.stringify(netsFit));
-    await page.click('.tabs button[data-tab="partidos"]');
-    await page.screenshot({ path: path.join(OUT, '5-celular-partidos.png'), fullPage: false });
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
-    check('sin desplazamiento horizontal en celular', !overflow);
+    if (runs('principal')) await mainScenario(browser, errors);
 
     // 7) Sin extensión (celular): datos automáticos y token de GitHub en el navegador
-    await withoutExtension(browser, errors);
+    if (runs('celular')) await withoutExtension(browser, errors);
 
     // 7b) Selector: reglas de Core, elección en el análisis, pestaña y resultados
-    await selectorScenario(browser, errors);
+    if (runs('selector')) await selectorScenario(browser, errors);
+
+    // 7c) Navegación, bloques al abrirse y panel del día
+    if (runs('navegacion')) await navigationScenario(browser, errors);
 
     // 8) Extensión: pestañas de la página de un partido de Betano
-    await betanoTabs(browser);
+    if (runs('betano')) await betanoTabs(browser);
   } finally {
     check('sin errores de JavaScript', errors.length === 0, errors.slice(0, 3).join(' | '));
     await browser.close();

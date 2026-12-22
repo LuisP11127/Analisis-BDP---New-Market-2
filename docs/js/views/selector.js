@@ -147,7 +147,7 @@ function statsTable(rows) {
     h(
       'table',
       {},
-      h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', { class: 'num' }, 'Apuestas'), h('th', { class: 'num' }, 'Resueltas'), h('th', { class: 'num' }, 'Aciertos'), h('th', { class: 'num' }, 'Ganancia'), h('th', { class: 'num' }, 'ROI'), h('th', { class: 'num hide-sm' }, 'Pendientes'))),
+      h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', { class: 'num hide-sm' }, 'Apuestas'), h('th', { class: 'num' }, 'Resueltas'), h('th', { class: 'num' }, 'Aciertos'), h('th', { class: 'num' }, 'Ganancia'), h('th', { class: 'num' }, 'ROI'), h('th', { class: 'num hide-sm' }, 'Pendientes'))),
       h(
         'tbody',
         {},
@@ -158,7 +158,7 @@ function statsTable(rows) {
             'tr',
             { class: cls },
             h('td', {}, name),
-            h('td', { class: 'num' }, `${s.n}`),
+            h('td', { class: 'num hide-sm' }, `${s.n}`),
             h('td', { class: 'num' }, `${s.won + s.lost}`),
             h('td', { class: 'num' }, hr == null ? '–' : pct(hr)),
             h('td', { class: 'num' }, s.staked ? money(s.profit) : '–'),

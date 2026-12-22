@@ -18,11 +18,11 @@ import { addDays, groupBy, limaDateOf, limaToday } from './util.js';
 import { FEATURE_VERSION, upgradeRow } from './analysis/features.js';
 import { BETTABLE, recordFromResult, settle } from './analysis/markets.js';
 import { parseMarketId, scopeLabel, STAT_NAME, TYPES } from './analysis/catalog.js';
-import { profitOf } from './analysis/outcomes.js';
+import { amountOf, profitOf } from './analysis/outcomes.js';
 import { mergeRecords, recordFromSofascore } from './analysis/records.js';
 import { flashscoreRecords } from './flashscore-link.js';
 import { NetworkSet, networkOf } from './analysis/networks.js';
-import { isPlayerMarket, LEVELS, lowOdds, MARKETS, marketInfo, NO_LEVEL, setCalibration } from './analysis/picks.js';
+import { DEFAULT_SETTINGS, isPlayerMarket, LEVELS, lowOdds, MAIN_LEVELS, MARKETS, marketInfo, NO_LEVEL, setCalibration } from './analysis/picks.js';
 import { LEVELS as ERROR_LEVELS, mergeTracked, VENUE_NAMES } from './errores.js';
 import { sportOf } from './sports.js';
 import { basketballLeague, PLAYER_STATS } from './analysis/players.js';
@@ -129,6 +129,24 @@ export function compactAnalysis(result) {
         }
       : {}),
   };
+}
+
+// Al revés de compactAnalysis: un análisis guardado con la forma que muestra la pestaña
+// Análisis. Las candidatas son solo las que se guardaron (picks, "Con valor" y combinadas).
+export function expandAnalysis(stored) {
+  const open = (p, ev) => ({ ...p, best: { price: p.odds, source: p.source, reference: Boolean(p.reference) }, ev });
+  const picks = (stored.picks || []).map((p) => open(p, p.p * p.odds - 1));
+  const valuePicks = stored.valuePicks?.map((p) => open(p, p.value));
+  const combos = stored.combos || [];
+  const valueCombos = stored.valueCombos || [];
+  const legs = [...combos, ...valueCombos].flatMap((k) => k.legs);
+  return { ...stored, events: stored.events || {}, sources: stored.sources || {}, settings: { ...DEFAULT_SETTINGS, ...stored.settings }, picks, combos, valueCombos, ...(valuePicks ? { valuePicks } : {}), candidates: [...legs, ...picks, ...(valuePicks || [])], saved: true, fromHistory: true };
+}
+
+// El último análisis guardado de cada método en un día: { estadistico, red_neuronal } (o null).
+export function lastAnalyses(day) {
+  const last = (m) => shownAnalyses(day).filter((a) => a.method === m).reduce((a, b) => (!a || String(b.created) >= String(a.created) ? b : a), null);
+  return Object.fromEntries(SHOWN_METHODS.map((m) => [m, last(m)]).map(([m, a]) => [m, a && expandAnalysis(a)]));
 }
 
 const storedCombo = (k, byKey, events) => ({
@@ -447,6 +465,75 @@ export function dayBets(day, method = 'ambos', kind = 'picks') {
     }
   }
   return [...out.values()];
+}
+
+// ---- Panel del día ----
+
+const MAIN_IDS = MAIN_LEVELS.map((l) => l.id);
+export const isMain = (level) => MAIN_IDS.includes(level);
+// El nivel más alto que le dio alguno de los métodos (null si ninguno pasó de Baja).
+export const topLevel = (b) => MAIN_IDS.find((id) => Object.values(b.by || {}).some((x) => x.level === id)) || null;
+const mainBets = (day) => dayBets(day).filter((b) => countsInStats(b) && topLevel(b));
+const byLevelAndStart = (a, b) => MAIN_IDS.indexOf(topLevel(a)) - MAIN_IDS.indexOf(topLevel(b)) || a.start - b.start;
+
+// Las perdidas (o medio perdidas) del día con nivel, de Alta a Moderada.
+export const lostBets = (day) => mainBets(day).filter((b) => STATUS_GROUP[b.status] === 'lost').sort(byLevelAndStart);
+
+// Lo que salió en una apuesta con línea ya jugada y por cuánto falló: { real, gap, margin }
+// (margin: hándicap, `real` es la diferencia a favor del lado apostado). Los guardados antes
+// de que existiera `real` se calculan con el marcador si alcanza (total o hándicap del
+// partido completo); si no, null.
+export function missOf(b) {
+  if (b.line == null || b.line === '') return null;
+  const line = Number(b.line);
+  const real = Number.isFinite(b.real) ? b.real : amountOf(b.market, b.score ? recordFromResult({ state: 'finalizado', score: b.score }, b.sport) : null);
+  if (!Number.isFinite(real) || !Number.isFinite(line)) return null;
+  if (/^HCP/.test(b.market)) {
+    if (b.sel !== 'home' && b.sel !== 'away') return null;
+    const sign = b.sel === 'home' ? 1 : -1;
+    return { real: sign * real, gap: Math.abs(real + line), margin: true };
+  }
+  return { real, gap: Math.abs(real - line), margin: false };
+}
+
+// Cuánto dura un partido, con sus pausas (aproximado): pasado eso ya debería tener resultado.
+const LENGTH_MS = { football: 2.25 * 3600e3, basketball: 2.75 * 3600e3, baseball: 3.5 * 3600e3 };
+// Pendientes con nivel: en juego, por empezar y las que ya deberían tener resultado.
+export function openBets(day, now = Date.now()) {
+  const out = { live: [], next: [], late: [] };
+  for (const b of mainBets(day).filter((x) => x.status === 'pending').sort((x, y) => x.start - y.start || byLevelAndStart(x, y)))
+    out[b.start > now ? 'next' : now - b.start < (LENGTH_MS[b.sport] || 3 * 3600e3) ? 'live' : 'late'].push(b);
+  return out;
+}
+
+// Dónde no coinciden el estadístico y la red neuronal: mercados del mismo partido en que
+// eligieron otro lado u otra línea (opposite: [{ estadistico, red_neuronal }]), y apuestas
+// iguales a las que solo uno les dio nivel (only). both: las que tienen nivel con los dos.
+export function disagreements(day) {
+  const bets = dayBets(day).filter(countsInStats);
+  const groups = new Map();
+  for (const b of bets) {
+    const k = `${b.eventId}|${b.market}`;
+    if (!groups.has(k)) groups.set(k, {});
+    const own = Object.keys(b.by);
+    if (own.length === 1) groups.get(k)[own[0]] = b;
+  }
+  const opposite = [...groups.values()].filter((g) => g.estadistico && g.red_neuronal);
+  const only = { estadistico: [], red_neuronal: [] };
+  const both = [];
+  for (const b of bets) {
+    const e = isMain(b.by.estadistico?.level);
+    const r = isMain(b.by.red_neuronal?.level);
+    if (e && r) both.push(b);
+    else if (e && b.by.red_neuronal) only.estadistico.push(b);
+    else if (r && b.by.estadistico) only.red_neuronal.push(b);
+  }
+  return { opposite, only, both };
+}
+
+// Últimos `n` días hasta `date`, por nivel, del método: [{ date, levels: { alta: resumen, ... } }].
+export function lastDays(index, date, method, n = 7) {
+  return Array.from({ length: n }, (_, i) => addDays(date, i - n + 1)).map((d) => ({ date: d, levels: index.days?.[d]?.methods?.[method]?.byLevel || {} }));
 }
 
 // Filtros del detalle de cada día. Nivel: 'sinbaja' (algún método le dio más que
@@ -964,6 +1051,9 @@ function resolveLeg(leg, results, now) {
   leg.status = r.status;
   if (r.noData) leg.noData = true;
   leg.score = res.score;
+  // Lo que salió de verdad (puntos del jugador, córners...), para ver por cuánto falló.
+  const real = amountOf(leg.market, recordFromResult(res, leg.sport));
+  if (Number.isFinite(real)) leg.real = real;
   return true;
 }
 
