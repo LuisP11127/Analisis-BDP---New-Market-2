@@ -319,7 +319,11 @@ autorizadas).
   favorezca al contrario. Una línea sola con 10 resueltas o más también vale, con esa
   línea de referencia. **Jugadores (últimos 5)**: lo mismo, si además cumplió lo que se
   apuesta en sus últimos 5 partidos con dato, con más peso los recientes (5, 4, 3, 2 y
-  1): al menos 9 de 15. Al costado de cada apuesta van esos 5 valores.
+  1): al menos 9 de 15. Al costado de cada apuesta van esos 5 valores. En las dos, las
+  **destacadas** (triples, rebotes + asistencias y puntos + rebotes de básquet) van
+  primero, con color y ★, y con sus aciertos aparte de las demás; el total las sigue
+  contando una vez. Se eligieron con los resultados hasta el 22/12/2026, así que lo que
+  sirve para medirlas es la línea "desde el 23/12" (`HIGHLIGHT_STATS` en `history.js`).
 - **Historial**: cada análisis se guarda con sus picks y se sigue **por
   separado**: el botón *Actualizar resultados* los marca como ganados o
   perdidos (o medio ganados/perdidos en líneas asiáticas) y calcula aciertos,

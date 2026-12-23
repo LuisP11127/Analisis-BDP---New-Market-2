@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { bestLine, selectBets, selectorRules } from '../docs/js/selector.js';
-import { daySummary, mergeSelector, selectorStats, selectorStatus, totals } from '../docs/js/history.js';
+import { daySummary, isHighlight, mergeSelector, selectorStats, selectorStatus, totals } from '../docs/js/history.js';
 
 // Apuestas de Core de una liga: n ganadas y m perdidas de un mercado, lado y línea.
 const bets = (league, market, sel, line, won, lost, sport = 'football') => [
@@ -213,4 +213,21 @@ test('Jugadores: elige los picks de hoy en una línea al menos tan exigente, apa
   // Últimos 5: LeBron a Menos 27.5 cumplió en 22, 25, 20 y 26 (5+4+2+1 = 12); Davis a Más 4.5 en 6, 7, 8 y 9 (5+4+2+1 = 12).
   assert.deepEqual(out.jugadores.map((b) => b.recent.score), [12, 12]);
   assert.equal(out.jugadores5.length, 2);
+});
+
+test('Destacadas: triples, R+A y P+R de básquet; aparte de las demás y sin contarlas dos veces', () => {
+  const b = (stat, status, extra = {}) => ({ eventId: 'e1', sport: 'basketball', market: `OU.pl_${stat}#LeBron James`, sel: 'under', line: 5.5, odds: 2, status, ...extra });
+  assert.deepEqual(['3pm', 'ra', 'pr', 'pra', 'reb', '3pa'].map((s) => isHighlight(b(s, 'won'))), [true, true, true, false, false, false]);
+  assert.equal(isHighlight({ sport: 'football', market: 'OU.pl_3pm#X' }), false);
+  assert.equal(isHighlight({ sport: 'basketball', market: 'OU' }), false);
+  const list = [b('3pm', 'won'), b('ra', 'won', { inv: true, invOdds: 1.8 }), b('pr', 'pending'), b('reb', 'lost'), b('ast', 'won')];
+  const s = selectorStats(list, 'jugadores');
+  assert.deepEqual([s.destacadas.n, s.destacadas.won, s.destacadas.lost, s.destacadas.pending], [3, 1, 1, 1], 'la inversa acierta si la original pierde');
+  assert.deepEqual([s.demas.n, s.demas.won, s.demas.lost], [2, 1, 1]);
+  assert.equal(s.elegir.n + s.inversa.n, s.destacadas.n + s.demas.n);
+  assert.equal(selectorStats(list, 'general').destacadas, undefined, 'solo en las secciones de jugadores');
+  const day = daySummary({ date: '2026-12-23', analyses: [], selector: { jugadores: list } });
+  const index = { days: { '2026-12-19': day, '2026-12-23': day } };
+  assert.equal(totals(index).selector.jugadores.destacadas.n, 6);
+  assert.equal(totals(index, { from: '2026-12-23' }).selector.jugadores.destacadas.n, 3);
 });

@@ -38,7 +38,7 @@ const METHOD_NAME = { estadistico: 'estadístico', red_neuronal: 'red neuronal' 
 // (RN All, hasta el 18/12/2026) quedan en los archivos de cada día, pero no se usan.
 export const SHOWN_METHODS = ['estadistico', 'red_neuronal'];
 export const shownAnalyses = (day) => (day?.analyses || []).filter((a) => SHOWN_METHODS.includes(a.method));
-const SUMMARY_VERSION = 11; // 11: sin RN All; 10: por tipo de mercado de cada método (byMarketFrom); 9: 9: sin los lados (vs), que ya no se muestran; 8: sin las apuestas de cuota menor a 1.5; 7: errores de cuota por tipo de mercado; 3: nivel Baja fuera de los totales; 4: por tipo de mercado; 5: sin los mercados que ya no se analizan; 6: lados de cada tipo de mercado (vs) (los anteriores se recalculan)
+const SUMMARY_VERSION = 12; // 12: destacadas del Selector de Jugadores; 11: sin RN All; 10: por tipo de mercado de cada método (byMarketFrom); 9: 9: sin los lados (vs), que ya no se muestran; 8: sin las apuestas de cuota menor a 1.5; 7: errores de cuota por tipo de mercado; 3: nivel Baja fuera de los totales; 4: por tipo de mercado; 5: sin los mercados que ya no se analizan; 6: lados de cada tipo de mercado (vs) (los anteriores se recalculan)
 
 // Versiones del análisis: los resultados de una no dicen nada de otra (otras líneas,
 // otro modelo), así que el Historial cuenta por defecto desde la actual. `from`: primer
@@ -966,7 +966,7 @@ export async function saveCore(entries) {
 // niveles y combinadas), en conjunto, errores de cuota (también los de cada
 // combinación de lugar, partidos y exigencia), Random Bets y tipo de mercado.
 export function totals(index, { from = null } = {}) {
-  const out = { all: emptyStats(), byLevel: {}, byMethod: {}, combos: emptyStats(), methods: {}, errores: { ...emptyStats(), bySport: {} }, erroresGrid: {}, random: { ...emptyStats(), bySport: {}, byKind: {} }, byMarket: {}, byMarketErrores: {}, byMarketFrom: {}, selector: Object.fromEntries(SELECTOR_SECTIONS.map(([id]) => [id, Object.fromEntries(selectorKinds(id).map(([k]) => [k, emptyStats()]))])) };
+  const out = { all: emptyStats(), byLevel: {}, byMethod: {}, combos: emptyStats(), methods: {}, errores: { ...emptyStats(), bySport: {} }, erroresGrid: {}, random: { ...emptyStats(), bySport: {}, byKind: {} }, byMarket: {}, byMarketErrores: {}, byMarketFrom: {}, selector: Object.fromEntries(SELECTOR_SECTIONS.map(([id]) => [id, selectorStats([], id)])) };
   const add = (a, b) => {
     for (const k of Object.keys(emptyStats())) a[k] += b[k] || 0;
   };
@@ -990,7 +990,7 @@ export function totals(index, { from = null } = {}) {
     for (const [m, types] of Object.entries(s.byMarketFrom || {})) for (const [k, v] of Object.entries(types)) add(((out.byMarketFrom[m] ||= {})[k] ||= emptyStats()), v);
     for (const [k, v] of Object.entries(s.byLevel || {})) add((out.byLevel[k] ||= emptyStats()), v);
     for (const [k, v] of Object.entries(s.byMethod || {})) add((out.byMethod[k] ||= emptyStats()), v);
-    for (const [id] of SELECTOR_SECTIONS) for (const [kind] of selectorKinds(id)) add(out.selector[id][kind], s.selector?.[id]?.[kind] || {});
+    for (const [id] of SELECTOR_SECTIONS) for (const kind of Object.keys(out.selector[id])) add(out.selector[id][kind], s.selector?.[id]?.[kind] || {});
     for (const [method, m] of Object.entries(s.methods || {})) {
       const t = (out.methods[method] ||= methodStats());
       add(t, m);
@@ -1351,14 +1351,31 @@ export const selectorKinds = (section) =>
         ['elegir', 'Elegir'],
         ['inversa', 'Elegir inversa'],
       ];
+
+// Destacadas del Selector de Jugadores (básquet): triples, rebotes + asistencias y puntos +
+// rebotes. Del 19/11 al 22/12 acertaron 179 de 297 (60 %, ROI +4 %) y las demás 181 de 344
+// (53 %, ROI -10 %). Se eligieron mirando esos días y una diferencia así sale por azar
+// cerca de 4 de cada 10 veces: lo que vale para medirlas es desde HIGHLIGHT_SINCE.
+export const HIGHLIGHT_STATS = new Set(['3pm', 'ra', 'pr']);
+export const HIGHLIGHT_NAMES = 'triples, rebotes + asistencias y puntos + rebotes';
+export const HIGHLIGHT_SINCE = '2026-12-23';
+export const HIGHLIGHT_KINDS = [
+  ['destacadas', '★ Destacadas'],
+  ['demas', 'Las demás'],
+];
+export const isPlayerSection = (id) => id === 'jugadores' || id === 'jugadores5';
+export const isHighlight = (b) => b?.sport === 'basketball' && HIGHLIGHT_STATS.has(/^OU\.pl_([^#]+)#/.exec(b.market || '')?.[1]);
+
 const kindOf = (b, section) => (section === 'analista' ? (b.ia?.veredicto === 'apostar' ? 'apostar' : 'no_apostar') : b.inv ? 'inversa' : 'elegir');
 
 // Resultados de una lista del Selector: { elegir, inversa } por separado (en Analista,
 // { apostar, no_apostar }), a 1 u cada una.
+// En las secciones de jugadores, además { destacadas, demas }: las mismas apuestas
+// repartidas por estadística (isHighlight), sin sumarlas otra vez al total.
 export function selectorStats(bets = [], section = 'general') {
-  const out = Object.fromEntries(selectorKinds(section).map(([id]) => [id, emptyStats()]));
-  for (const b of bets) {
-    const s = out[kindOf(b, section)];
+  const stars = isPlayerSection(section) ? HIGHLIGHT_KINDS : [];
+  const out = Object.fromEntries([...selectorKinds(section), ...stars].map(([id]) => [id, emptyStats()]));
+  const put = (s, b) => {
     const status = selectorStatus(b);
     const odds = b.inv ? b.invOdds : b.odds;
     if (Number.isFinite(odds) || status === 'pending' || status === 'void') addResult(s, status, odds);
@@ -1368,6 +1385,10 @@ export function selectorStats(bets = [], section = 'general') {
       if (status === 'won' || status === 'half_won') s.won++;
       else s.lost++;
     }
+  };
+  for (const b of bets) {
+    put(out[kindOf(b, section)], b);
+    if (stars.length) put(out[isHighlight(b) ? 'destacadas' : 'demas'], b);
   }
   return out;
 }

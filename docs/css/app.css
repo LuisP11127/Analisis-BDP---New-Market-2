@@ -553,6 +553,13 @@ dialog { max-height: calc(100dvh - 32px); overflow-y: auto; }
 .sel-game.ok { color: var(--ok); background: var(--ok-bg); }
 .sel-game.err { color: var(--err); background: var(--err-bg); }
 .sel-group + .sel-group { margin-top: 10px; }
+/* Jugadores: las destacadas, con fondo y borde azul (y la estrella, para no depender del color). */
+.sel-part + .sel-part { margin-top: 10px; }
+.sel-part-head { margin: 4px 0; font-size: 14px; }
+.sel-part.destacadas .sel-part-head b, tr.star td:first-child { color: var(--accent); font-weight: 700; }
+.leg-list li.sel-bet.star, tr.star td { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.leg-list li.sel-bet.star { border-left: 4px solid var(--accent); border-radius: 8px; padding: 8px 10px; }
+.sel-star-note { margin: 8px 0 0; }
 .sel-section + .sel-section { margin-top: 14px; }
 .selector-block { margin-top: 14px; }
 .sel-rules { margin-top: 10px; }
