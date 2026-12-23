@@ -53,7 +53,7 @@ jobs:
       - name: Datos de Especial NBA
         run: node scripts/historico/especial-nba.mjs
       - name: Guardar datos de Especial NBA
-        run: scripts/historico/guardar.sh "Especial NBA: datos del día" docs/data/modelo/especial-nba.json
+        run: scripts/historico/guardar.sh "Datos diarios de Especial NBA" docs/data/modelo/especial-nba.json
 
       - name: Partidos de Flashscore con cuotas de Apuesta Total
         run: node scripts/historico/archivo-diario.mjs
