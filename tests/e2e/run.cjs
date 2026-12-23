@@ -876,27 +876,6 @@ async function selectorScenario(browser, errors) {
     return files[rel] ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(files[rel]) }) : route.fulfill({ status: 404, body: '' });
   });
   const repo = githubMock(context);
-  // Gemini simulado: la lista de modelos, la investigación (con fuentes) y el veredicto
-  // (Apostar la primera apuesta de cada partido, No apostar las demás).
-  const geminiCalls = [];
-  await context.route('https://generativelanguage.googleapis.com/**', async (route) => {
-    const req = route.request();
-    const u = new globalThis.URL(req.url());
-    if (req.method() === 'GET' && u.pathname.endsWith('/models')) {
-      const names = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.8-flash-tts'];
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ models: names.map((n) => ({ name: `models/${n}`, supportedGenerationMethods: ['generateContent'] })) }) });
-    }
-    const body = JSON.parse(req.postData() || '{}');
-    const prompt = body.contents?.[0]?.parts?.[0]?.text || '';
-    const model = u.pathname.split('/models/')[1].split(':')[0];
-    geminiCalls.push([model, body.tools ? 'investigar' : 'veredicto']);
-    if (body.tools) {
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Sin bajas importantes.' }] }, groundingMetadata: { webSearchQueries: ['bajas'], groundingChunks: [{ web: { uri: 'https://noticias.test/partido', title: 'Noticias del partido' } }] } }] }) });
-    }
-    const ids = [...prompt.matchAll(/id=(\S+)/g)].map((m) => m[1]);
-    const apuestas = ids.map((id, i) => ({ id, veredicto: i === 0 ? 'apostar' : 'no_apostar', prob: i === 0 ? 0.62 : 0.5, a_favor: ['Llega en buena forma'], en_contra: i === 0 ? [] : ['Pocas señales'], resumen: i === 0 ? 'Vale la pena' : 'No convence' }));
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ apuestas }) }] } }] }) });
-  });
   repo.set(`docs/data/historial/${PAST}.json`, { text: JSON.stringify(pastDay), sha: 'p1' });
   repo.set('docs/data/historial/index.json', { text: JSON.stringify({ days: { [PAST]: hist.daySummary(pastDay) }, updated: `${PAST}T23:00:00Z` }), sha: 'p2' });
   const page = await context.newPage();
@@ -911,13 +890,6 @@ async function selectorScenario(browser, errors) {
     await page.waitForFunction(() => document.querySelector('#gh-status').textContent.includes('Conectado'), null, { timeout: 10000 });
     await page.click('#settings button[value="cancel"]');
   }
-  // Clave de Gemini para el Analista (probarla solo lee la lista de modelos).
-  await page.click('#open-settings');
-  await page.fill('input[name="geminiKey"]', 'AIza-prueba');
-  await page.click('#gemini-save');
-  await page.waitForFunction(() => document.querySelector('#gemini-status').textContent.includes('Clave guardada'), null, { timeout: 10000 });
-  const geminiStatus = await page.textContent('#gemini-status');
-  await page.click('#settings button[value="cancel"]');
   await page.click('.league:has-text("Liga 1") .league-head input');
   await page.click('#run-stats');
   await page.waitForSelector('.chip:has-text("Guardado en el historial")', { timeout: 30000 });
@@ -929,7 +901,7 @@ async function selectorScenario(browser, errors) {
   const general = day.selector?.general || [];
   const linea = day.selector?.linea || [];
   const blockText = (await page.textContent('#tab-analisis .selector-block')).replace(/\s+/g, ' ');
-  const blockItems = await page.$$eval('#tab-analisis .selector-block .sel-section:not(.ai-section) li', (els) => els.length);
+  const blockItems = await page.$$eval('#tab-analisis .selector-block .sel-section li', (els) => els.length);
   check(
     'Selector: el análisis individual elige los picks de las reglas (las inversas con la cuota del otro lado) y los guarda',
     expected.length > 0 &&
@@ -942,33 +914,10 @@ async function selectorScenario(browser, errors) {
       /Elegir inversa/.test(blockText),
     `${general.length} de ${expected.length} · línea ${linea.length} · ${JSON.stringify(general.map((b) => [b.market, b.sel, b.line, b.inv, b.invOdds]))} · ${blockText.slice(0, 160)}`,
   );
-  // Analista: corre solo después del análisis, guarda los veredictos en el día y los muestra.
-  await page.waitForFunction(() => /apuestas? analizadas?|El Analista falló|Ninguna apuesta/.test(document.querySelector('#tab-analisis .ai-section')?.textContent || ''), null, { timeout: 60000 });
-  await page.waitForFunction(() => /Analista:/.test(document.querySelector('#toast').textContent), null, { timeout: 30000 });
-  // La captura, con el bloque ya quieto (el Analista lo vuelve a dibujar al terminar).
+  // Especial NBA es un extra: sin partidos de la NBA queda vacía y no toca a las otras.
+  const esBlock = (await page.textContent('#tab-analisis .sel-section.especial')).replace(/\s+/g, ' ');
+  check('Especial NBA: sin partidos de la NBA no elige nada ni da error, y no hay rastro de la IA', /Ninguna apuesta de tapones/.test(esBlock) && !day.selector.especial && !(await page.$('input[name="geminiKey"]')), esBlock);
   await page.locator('#tab-analisis .selector-block').screenshot({ path: path.join(OUT, '14-celular-selector-analisis.png') });
-  const { analystCandidates } = await import(pathToFileURL(path.join(ROOT, 'docs/js/analista.js')).href);
-  const analyzed = JSON.parse(repo.get(`docs/data/historial/${DAY}.json`).text);
-  const an = analyzed.selector?.analista || [];
-  const anWant = day.analyses[0].picks.filter((p) => p.odds >= 1.7 && !['ML', 'BTTS@h1'].includes(p.market) && p.start > NOW + 10 * 60000);
-  const anMatches = new Set(an.map((b) => b.eventId));
-  const shownTags = await page.$$eval('#tab-analisis .ai-section .sel-tag', (els) => els.map((e) => e.textContent));
-  const anSummary = JSON.parse(repo.get('docs/data/historial/index.json').text).days[DAY].selector?.analista;
-  check(
-    'Analista: después del análisis la IA investiga cada partido, dice Apostar o No apostar y se guarda en el día',
-    /gemini-3\.8-flash/.test(geminiStatus) &&
-      an.length === Math.min(10, anWant.length) &&
-      an.length > 0 &&
-      an.every((b) => ['apostar', 'no_apostar'].includes(b.ia?.veredicto) && b.ia.fuentes.length === 1 && b.inv === false) &&
-      an.filter((b) => b.ia.veredicto === 'apostar').length === anMatches.size &&
-      geminiCalls.filter(([m, k]) => k === 'investigar' && m === 'gemini-3.8-flash').length === anMatches.size &&
-      geminiCalls.filter(([m, k]) => k === 'veredicto' && m === 'gemini-3.5-flash-lite').length === anMatches.size &&
-      shownTags.length === an.length &&
-      anSummary?.apostar?.n === anMatches.size &&
-      typeof analystCandidates === 'function',
-    `${an.length} de ${Math.min(10, anWant.length)} · ${anMatches.size} partidos · ${JSON.stringify(geminiCalls)} · ${shownTags.join(', ')} · ${JSON.stringify(anSummary)} · ${geminiStatus}`,
-  );
-  await page.locator('#tab-analisis .ai-section').screenshot({ path: path.join(OUT, '14b-celular-analista.png') });
   // Pestaña Selector: el día con sus apuestas, las reglas de hoy y sin desplazamiento horizontal.
   const tabs = await page.$$eval('.tabs button', (els) => els.map((e) => e.dataset.tab));
   await page.click('.tabs button[data-tab="selector"]');
@@ -995,6 +944,12 @@ async function selectorScenario(browser, errors) {
   const plainBet = { ...starBet, key: 'OU.pl_reb#Jugador NBA|under|5.5', market: 'OU.pl_reb#Jugador NBA', line: 5.5, label: 'Jugador NBA: Menos de 5.5 rebotes', status: 'lost', start: starBet.start - 3600000 };
   withPlayer.selector.jugadores = [plBet, plainBet, starBet];
   withPlayer.selector.jugadores5 = [plBet];
+  // Especial NBA: la principal de un jugador y otra del mismo.
+  const { rule: _rule, from: _from, last5: _last5, recent: _recent, invOdds: _invOdds, inv: _inv, ...esBase } = starBet;
+  withPlayer.selector.especial = [
+    { ...esBase, key: 'OU.pl_sb#Jugador NBA|under|1.5', market: 'OU.pl_sb#Jugador NBA', line: 1.5, label: 'Jugador NBA: Menos de 1.5 robos + tapones', status: 'lost', odds: 1.6, p: 0.71, q: 0.58, main: false },
+    { ...esBase, key: 'OU.pl_blk#Jugador NBA|under|0.5', market: 'OU.pl_blk#Jugador NBA', line: 0.5, label: 'Jugador NBA: Menos de 0.5 tapones', status: 'won', odds: 1.52, p: 0.78, q: 0.61, main: true },
+  ];
   repo.set(`docs/data/historial/${DAY}.json`, { text: JSON.stringify(withPlayer), sha: 'pl1' });
   // Resultados: las inversas aciertan cuando la original pierde.
   await page.click('.tabs button[data-tab="historial"]');
@@ -1049,20 +1004,20 @@ async function selectorScenario(browser, errors) {
     JSON.stringify(star),
   );
   await page.screenshot({ path: path.join(OUT, '17c-celular-selector-destacadas.png'), fullPage: true });
-  // Pestaña Selector, sección Analista (entre Por línea y Jugadores): el día con los veredictos.
+  // Sección Especial NBA (entre Por línea y Jugadores): las principales primero, con lo que da el modelo.
   const sections = await page.$$eval('#tab-selector .sel-sections button', (els) => els.map((e) => e.textContent));
-  await page.click('#tab-selector .sel-sections button:text-is("Analista")');
+  await page.click('#tab-selector .sel-sections button:text-is("Especial NBA")');
   await page.waitForSelector('#tab-selector .day-body .sel-bet');
-  const anItems = await page.$$eval('#tab-selector .day-body .sel-bet', (els) => els.map((e) => e.querySelector('.sel-tag').textContent));
-  await page.click('#tab-selector .day-body .ai-detail summary');
-  const source = await page.getAttribute('#tab-selector .day-body .ai-sources a', 'href');
-  const anFits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+  const es = await page.evaluate(() => {
+    const q = (s) => [...document.querySelectorAll(`#tab-selector ${s}`)].map((e) => e.textContent.replace(/\s+/g, ' '));
+    return { bets: q('.day-body .sel-bet'), heads: q('.day-body .sel-part-head'), rows: q('tbody tr'), note: q('.sel-star-note')[0], fits: document.documentElement.scrollWidth <= window.innerWidth + 1 };
+  });
   check(
-    'Analista: sección del Selector entre Por línea y Jugadores, con el veredicto, los motivos y las fuentes',
-    sections.join() === 'General,Por línea,Analista,Jugadores,Jugadores (últimos 5)' && anItems.length === an.length && anItems.includes('Apostar') && source === 'https://noticias.test/partido' && anFits,
-    `${sections.join()} · ${anItems.join(', ')} · ${source} · cabe: ${anFits}`,
+    'Especial NBA: tercera sección del Selector, con las principales, las otras del mismo jugador y sus aciertos',
+    sections.join() === 'General,Por línea,Especial NBA,Jugadores,Jugadores (últimos 5)' && es.bets.length === 2 && /Ganada.*Menos de 0.5 tapones.*Nuestro modelo 78%.*la casa 61%/.test(es.bets[0]) && /Perdida.*robos \+ tapones/.test(es.bets[1]) && /Principales1\/1/.test(es.heads[0]) && /Otras del mismo jugador0\/1/.test(es.heads[1]) && es.rows.length === 3 && /110\/151/.test(es.note) && es.fits,
+    JSON.stringify(es),
   );
-  await page.screenshot({ path: path.join(OUT, '17b-celular-selector-analista.png'), fullPage: true });
+  await page.screenshot({ path: path.join(OUT, '17b-celular-selector-especial.png'), fullPage: true });
   await context.close();
 }
 

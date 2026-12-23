@@ -529,14 +529,6 @@ dialog { max-height: calc(100dvh - 32px); overflow-y: auto; }
 /* Selector: "Elegir" en verde, "Elegir inversa" en ámbar; la regla debajo de la apuesta. */
 .sel-tag { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 1px 8px; color: var(--ok); background: var(--ok-bg); white-space: nowrap; }
 .sel-tag.inv { color: var(--warn); background: var(--warn-bg); }
-.sel-tag.no { color: var(--err); background: var(--err-bg); }
-/* Analista: motivos y fuentes de la IA (plegados) y su estado mientras trabaja. */
-.ai-detail { font-size: 13px; margin-top: 2px; }
-.ai-detail summary { cursor: pointer; color: var(--muted); }
-.ai-detail ul { margin: 2px 0 4px; padding-left: 18px; }
-.ai-sources a { overflow-wrap: anywhere; }
-.ai-live { display: grid; gap: 8px; margin-top: 10px; }
-.ai-live > .btn { justify-self: start; }
 .leg-list li.sel-bet { display: grid; gap: 2px; }
 .sel-main { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
 .sel-reason { font-size: 12px; }

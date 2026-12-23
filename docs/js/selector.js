@@ -14,7 +14,8 @@
 // hay línea y la apuesta queda solo en General.
 // Los % se comparan redondeados como se ven en Core (2/3 = 67%).
 import { byLeague, byLine, byType, coreBets, corePlayerBets, coreStats, hitOf, resolvedOf, SIDE_PAIRS, sideName } from './core.js';
-import { compactAnalysis, coreLeagueOf, countsInStats, marketTypeOf, playerOf } from './history.js';
+import { especialPicks } from './analysis/especial-nba.js';
+import { compactAnalysis, coreLeagueOf, countsInStats, marketTypeOf, playerOf, storedLeg } from './history.js';
 
 export const MIN_RESOLVED = 10;
 export const HIGH = 67;
@@ -165,6 +166,28 @@ export function selectBets(results, rules, plRules = []) {
     if (rule.line != null && p.line === rule.line) linea.push({ ...base, rule: { ...base.rule, line: rule.line, l: rule.lineStats } });
   }
   return { general, linea, jugadores, jugadores5 };
+}
+
+// ---- Especial NBA ----
+//
+// Tapones, robos y tiros libres de la NBA con su propio modelo (analysis/especial-nba.js),
+// entre todas las líneas del análisis y no solo sus picks. Es aparte: una apuesta puede estar
+// también en otras secciones, y no cambia los picks ni sus niveles. load: lee los datos del
+// modelo, solo si hay partidos de la NBA.
+export async function especialBets(results, load, { now = Date.now() } = {}) {
+  const r = results.find((x) => x?.candidates?.length);
+  if (!r || !Object.values(r.events || {}).some((ev) => /^NBA\b/i.test(ev?.league || ''))) return [];
+  const { state, model } = await load();
+  return especialPicks(r.candidates, r.events, state, model, { now }).map(({ c, p, q, odds, source, main }) => ({
+    ...storedLeg(c, r.events),
+    ...coreLeagueOf(r.events[c.eventId]),
+    p,
+    q,
+    odds,
+    source,
+    main,
+    run: r.run || r.created,
+  }));
 }
 
 // ---- Jugadores ----

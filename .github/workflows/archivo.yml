@@ -49,6 +49,12 @@ jobs:
         if: always()
         run: scripts/historico/guardar.sh "Datos históricos (actualización diaria)"
 
+      # Especial NBA (Selector): lo que se sabe hoy de cada jugador y equipo.
+      - name: Datos de Especial NBA
+        run: node scripts/historico/especial-nba.mjs
+      - name: Guardar datos de Especial NBA
+        run: scripts/historico/guardar.sh "Datos diarios de Especial NBA" docs/data/modelo/especial-nba.json
+
       - name: Partidos de Flashscore con cuotas de Apuesta Total
         run: node scripts/historico/archivo-diario.mjs
       - name: Guardar archivo

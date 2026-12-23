@@ -30,6 +30,7 @@ import { basketballLeague, PLAYER_STATS } from './analysis/players.js';
 export const INDEX = 'data/historial/index.json';
 export const MODEL = 'data/modelo/redes.json';
 export const CALIBRATION_FILE = 'data/modelo/calibracion.json';
+const ESPECIAL_FILES = ['data/modelo/especial-nba.json', 'data/modelo/especial-nba-arboles.json'];
 export const dayPath = (date) => `data/historial/${date}.json`;
 export const rowsPath = (month) => `data/entrenamiento/${month}.json`;
 
@@ -64,7 +65,7 @@ const NO_DATA_MS = 96 * 3600000; // terminado sin los datos de esa apuesta (p. e
 
 // ---- Guardar un análisis ----
 
-function storedLeg(c, events) {
+export function storedLeg(c, events) {
   return {
     key: c.key,
     eventId: c.eventId,
@@ -1329,7 +1330,7 @@ export async function updateResults({ onProgress = () => {} } = {}) {
 export const SELECTOR_SECTIONS = [
   ['general', 'General'],
   ['linea', 'Por línea'],
-  ['analista', 'Analista'],
+  ['especial', 'Especial NBA'],
   ['jugadores', 'Jugadores'],
   ['jugadores5', 'Jugadores (últimos 5)'],
 ];
@@ -1339,13 +1340,13 @@ export const selectorStatus = (b) => (b?.inv ? INVERSE_STATUS[b.status] || 'pend
 export const selectorBetsOf = (day) => SELECTOR_SECTIONS.flatMap(([id]) => day?.selector?.[id] || []);
 export const selectorKey = (b) => `${b.eventId}|${b.market}|${b.sel}|${b.line}`;
 
-// Grupos de cada sección: Elegir y Elegir inversa; en Analista, lo que la IA dijo
-// (Apostar o No apostar; las dos se liquidan, para ver si el filtro sirve).
+// Grupos de cada sección: Elegir y Elegir inversa; en Especial NBA, la principal de cada
+// jugador y las otras del mismo jugador (suelen ganar o perder juntas).
 export const selectorKinds = (section) =>
-  section === 'analista'
+  section === 'especial'
     ? [
-        ['apostar', 'Apostar'],
-        ['no_apostar', 'No apostar'],
+        ['principal', 'Principales'],
+        ['otra', 'Otras del mismo jugador'],
       ]
     : [
         ['elegir', 'Elegir'],
@@ -1366,10 +1367,10 @@ export const HIGHLIGHT_KINDS = [
 export const isPlayerSection = (id) => id === 'jugadores' || id === 'jugadores5';
 export const isHighlight = (b) => b?.sport === 'basketball' && HIGHLIGHT_STATS.has(/^OU\.pl_([^#]+)#/.exec(b.market || '')?.[1]);
 
-const kindOf = (b, section) => (section === 'analista' ? (b.ia?.veredicto === 'apostar' ? 'apostar' : 'no_apostar') : b.inv ? 'inversa' : 'elegir');
+const kindOf = (b, section) => (section === 'especial' ? (b.main ? 'principal' : 'otra') : b.inv ? 'inversa' : 'elegir');
 
-// Resultados de una lista del Selector: { elegir, inversa } por separado (en Analista,
-// { apostar, no_apostar }), a 1 u cada una.
+// Resultados de una lista del Selector: { elegir, inversa } por separado (en Especial
+// NBA, { principal, otra }), a 1 u cada una.
 // En las secciones de jugadores, además { destacadas, demas }: las mismas apuestas
 // repartidas por estadística (isHighlight), sin sumarlas otra vez al total.
 export function selectorStats(bets = [], section = 'general') {
@@ -1400,27 +1401,17 @@ export function mergeSelector(old = {}, add = {}) {
   for (const [id] of SELECTOR_SECTIONS) {
     const list = [...(out[id] || [])];
     const have = new Set(list.map(selectorKey));
-    for (const b of add?.[id] || []) if (!have.has(selectorKey(b))) (list.push(b), have.add(selectorKey(b)));
+    // Especial NBA: con otro análisis del mismo día, cada jugador sigue con una sola principal.
+    const player = (b) => `${b.eventId}|${playerOf(b.market)}`;
+    const mains = new Set(list.filter((b) => b.main).map(player));
+    for (const b of add?.[id] || []) {
+      if (have.has(selectorKey(b))) continue;
+      list.push(b.main && mains.has(player(b)) ? { ...b, main: false } : b);
+      have.add(selectorKey(b));
+    }
     if (list.length) out[id] = list;
   }
   return out;
-}
-
-// Guarda en el día lo que el Analista (IA) dijo de sus candidatas, cuando termina (va
-// después del análisis, que ya se guardó). Cada apuesta una vez: se queda la primera.
-export async function saveSelectorAdd(date, add, what = 'Analista') {
-  if (!Object.values(add || {}).some((l) => l?.length)) return null;
-  const day = await store.update(
-    dayPath(date),
-    (old) => {
-      const next = old || { date, analyses: [] };
-      next.selector = mergeSelector(next.selector, add);
-      return next;
-    },
-    `Historial: ${what} del ${date}`,
-  );
-  await refreshIndex([day]);
-  return day;
 }
 
 // ---- Random Bets ----
@@ -1584,6 +1575,17 @@ export async function loadCalibration() {
   const json = (await store.readPublished(CALIBRATION_FILE)) ?? (await store.read(CALIBRATION_FILE).catch(() => null));
   setCalibration(json);
   return json;
+}
+
+// Especial NBA: los datos del día de jugadores y equipos (los escribe el flujo "Archivo
+// diario") y los árboles del modelo. Si lo publicado tiene más de un día, se lee el repositorio.
+export async function loadEspecial(now = Date.now()) {
+  const read = (path) => store.read(path).catch(() => null);
+  const [published, trees] = await Promise.all(ESPECIAL_FILES.map((path) => store.readPublished(path)));
+  const old = !published || now - Date.parse(published.generado) > 26 * 36e5;
+  const fresh = old ? await read(ESPECIAL_FILES[0]) : null;
+  const state = Date.parse(fresh?.generado) > (Date.parse(published?.generado) || 0) ? fresh : published;
+  return { state, model: trees ?? (await read(ESPECIAL_FILES[1])) };
 }
 
 // ---- Subir lo guardado en el navegador a GitHub ----

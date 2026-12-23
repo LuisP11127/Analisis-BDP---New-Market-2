@@ -1,11 +1,11 @@
 // Pestaña "Selector" (entre Análisis e Historial) y el bloque del Selector al final de la
-// pestaña Análisis. Cinco secciones por separado (General, Por línea, Analista, Jugadores y
+// pestaña Análisis. Cinco secciones por separado (General, Por línea, Especial NBA, Jugadores y
 // Jugadores con los últimos 5 partidos), cada una con sus
-// totales (las elegidas tal cual y las inversas aparte; en Analista, lo que la IA dijo
-// apostar y no apostar), las reglas que salen hoy de Core y su historial por día.
+// totales (las elegidas tal cual y las inversas aparte; en Especial NBA, la
+// principal de cada jugador y las otras), las reglas que salen hoy de Core y su historial por día.
 import { lineLabel, sideName } from '../core.js';
 import { HIGHLIGHT_KINDS, HIGHLIGHT_NAMES, HIGHLIGHT_SINCE, hitRate, isHighlight, isPlayerSection, roi, SELECTOR_SECTIONS, selectorKinds, selectorStats, selectorStatus, totals } from '../history.js';
-import { ANALYST_MIN_ODDS, ANALYST_TOP } from '../analista.js';
+import { ESPECIAL_MIN_ODDS, ESPECIAL_MIN_P } from '../analysis/especial-nba.js';
 import { BOOKMAKERS } from '../analysis/picks.js';
 import { HIGH, LOW, MIN_RESOLVED, PL_HIGH, PL_LOW, playerRulesFromCore, RECENT_MIN, RECENT_WEIGHTS, rulesFromCore } from '../selector.js';
 import { sportOf } from '../sports.js';
@@ -26,10 +26,10 @@ const RULES_NOTE = `Con todo Core (todos los días y los tres deportes, los % de
 const PL_SHORT = `Elige, de los picks de jugador de cada análisis, los lados de cada jugador y estadística que en Core (Jugadores, solo picks) llevan ${PL_HIGH}% o más ("Elegir") o ${PL_LOW}% o menos ("Elegir inversa"), solo en una línea más exigente que las de su historial.`;
 const PL_RULES = `Con Core → Jugadores, solo picks, todos los días: si un lado (Más o Menos) de un jugador en una estadística tiene al menos ${MIN_RESOLVED} resueltas y ${PL_HIGH}% o más, se elige ese lado solo en una línea igual o más alta que la más alta de su historial a Menos, o igual o más baja que la más baja a Más. Con ${PL_LOW}% o menos, "Elegir inversa": el pick de hoy de ese lado en una línea que favorezca al contrario (por ejemplo, Menos con 17% → el Menos de hoy en la línea más baja de su historial o menos, que se cuenta como Más). Una línea sola con ${MIN_RESOLVED} resueltas o más que llega a esos % también vale, con esa línea de referencia.`;
 const RECENT_NOTE = ` Últimos 5: además, que haya cumplido lo que se apuesta en sus últimos 5 partidos con dato, con más peso los recientes (${RECENT_WEIGHTS.join(', ')}): al menos ${RECENT_MIN} de ${RECENT_WEIGHTS.reduce((a, b) => a + b, 0)}, que es 3/5 del peso.`;
-const AN_SHORT = `Las ${ANALYST_TOP} mejores apuestas del día según el modelo (fútbol y básquet, cuota de ${ANALYST_MIN_ODDS} o más) y, para cada una, una IA (Gemini) busca el contexto en internet y dice Apostar o No apostar. Las dos se liquidan: si las de "No apostar" aciertan igual que las de "Apostar", la IA no está filtrando nada.`;
-const AN_RULES = `Corre después de cada análisis, con la clave de Gemini de ⚙ Ajustes. Filtro: los picks del análisis (fútbol y, en básquet, solo las directas) con cuota de ${ANALYST_MIN_ODDS} o más, sin Ganador ni Ambos anotan en el primer tiempo, de partidos que no empezaron; las ${ANALYST_TOP} del día con mayor % del modelo (el promedio de los métodos que las mandaron). Por partido, la IA investiga con búsqueda en Google (bajas, alineaciones, rotaciones, motivación, clima, árbitro, cuotas) y después decide cada apuesta con nuestros números, lo encontrado y cómo le fue antes a sus veredictos (memoria). Un "Apostar" sin fuentes se guarda como "No apostar". Usa el nivel gratuito de Gemini: si un modelo se queda sin cupo del día, pasa al siguiente.`;
-const shortNote = (id) => (id === 'analista' ? AN_SHORT : isPlayerSection(id) ? PL_SHORT + (id === 'jugadores5' ? ' Además, sus últimos 5 partidos con más peso los recientes.' : '') : SHORT_NOTE);
-const rulesNote = (id) => (id === 'analista' ? AN_RULES : isPlayerSection(id) ? PL_RULES + RECENT_NOTE : RULES_NOTE);
+const ES_SHORT = `Tapones, robos, robos + tapones y tiros libres (intentados y anotados) de la NBA, cuando nuestro modelo les da ${pct(ESPECIAL_MIN_P)} o más y la cuota es de ${ESPECIAL_MIN_ODDS.toFixed(2)} o más. Es un extra: la misma apuesta puede salir también en otras secciones.`;
+const ES_RULES = 'Un modelo entrenado con 12 temporadas de la NBA calcula cada línea con lo que ya se sabe del jugador: su ritmo por minuto, sus minutos, cuántas veces se quedó en cero, si viene de titular, el descanso y lo que permite el rival. Mira todas las líneas del análisis, no solo los picks. Principal: la de mayor probabilidad de cada jugador; las otras van aparte porque suelen ganar o perder juntas. Los datos de los jugadores se actualizan cada madrugada.';
+const shortNote = (id) => (id === 'especial' ? ES_SHORT : isPlayerSection(id) ? PL_SHORT + (id === 'jugadores5' ? ' Además, sus últimos 5 partidos con más peso los recientes.' : '') : SHORT_NOTE);
+const rulesNote = (id) => (id === 'especial' ? ES_RULES : isPlayerSection(id) ? PL_RULES + RECENT_NOTE : RULES_NOTE);
 const fmtLine = (x) => String(x).replace('.', ',');
 
 // Etiqueta de lo que se apuesta: "Elegir" o "Elegir inversa".
@@ -63,35 +63,30 @@ function recentLine(b) {
   );
 }
 
-// Enlace solo a direcciones web (las fuentes vienen de la búsqueda de Google).
-const safeUrl = (u) => (/^https?:\/\//i.test(String(u)) ? String(u) : null);
-
-// Una apuesta del Analista: resultado, veredicto de la IA, su % y el del modelo, el resumen
-// y, al desplegar, los motivos y las fuentes.
-function analystLine(b, { status = true } = {}) {
-  const ia = b.ia || {};
-  const yes = ia.veredicto === 'apostar';
-  const odds = Number.isFinite(b.odds) ? `@ ${b.odds.toFixed(2)} ${BOOKMAKERS[b.source] || b.source || ''}` : '';
-  const probs = [Number.isFinite(ia.prob) ? `IA ${pct(ia.prob)}` : null, Number.isFinite(b.an?.score) ? `modelo ${pct(b.an.score)}` : null, Number.isFinite(b.odds) ? `casa ${pct(1 / b.odds)}` : null].filter(Boolean).join(' · ');
-  const list = (title, items) => (items?.length ? h('div', {}, h('b', {}, title), h('ul', {}, items.map((x) => h('li', {}, x)))) : null);
-  const sources = (ia.fuentes || []).map((f) => (safeUrl(f.url) ? h('li', {}, h('a', { href: safeUrl(f.url), target: '_blank', rel: 'noopener noreferrer' }, f.title || f.url)) : null)).filter(Boolean);
+// Una apuesta de Especial NBA: resultado, la apuesta con su cuota y lo que le dan nuestro
+// modelo y las casas.
+function especialLine(b, { status = true } = {}) {
   return h(
     'li',
     { class: 'sel-bet' },
-    h('div', { class: 'sel-main' }, status ? pill(selectorStatus(b)) : null, h('span', { class: `sel-tag${yes ? '' : ' no'}` }, yes ? 'Apostar' : 'No apostar'), h('b', {}, b.label), (b.from || []).map((m) => h('span', { class: `method-tag ${m}` }, METHOD_TAG[m] || m))),
-    h('div', { class: 'note' }, `${b.match || ''}${b.start ? ` ${fmtTime(b.start)}` : ''} ${odds}`, probs ? ` · ${probs}` : ''),
-    ia.resumen ? h('div', { class: 'note sel-reason' }, ia.resumen) : null,
-    ia.sinFuentes ? h('div', { class: 'note' }, 'La IA dijo apostar, pero la búsqueda no trajo fuentes: queda como No apostar.') : null,
-    ia.a_favor?.length || ia.en_contra?.length || sources.length
-      ? h('details', { class: 'ai-detail' }, h('summary', {}, 'Motivos y fuentes'), list('A favor', ia.a_favor), list('En contra', ia.en_contra), sources.length ? h('div', {}, h('b', {}, 'Fuentes'), h('ul', { class: 'ai-sources' }, sources)) : null)
-      : null,
+    h('div', { class: 'sel-main' }, status ? pill(selectorStatus(b)) : null, h('b', {}, b.label)),
+    h('div', { class: 'note' }, `${b.match || ''}${b.start ? ` ${fmtTime(b.start)}` : ''} @ ${b.odds.toFixed(2)} ${BOOKMAKERS[b.source] || b.source || ''}`),
+    h('div', { class: 'sel-reason' }, h('b', { class: 'pos' }, `Nuestro modelo ${pct(b.p)}`), Number.isFinite(b.q) ? h('span', { class: 'note' }, ` · la casa ${pct(b.q)}`) : null),
   );
+}
+
+// Primero las principales y después las otras del mismo jugador, de mayor a menor probabilidad.
+function especialList(bets, opts) {
+  const s = selectorStats(bets, 'especial');
+  return selectorKinds('especial').map(([id, name]) => {
+    const part = bets.filter((b) => Boolean(b.main) === (id === 'principal')).sort((a, b) => b.p - a.p);
+    return part.length ? h('div', { class: 'sel-part' }, h('div', { class: 'sel-part-head' }, chips(name, s[id])), h('ul', { class: 'leg-list' }, part.map((b) => especialLine(b, opts)))) : null;
+  });
 }
 
 // Una apuesta del Selector: resultado de lo que se apuesta, etiqueta, la original con su
 // cuota (y la de la inversa) y la regla que la eligió.
 function betLine(b, { status = true, stars = false } = {}) {
-  if (b.ia) return analystLine(b, { status });
   const odds = Number.isFinite(b.odds) ? `@ ${b.odds.toFixed(2)} ${BOOKMAKERS[b.source] || b.source || ''}` : '';
   const inv = b.inv ? (Number.isFinite(b.invOdds) ? ` · inversa @ ${b.invOdds.toFixed(2)} Apuesta Total` : ' · sin cuota del otro lado: cuenta en aciertos, no en ganancia') : '';
   const original = b.inv && b.status !== 'pending' ? ` · la original: ${STATUS[b.status] || b.status}` : null;
@@ -133,7 +128,7 @@ function betGroups(bets, opts) {
         'div',
         { class: 'sel-group' },
         h('div', { class: 'fold-sub' }, `${sportOf(g.sport).icon} ${g.league || 'Sin liga'}`, g.country ? h('span', { class: 'note' }, ` · ${g.country}`) : null),
-        betList(g.bets, opts),
+        opts?.especial ? especialList(g.bets, opts) : betList(g.bets, opts),
       ),
     );
 }
@@ -307,11 +302,11 @@ export function renderSelector(root, app) {
       'div',
       { class: 'panel' },
       h('h3', {}, `Selector: ${SELECTOR_SECTIONS.find(([id]) => id === section)?.[1] || section}`),
-      h('p', { class: 'note' }, shortNote(section), section === 'analista' ? ' A 1 u cada una, a la cuota del pick.' : ' A 1 u cada una; las inversas, a la cuota del lado contrario en Apuesta Total al momento del análisis (sin ella, cuentan en los aciertos y no en la ganancia).'),
+      h('p', { class: 'note' }, shortNote(section), section === 'especial' ? ' A 1 u cada una.' : ' A 1 u cada una; las inversas, a la cuota del lado contrario en Apuesta Total al momento del análisis (sin ella, cuentan en los aciertos y no en la ganancia).'),
       h('details', { class: 'fold sel-how' }, h('summary', {}, h('span', { class: 'fold-name' }, 'Cómo elige')), h('p', { class: 'note' }, rulesNote(section))),
       statsTable([...KINDS.map(([id, name]) => [name, t[id]]), ['Total', all, 'total'], ...(stars ? HIGHLIGHT_KINDS.map(([id, name]) => [name, t[id], id === 'destacadas' ? 'star' : '']) : [])]),
       stars ? highlightNote(state.index, section) : null,
-      section === 'analista' ? analystLive(app) : rulesPanel(app, section),
+      section === 'especial' ? h('p', { class: 'note sel-star-note' }, 'Prueba con días pasados (14–22/12): ', h('b', {}, '110/151 (73%), ROI +16%'), '. No se suma a la tabla, que cuenta solo desde el 23/12.') : rulesPanel(app, section),
     ),
   );
   const dates = Object.keys(state.index.days || {})
@@ -337,7 +332,7 @@ export function renderSelector(root, app) {
         h(
           'div',
           { class: 'day-body' },
-          !state.dayCache.has(date) ? h('div', { class: 'note' }, 'Cargando…') : bets.length ? betGroups(bets, { stars }) : h('div', { class: 'note' }, 'No se encontró el detalle de este día.'),
+          !state.dayCache.has(date) ? h('div', { class: 'note' }, 'Cargando…') : bets.length ? betGroups(bets, { stars, especial: section === 'especial' }) : h('div', { class: 'note' }, 'No se encontró el detalle de este día.'),
         ),
       );
     }
@@ -345,33 +340,11 @@ export function renderSelector(root, app) {
   }
 }
 
-// Estado del Analista del último análisis: avance, veredictos que van saliendo, errores y
-// el botón para volver a intentar (las ya analizadas ese día no se repiten).
-function analystLive(app, { block = false } = {}) {
-  const st = app.state.analista;
-  if (!st || st.status === 'idle') return block ? h('p', { class: 'note' }, 'El Analista corre después de cada análisis.') : null;
-  const retry = st.results && st.status !== 'running' ? h('button', { class: 'btn small', onclick: () => app.runAnalista(st.results) }, 'Analizar con IA de nuevo') : null;
-  if (st.status === 'sin-clave') return h('div', { class: 'ai-live' }, h('p', { class: 'note' }, 'Falta la clave de Gemini: pégala en ⚙ Ajustes y vuelve a intentar.'), retry);
-  const head =
-    st.status === 'running'
-      ? `Analista trabajando (${st.date}): ${st.done}/${st.total}${st.match ? ` · ${st.match}` : ''}`
-      : st.status === 'error'
-        ? `El Analista falló: ${st.error}`
-        : `Analista del ${st.date}: ${st.items.length} ${st.items.length === 1 ? 'apuesta analizada' : 'apuestas analizadas'}${st.match && !st.items.length ? ` · ${st.match}` : ''}`;
-  return h(
-    'div',
-    { class: 'ai-live' },
-    h('p', { class: `note${st.status === 'error' ? ' err' : ''}` }, head),
-    st.items.length ? betGroups(st.items, { status: false }) : null,
-    st.errors?.length ? h('details', { class: 'ai-detail' }, h('summary', {}, `${st.errors.length} sin analizar`), h('ul', {}, st.errors.map((e) => h('li', {}, `${e.match}${e.label ? ` · ${e.label}` : ''}: ${e.error}`)))) : null,
-    retry,
-  );
-}
-
 // Bloque del Selector al final de la pestaña Análisis: lo que eligió en el último análisis.
 const EMPTY = {
   general: 'Ningún pick de este análisis cumple las reglas.',
   linea: 'Ninguna de las elegidas es de la mejor línea de su lado.',
+  especial: 'Ninguna apuesta de tapones, robos o tiros libres de la NBA cumple la regla en este análisis.',
   jugadores: 'Ningún pick de jugador de este análisis cumple las reglas (o su línea no es más exigente que las de su historial).',
   jugadores5: 'Ninguno de los elegidos en Jugadores cumplió en sus últimos 5 partidos.',
 };
@@ -382,14 +355,15 @@ export function selectorBlock(app) {
   const body = run.error
     ? [h('p', { class: 'note' }, `No se pudo armar el Selector: ${run.error}`)]
     : SELECTOR_SECTIONS.map(([id, name]) => {
-        if (id === 'analista') return h('div', { class: 'sel-section ai-section' }, h('h4', {}, name), analystLive(app, { block: true }));
         const bets = run[id] || [];
-        const s = selectorStats(bets);
+        const especial = id === 'especial';
+        const s = selectorStats(bets, id);
+        const count = especial ? `${plural(s.principal.n, 'principal', 'principales')} y ${s.otra.n} del mismo jugador` : `${s.elegir.n} para elegir y ${plural(s.inversa.n, 'inversa', 'inversas')}`;
         return h(
           'div',
-          { class: 'sel-section' },
-          h('h4', {}, name, h('span', { class: 'note' }, ` · ${s.elegir.n} para elegir y ${plural(s.inversa.n, 'inversa', 'inversas')}`)),
-          bets.length ? betGroups(bets, { status: false, stars: isPlayerSection(id) }) : h('p', { class: 'note' }, EMPTY[id] || 'Ningún pick de este análisis cumple las reglas.'),
+          { class: `sel-section${especial ? ' especial' : ''}` },
+          h('h4', {}, name, h('span', { class: 'note' }, ` · ${count}`)),
+          bets.length ? betGroups(bets, { status: false, stars: isPlayerSection(id), especial }) : h('p', { class: 'note' }, especial && run.especialError ? `No se pudo calcular: ${run.especialError}.` : EMPTY[id] || 'Ningún pick de este análisis cumple las reglas.'),
         );
       });
   return h(
