@@ -990,7 +990,10 @@ async function selectorScenario(browser, errors) {
   const { recentScore } = await import(pathToFileURL(path.join(ROOT, 'docs/js/selector.js')).href);
   const plBet = { key: 'OU.pl_shots#Hernán Barcos|under|2.5', eventId: 'fs:e1', sport: 'football', start: day.analyses[0].picks[0].start, match: 'Alianza Lima vs Sporting Cristal', url: null, market: 'OU.pl_shots#Hernán Barcos', sel: 'under', line: 2.5, label: 'Hernán Barcos: Menos de 2.5 remates', status: 'pending', odds: 1.9, source: 'apuestatotal', from: ['estadistico'], country: 'PERÚ', league: 'Liga 1', inv: true, invOdds: 1.85, rule: { why: 'total', s: [2, 12], ref: 2.5 }, last5: [3, 1, 4, 2, 3], recent: recentScore([3, 1, 4, 2, 3], 'over', 2.5) };
   const withPlayer = JSON.parse(repo.get(`docs/data/historial/${DAY}.json`).text);
-  withPlayer.selector.jugadores = [plBet];
+  // Otra de básquet, destacada (triples): va primero, con color y sus aciertos aparte.
+  const starBet = { ...plBet, key: 'OU.pl_3pm#Jugador NBA|under|2.5', eventId: 'fs:nba-e2e', sport: 'basketball', match: 'Lakers vs Celtics', market: 'OU.pl_3pm#Jugador NBA', label: 'Jugador NBA: Menos de 2.5 triples anotados', status: 'won', country: 'ESTADOS UNIDOS', league: 'NBA', inv: false, rule: { why: 'total', s: [9, 12], ref: 2.5 } };
+  const plainBet = { ...starBet, key: 'OU.pl_reb#Jugador NBA|under|5.5', market: 'OU.pl_reb#Jugador NBA', line: 5.5, label: 'Jugador NBA: Menos de 5.5 rebotes', status: 'lost', start: starBet.start - 3600000 };
+  withPlayer.selector.jugadores = [plBet, plainBet, starBet];
   withPlayer.selector.jugadores5 = [plBet];
   repo.set(`docs/data/historial/${DAY}.json`, { text: JSON.stringify(withPlayer), sha: 'pl1' });
   // Resultados: las inversas aciertan cuando la original pierde.
@@ -1034,6 +1037,18 @@ async function selectorScenario(browser, errors) {
     `${games.join()} · ${recentText} · ${JSON.stringify(plSummary)} · cabe: ${plFits}`,
   );
   await page.screenshot({ path: path.join(OUT, '17-celular-selector-jugadores.png'), fullPage: true });
+  await page.click('#tab-selector .sel-sections button:text-is("Jugadores")');
+  await page.waitForSelector('#tab-selector .day-body .sel-bet.star');
+  const star = await page.evaluate(() => {
+    const q = (s) => [...document.querySelectorAll(`#tab-selector ${s}`)].map((e) => e.textContent);
+    return { bets: q('.day-body .sel-bet.star b'), heads: q('.day-body .sel-part-head'), rows: q('tbody tr td:first-child'), note: q('.sel-star-note')[0], all: q('.day-body .sel-bet').length, border: getComputedStyle(document.querySelector('#tab-selector .sel-bet.star')).borderLeftWidth, fits: document.documentElement.scrollWidth <= window.innerWidth + 1 };
+  });
+  check(
+    'Selector: en Jugadores, las destacadas con color, primero y con sus aciertos aparte',
+    star.bets.join() === 'Jugador NBA: Menos de 2.5 triples anotados' && star.heads.length === 2 && /★ Destacadas1\/1/.test(star.heads[0]) && /Las demás0\/1/.test(star.heads[1]) && star.rows.slice(0, 5).join() === 'Elegir,Elegir inversa,Total,★ Destacadas,Las demás' && /desde el 23\/12/.test(star.note) && star.all === 3 && star.border === '4px' && star.fits,
+    JSON.stringify(star),
+  );
+  await page.screenshot({ path: path.join(OUT, '17c-celular-selector-destacadas.png'), fullPage: true });
   // Pestaña Selector, sección Analista (entre Por línea y Jugadores): el día con los veredictos.
   const sections = await page.$$eval('#tab-selector .sel-sections button', (els) => els.map((e) => e.textContent));
   await page.click('#tab-selector .sel-sections button:text-is("Analista")');
