@@ -121,8 +121,8 @@ export function features(state, { player, stat, line, home, away, side, start })
   return [line, e, e - line, m10 - line, m25 - line, rl * 36, rw * 36, z15, za, l1, opp?.oa ? opp.oa[KS.indexOf(stat)] : NaN, pm, min3, min10, last, sd, starter, side === 'home' ? 1 : 0, rest, n, ...use];
 }
 
-// Probabilidad de pasar la línea (Más) con los árboles de LightGBM ya compactados.
-export function treesProb(trees, x) {
+// Suma de los árboles de LightGBM ya compactados.
+export function treesRaw(trees, x) {
   let raw = 0;
   for (const t of trees) {
     let i = 0;
@@ -139,13 +139,15 @@ export function treesProb(trees, x) {
     } while (i >= 0);
     raw += t.v[-i - 1];
   }
-  return 1 / (1 + Math.exp(-raw));
+  return raw;
 }
+// Probabilidad de pasar la línea (Más).
+export const treesProb = (trees, x) => 1 / (1 + Math.exp(-treesRaw(trees, x)));
 
 const STAT_RE = /^OU\.pl_([^#]+)#(.+)$/;
 const bestPrice = (c) => Math.max(...['apuestatotal', 'betano'].map((s) => (c?.prices?.[s] > 1 ? c.prices[s] : 0)));
 const sourceOf = (c) => ((c.prices.apuestatotal || 0) >= (c.prices.betano || 0) ? 'apuestatotal' : 'betano');
-const isNba = (ev) => /^NBA\b/i.test(ev?.league || '') && !/summer|verano|pre-?temporada|preseason/i.test(ev.league);
+export const isNba = (ev) => /^NBA\b/i.test(ev?.league || '') && !/summer|verano|pre-?temporada|preseason/i.test(ev.league);
 
 // Las apuestas de la sección entre las opciones del análisis (las dos selecciones de cada
 // línea): [{ ...candidata, p, q, odds, source, main }], de mayor a menor probabilidad. main:

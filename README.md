@@ -324,6 +324,22 @@ autorizadas).
   primero, con color y ★, y con sus aciertos aparte de las demás; el total las sigue
   contando una vez. Se eligieron con los resultados hasta el 22/12/2026, así que lo que
   sirve para medirlas es la línea "desde el 23/12" (`HIGHLIGHT_STATS` en `history.js`).
+  **Calibradas NBA** (la primera sección; no usa las reglas de Core): hasta 10 apuestas
+  por día de tapones, robos, robos + tapones, pérdidas y tiros libres (intentados y
+  anotados) con cuota de Betano de 1.50 o más y probabilidad de 70 % o más, una por
+  jugador en cada partido (`analysis/calibradas.js`). Son los mercados de jugador donde
+  las cuotas de Betano más se alejan de lo que pasa; en puntos, rebotes y asistencias el
+  modelo no le gana a la casa. Va en tres pasos: los minutos de cada jugador (sus
+  partidos recientes, quién falta y quién vuelve, con el parte de lesionados de ESPN), la
+  probabilidad de cada línea con esos minutos, su ritmo y el rival, y la calibración, que
+  mezcla esa probabilidad con la de la cuota sin margen y con los minutos que la casa da
+  por hechos según sus líneas de puntos, rebotes y asistencias. Los minutos y las
+  probabilidades salen de árboles entrenados con las temporadas 2014-15 a 2025-26; los
+  pesos de la mezcla, de las líneas de Betano ya resueltas de los últimos 45 días. Prueba
+  del 14 al 23/12/2026 (5 219 líneas), eligiendo cada día con pesos ajustados sin ese
+  día: 63 de 82 (77 %; el modelo esperaba 76 %) y ROI +23 %. Son 10 días: con otros
+  partidos el acierto puede quedar entre 68 y 85 %. La tabla de la sección cuenta solo
+  las apuestas que salieron en la página.
 - **Historial**: cada análisis se guarda con sus picks y se sigue **por
   separado**: el botón *Actualizar resultados* los marca como ganados o
   perdidos (o medio ganados/perdidos en líneas asiáticas) y calcula aciertos,
@@ -512,6 +528,10 @@ las redes, *Entrenar redes*):
 - Se completan la MLB, la NBA y las ligas de ESPN con los partidos del día anterior
   (Sofascore no responde a GitHub Actions: sus ligas se siguen con el archivo de
   Flashscore).
+- **Calibradas NBA** (`docs/data/modelo/calibradas.json`,
+  `scripts/historico/calibradas.mjs`): lo que se sabe de cada jugador y equipo, los
+  pesos de la mezcla con las líneas de Betano ya resueltas y la prueba de cada día sin
+  verlo.
 - **Archivo de Flashscore con las cuotas de Apuesta Total**
   (`data/historico/flashscore/<deporte>/<año>/<mes-día>.json`,
   `scripts/historico/archivo-diario.mjs`): los partidos terminados de fútbol,
@@ -691,6 +711,9 @@ node scripts/historico/entrenar.mjs                      # entrena las 26 redes 
 node scripts/historico/archivo-diario.mjs [días]          # archivo de Flashscore con las cuotas de Apuesta Total (de la caché de la publicación)
 node scripts/historico/calibracion.mjs                   # calibra los mercados sin calibrar con el archivo (docs/data/modelo/calibracion.json)
 node scripts/historico/casas.mjs [--desde AAAA-MM-DD]   # Apuesta Total frente a Betano con los resultados del archivo (solo lee)
+node scripts/historico/calibradas.mjs                    # datos del día y pesos de Calibradas NBA (docs/data/modelo/calibradas.json)
+node scripts/historico/calibradas.mjs --matriz /tmp/cal  # una vez por temporada: variables para entrenar
+python3 scripts/historico/calibradas-entrenar.py /tmp/cal 2026  # y los árboles (docs/data/modelo/calibradas-arboles.json); 2026: última temporada que entra
 ```
 
 ## Cómo se usa
@@ -786,6 +809,7 @@ docs/                 página web (Cloudflare Workers)
     stats.js          córners, tarjetas y tiros con los promedios de cada equipo
     players.js        Más/Menos de jugador: modelo, nombres y liquidación
     networks.js       redes especializadas (una por mercado y una por estadística de jugador)
+    calibradas.js     Calibradas NBA (Selector): minutos, probabilidad y mezcla con la cuota de Betano
     records.js        registro del partido con datos de Flashscore y Sofascore
     teamstats.js      estadísticas promedio de cada equipo
   js/flashscore-link.js  partidos de Sofascore + datos de Flashscore (con la extensión)

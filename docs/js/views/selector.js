@@ -1,10 +1,12 @@
 // Pestaña "Selector" (entre Análisis e Historial) y el bloque del Selector al final de la
-// pestaña Análisis. Cinco secciones por separado (General, Por línea, Especial NBA, Jugadores y
-// Jugadores con los últimos 5 partidos), cada una con sus
-// totales (las elegidas tal cual y las inversas aparte; en Especial NBA, la
-// principal de cada jugador y las otras), las reglas que salen hoy de Core y su historial por día.
+// pestaña Análisis. Seis secciones por separado (Calibradas NBA, General, Por línea, Especial
+// NBA, Jugadores y Jugadores con los últimos 5 partidos), cada una con sus totales (las
+// elegidas tal cual y las inversas aparte; en Calibradas NBA, por probabilidad; en Especial
+// NBA, la principal de cada jugador y las otras), las reglas que salen hoy de Core (las
+// secciones con su propio modelo no las usan) y su historial por día.
 import { lineLabel, sideName } from '../core.js';
-import { HIGHLIGHT_KINDS, HIGHLIGHT_NAMES, HIGHLIGHT_SINCE, hitRate, isHighlight, isPlayerSection, roi, SELECTOR_SECTIONS, selectorKinds, selectorStats, selectorStatus, totals } from '../history.js';
+import { HIGHLIGHT_KINDS, HIGHLIGHT_NAMES, HIGHLIGHT_SINCE, hitRate, isHighlight, isModelSection, isPlayerSection, roi, SELECTOR_SECTIONS, selectorKindOf, selectorKinds, selectorStats, selectorStatus, totals } from '../history.js';
+import { CAL_MIN_ODDS, CAL_MIN_P, CAL_TOP } from '../analysis/calibradas.js';
 import { ESPECIAL_MIN_ODDS, ESPECIAL_MIN_P } from '../analysis/especial-nba.js';
 import { BOOKMAKERS } from '../analysis/picks.js';
 import { HIGH, LOW, MIN_RESOLVED, PL_HIGH, PL_LOW, playerRulesFromCore, RECENT_MIN, RECENT_WEIGHTS, rulesFromCore } from '../selector.js';
@@ -28,8 +30,15 @@ const PL_RULES = `Con Core → Jugadores, solo picks, todos los días: si un lad
 const RECENT_NOTE = ` Últimos 5: además, que haya cumplido lo que se apuesta en sus últimos 5 partidos con dato, con más peso los recientes (${RECENT_WEIGHTS.join(', ')}): al menos ${RECENT_MIN} de ${RECENT_WEIGHTS.reduce((a, b) => a + b, 0)}, que es 3/5 del peso.`;
 const ES_SHORT = `Tapones, robos, robos + tapones y tiros libres (intentados y anotados) de la NBA, cuando nuestro modelo les da ${pct(ESPECIAL_MIN_P)} o más y la cuota es de ${ESPECIAL_MIN_ODDS.toFixed(2)} o más. Es un extra: la misma apuesta puede salir también en otras secciones.`;
 const ES_RULES = 'Un modelo entrenado con 12 temporadas de la NBA calcula cada línea con lo que ya se sabe del jugador: su ritmo por minuto, sus minutos, cuántas veces se quedó en cero, si viene de titular, el descanso y lo que permite el rival. Mira todas las líneas del análisis, no solo los picks. Principal: la de mayor probabilidad de cada jugador; las otras van aparte porque suelen ganar o perder juntas. Los datos de los jugadores se actualizan cada madrugada.';
-const shortNote = (id) => (id === 'especial' ? ES_SHORT : isPlayerSection(id) ? PL_SHORT + (id === 'jugadores5' ? ' Además, sus últimos 5 partidos con más peso los recientes.' : '') : SHORT_NOTE);
-const rulesNote = (id) => (id === 'especial' ? ES_RULES : isPlayerSection(id) ? PL_RULES + RECENT_NOTE : RULES_NOTE);
+const CAL_SHORT = `Hasta ${CAL_TOP} apuestas por día de tapones, robos, robos + tapones, pérdidas y tiros libres (intentados y anotados) de la NBA, con cuota de Betano de ${CAL_MIN_ODDS.toFixed(2)} o más y probabilidad calibrada de ${pct(CAL_MIN_P)} o más. Una por jugador en cada partido. Puede repetir apuestas de Especial NBA.`;
+const CAL_RULES = `Primero calcula los minutos de cada jugador: sus partidos recientes, quién falta hoy y quién vuelve (parte de lesionados de ESPN). Con esos minutos, su ritmo y el rival, da la probabilidad de cada línea. Después la corrige con la cuota de Betano sin su margen y con los minutos que la casa da por hechos según sus líneas de puntos, rebotes y asistencias. Cuánto pesa cada parte sale de las líneas de Betano ya resueltas y se ajusta cada madrugada. Si haces otro análisis el mismo día, quedan las que ya estaban y se completa hasta ${CAL_TOP}.`;
+// Pruebas con días de antes de cada sección: no se suman a su tabla.
+const PAST_TEST = {
+  calibradas: ['Prueba con días pasados (14–23/12), cada día sin usar sus resultados: ', '63/82 (77%), ROI +23%', '. No se suma a la tabla, que cuenta solo las apuestas que salieron en la página.'],
+  especial: ['Prueba con días pasados (14–22/12): ', '110/151 (73%), ROI +16%', '. No se suma a la tabla, que cuenta solo desde el 23/12.'],
+};
+const shortNote = (id) => (id === 'calibradas' ? CAL_SHORT : id === 'especial' ? ES_SHORT : isPlayerSection(id) ? PL_SHORT + (id === 'jugadores5' ? ' Además, sus últimos 5 partidos con más peso los recientes.' : '') : SHORT_NOTE);
+const rulesNote = (id) => (id === 'calibradas' ? CAL_RULES : id === 'especial' ? ES_RULES : isPlayerSection(id) ? PL_RULES + RECENT_NOTE : RULES_NOTE);
 const fmtLine = (x) => String(x).replace('.', ',');
 
 // Etiqueta de lo que se apuesta: "Elegir" o "Elegir inversa".
@@ -63,24 +72,24 @@ function recentLine(b) {
   );
 }
 
-// Una apuesta de Especial NBA: resultado, la apuesta con su cuota y lo que le dan nuestro
-// modelo y las casas.
-function especialLine(b, { status = true } = {}) {
+// Una apuesta de una sección con su propio modelo: resultado, la apuesta con su cuota, lo que
+// le dan nuestro modelo y la casa y, en Calibradas NBA, los minutos con los que cuenta.
+function modelLine(b, { status = true } = {}) {
   return h(
     'li',
     { class: 'sel-bet' },
     h('div', { class: 'sel-main' }, status ? pill(selectorStatus(b)) : null, h('b', {}, b.label)),
     h('div', { class: 'note' }, `${b.match || ''}${b.start ? ` ${fmtTime(b.start)}` : ''} @ ${b.odds.toFixed(2)} ${BOOKMAKERS[b.source] || b.source || ''}`),
-    h('div', { class: 'sel-reason' }, h('b', { class: 'pos' }, `Nuestro modelo ${pct(b.p)}`), Number.isFinite(b.q) ? h('span', { class: 'note' }, ` · la casa ${pct(b.q)}`) : null),
+    h('div', { class: 'sel-reason' }, h('b', { class: 'pos' }, `Nuestro modelo ${pct(b.p)}`), Number.isFinite(b.q) ? h('span', { class: 'note' }, ` · la casa ${pct(b.q)}`) : null, Number.isFinite(b.min) ? h('span', { class: 'note' }, ` · jugaría ${b.min} min`) : null),
   );
 }
 
-// Primero las principales y después las otras del mismo jugador, de mayor a menor probabilidad.
-function especialList(bets, opts) {
-  const s = selectorStats(bets, 'especial');
-  return selectorKinds('especial').map(([id, name]) => {
-    const part = bets.filter((b) => Boolean(b.main) === (id === 'principal')).sort((a, b) => b.p - a.p);
-    return part.length ? h('div', { class: 'sel-part' }, h('div', { class: 'sel-part-head' }, chips(name, s[id])), h('ul', { class: 'leg-list' }, part.map((b) => especialLine(b, opts)))) : null;
+// Cada grupo de la sección (selectorKinds), de mayor a menor probabilidad.
+function modelList(bets, opts) {
+  const s = selectorStats(bets, opts.model);
+  return selectorKinds(opts.model).map(([id, name]) => {
+    const part = bets.filter((b) => selectorKindOf(b, opts.model) === id).sort((a, b) => b.p - a.p);
+    return part.length ? h('div', { class: 'sel-part' }, h('div', { class: 'sel-part-head' }, chips(name, s[id])), h('ul', { class: 'leg-list' }, part.map((b) => modelLine(b, opts)))) : null;
   });
 }
 
@@ -128,7 +137,7 @@ function betGroups(bets, opts) {
         'div',
         { class: 'sel-group' },
         h('div', { class: 'fold-sub' }, `${sportOf(g.sport).icon} ${g.league || 'Sin liga'}`, g.country ? h('span', { class: 'note' }, ` · ${g.country}`) : null),
-        opts?.especial ? especialList(g.bets, opts) : betList(g.bets, opts),
+        opts?.model ? modelList(g.bets, opts) : betList(g.bets, opts),
       ),
     );
 }
@@ -302,11 +311,11 @@ export function renderSelector(root, app) {
       'div',
       { class: 'panel' },
       h('h3', {}, `Selector: ${SELECTOR_SECTIONS.find(([id]) => id === section)?.[1] || section}`),
-      h('p', { class: 'note' }, shortNote(section), section === 'especial' ? ' A 1 u cada una.' : ' A 1 u cada una; las inversas, a la cuota del lado contrario en Apuesta Total al momento del análisis (sin ella, cuentan en los aciertos y no en la ganancia).'),
+      h('p', { class: 'note' }, shortNote(section), isModelSection(section) ? ' A 1 u cada una.' : ' A 1 u cada una; las inversas, a la cuota del lado contrario en Apuesta Total al momento del análisis (sin ella, cuentan en los aciertos y no en la ganancia).'),
       h('details', { class: 'fold sel-how' }, h('summary', {}, h('span', { class: 'fold-name' }, 'Cómo elige')), h('p', { class: 'note' }, rulesNote(section))),
       statsTable([...KINDS.map(([id, name]) => [name, t[id]]), ['Total', all, 'total'], ...(stars ? HIGHLIGHT_KINDS.map(([id, name]) => [name, t[id], id === 'destacadas' ? 'star' : '']) : [])]),
       stars ? highlightNote(state.index, section) : null,
-      section === 'especial' ? h('p', { class: 'note sel-star-note' }, 'Prueba con días pasados (14–22/12): ', h('b', {}, '110/151 (73%), ROI +16%'), '. No se suma a la tabla, que cuenta solo desde el 23/12.') : rulesPanel(app, section),
+      PAST_TEST[section] ? h('p', { class: 'note sel-star-note' }, PAST_TEST[section][0], h('b', {}, PAST_TEST[section][1]), PAST_TEST[section][2]) : rulesPanel(app, section),
     ),
   );
   const dates = Object.keys(state.index.days || {})
@@ -332,7 +341,7 @@ export function renderSelector(root, app) {
         h(
           'div',
           { class: 'day-body' },
-          !state.dayCache.has(date) ? h('div', { class: 'note' }, 'Cargando…') : bets.length ? betGroups(bets, { stars, especial: section === 'especial' }) : h('div', { class: 'note' }, 'No se encontró el detalle de este día.'),
+          !state.dayCache.has(date) ? h('div', { class: 'note' }, 'Cargando…') : bets.length ? betGroups(bets, { stars, model: isModelSection(section) ? section : null }) : h('div', { class: 'note' }, 'No se encontró el detalle de este día.'),
         ),
       );
     }
@@ -342,6 +351,7 @@ export function renderSelector(root, app) {
 
 // Bloque del Selector al final de la pestaña Análisis: lo que eligió en el último análisis.
 const EMPTY = {
+  calibradas: 'Ninguna apuesta de tapones, robos, pérdidas o tiros libres de la NBA cumple la regla en este análisis.',
   general: 'Ningún pick de este análisis cumple las reglas.',
   linea: 'Ninguna de las elegidas es de la mejor línea de su lado.',
   especial: 'Ninguna apuesta de tapones, robos o tiros libres de la NBA cumple la regla en este análisis.',
@@ -356,14 +366,15 @@ export function selectorBlock(app) {
     ? [h('p', { class: 'note' }, `No se pudo armar el Selector: ${run.error}`)]
     : SELECTOR_SECTIONS.map(([id, name]) => {
         const bets = run[id] || [];
-        const especial = id === 'especial';
+        const model = isModelSection(id) ? id : null;
         const s = selectorStats(bets, id);
-        const count = especial ? `${plural(s.principal.n, 'principal', 'principales')} y ${s.otra.n} del mismo jugador` : `${s.elegir.n} para elegir y ${plural(s.inversa.n, 'inversa', 'inversas')}`;
+        const count = id === 'calibradas' ? plural(bets.length, 'apuesta', 'apuestas') : id === 'especial' ? `${plural(s.principal.n, 'principal', 'principales')} y ${s.otra.n} del mismo jugador` : `${s.elegir.n} para elegir y ${plural(s.inversa.n, 'inversa', 'inversas')}`;
         return h(
           'div',
-          { class: `sel-section${especial ? ' especial' : ''}` },
+          { class: `sel-section${model ? ` ${model}` : ''}` },
           h('h4', {}, name, h('span', { class: 'note' }, ` · ${count}`)),
-          bets.length ? betGroups(bets, { status: false, stars: isPlayerSection(id), especial }) : h('p', { class: 'note' }, especial && run.especialError ? `No se pudo calcular: ${run.especialError}.` : EMPTY[id] || 'Ningún pick de este análisis cumple las reglas.'),
+          run.notes?.[id] ? h('p', { class: 'note' }, run.notes[id]) : null,
+          bets.length ? betGroups(bets, { status: false, stars: isPlayerSection(id), model }) : h('p', { class: 'note' }, run.errors?.[id] ? `No se pudo calcular: ${run.errors[id]}.` : EMPTY[id] || 'Ningún pick de este análisis cumple las reglas.'),
         );
       });
   return h(

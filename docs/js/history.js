@@ -25,12 +25,15 @@ import { NetworkSet, networkOf } from './analysis/networks.js';
 import { DEFAULT_SETTINGS, isPlayerMarket, LEVELS, lowOdds, MAIN_LEVELS, MARKETS, marketInfo, NO_LEVEL, setCalibration } from './analysis/picks.js';
 import { LEVELS as ERROR_LEVELS, mergeTracked, VENUE_NAMES } from './errores.js';
 import { sportOf } from './sports.js';
+import { CAL_TOP, parseInjuries } from './analysis/calibradas.js';
 import { basketballLeague, PLAYER_STATS } from './analysis/players.js';
 
 export const INDEX = 'data/historial/index.json';
 export const MODEL = 'data/modelo/redes.json';
 export const CALIBRATION_FILE = 'data/modelo/calibracion.json';
 const ESPECIAL_FILES = ['data/modelo/especial-nba.json', 'data/modelo/especial-nba-arboles.json'];
+const CALIBRADAS_FILES = ['data/modelo/calibradas.json', 'data/modelo/calibradas-arboles.json'];
+const ESPN_INJURIES = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/injuries';
 export const dayPath = (date) => `data/historial/${date}.json`;
 export const rowsPath = (month) => `data/entrenamiento/${month}.json`;
 
@@ -1328,6 +1331,7 @@ export async function updateResults({ onProgress = () => {} } = {}) {
 // lado contrario en Apuesta Total al momento del análisis (sin ella, cuenta en los
 // aciertos pero no en la ganancia).
 export const SELECTOR_SECTIONS = [
+  ['calibradas', 'Calibradas NBA'],
   ['general', 'General'],
   ['linea', 'Por línea'],
   ['especial', 'Especial NBA'],
@@ -1340,18 +1344,28 @@ export const selectorStatus = (b) => (b?.inv ? INVERSE_STATUS[b.status] || 'pend
 export const selectorBetsOf = (day) => SELECTOR_SECTIONS.flatMap(([id]) => day?.selector?.[id] || []);
 export const selectorKey = (b) => `${b.eventId}|${b.market}|${b.sel}|${b.line}`;
 
+// Secciones con su propio modelo (los demás salen de Core): guardan la probabilidad (p) y
+// la de la casa (q), y no tienen inversas.
+export const isModelSection = (id) => id === 'calibradas' || id === 'especial';
 // Grupos de cada sección: Elegir y Elegir inversa; en Especial NBA, la principal de cada
-// jugador y las otras del mismo jugador (suelen ganar o perder juntas).
+// jugador y las otras del mismo jugador (suelen ganar o perder juntas); en Calibradas NBA,
+// por probabilidad.
+export const CAL_HIGH = 0.75;
 export const selectorKinds = (section) =>
   section === 'especial'
     ? [
         ['principal', 'Principales'],
         ['otra', 'Otras del mismo jugador'],
       ]
-    : [
-        ['elegir', 'Elegir'],
-        ['inversa', 'Elegir inversa'],
-      ];
+    : section === 'calibradas'
+      ? [
+          ['alta', '75% o más'],
+          ['media', '70 a 75%'],
+        ]
+      : [
+          ['elegir', 'Elegir'],
+          ['inversa', 'Elegir inversa'],
+        ];
 
 // Destacadas del Selector de Jugadores (básquet): triples, rebotes + asistencias y puntos +
 // rebotes. Del 19/11 al 22/12 acertaron 179 de 297 (60 %, ROI +4 %) y las demás 181 de 344
@@ -1367,10 +1381,10 @@ export const HIGHLIGHT_KINDS = [
 export const isPlayerSection = (id) => id === 'jugadores' || id === 'jugadores5';
 export const isHighlight = (b) => b?.sport === 'basketball' && HIGHLIGHT_STATS.has(/^OU\.pl_([^#]+)#/.exec(b.market || '')?.[1]);
 
-const kindOf = (b, section) => (section === 'especial' ? (b.main ? 'principal' : 'otra') : b.inv ? 'inversa' : 'elegir');
+export const selectorKindOf = (b, section) => (section === 'especial' ? (b.main ? 'principal' : 'otra') : section === 'calibradas' ? (b.p >= CAL_HIGH ? 'alta' : 'media') : b.inv ? 'inversa' : 'elegir');
 
-// Resultados de una lista del Selector: { elegir, inversa } por separado (en Especial
-// NBA, { principal, otra }), a 1 u cada una.
+// Resultados de una lista del Selector: { elegir, inversa } por separado (en las secciones
+// con su propio modelo, los grupos de selectorKinds), a 1 u cada una.
 // En las secciones de jugadores, además { destacadas, demas }: las mismas apuestas
 // repartidas por estadística (isHighlight), sin sumarlas otra vez al total.
 export function selectorStats(bets = [], section = 'general') {
@@ -1388,7 +1402,7 @@ export function selectorStats(bets = [], section = 'general') {
     }
   };
   for (const b of bets) {
-    put(out[kindOf(b, section)], b);
+    put(out[selectorKindOf(b, section)], b);
     if (stars.length) put(out[isHighlight(b) ? 'destacadas' : 'demas'], b);
   }
   return out;
@@ -1406,6 +1420,8 @@ export function mergeSelector(old = {}, add = {}) {
     const mains = new Set(list.filter((b) => b.main).map(player));
     for (const b of add?.[id] || []) {
       if (have.has(selectorKey(b))) continue;
+      // Calibradas NBA: hasta CAL_TOP por día y una por jugador en cada partido.
+      if (id === 'calibradas' && (list.length >= CAL_TOP || list.some((x) => player(x) === player(b)))) continue;
       list.push(b.main && mains.has(player(b)) ? { ...b, main: false } : b);
       have.add(selectorKey(b));
     }
@@ -1577,15 +1593,25 @@ export async function loadCalibration() {
   return json;
 }
 
-// Especial NBA: los datos del día de jugadores y equipos (los escribe el flujo "Archivo
-// diario") y los árboles del modelo. Si lo publicado tiene más de un día, se lee el repositorio.
-export async function loadEspecial(now = Date.now()) {
+// Datos del día de jugadores y equipos (los escribe el flujo "Archivo diario") y árboles de
+// un modelo. Si lo publicado tiene más de un día, se lee el repositorio.
+async function loadTrees(files, now) {
   const read = (path) => store.read(path).catch(() => null);
-  const [published, trees] = await Promise.all(ESPECIAL_FILES.map((path) => store.readPublished(path)));
+  const [published, trees] = await Promise.all(files.map((path) => store.readPublished(path)));
   const old = !published || now - Date.parse(published.generado) > 26 * 36e5;
-  const fresh = old ? await read(ESPECIAL_FILES[0]) : null;
+  const fresh = old ? await read(files[0]) : null;
   const state = Date.parse(fresh?.generado) > (Date.parse(published?.generado) || 0) ? fresh : published;
-  return { state, model: trees ?? (await read(ESPECIAL_FILES[1])) };
+  return { state, model: trees ?? (await read(files[1])) };
+}
+export const loadEspecial = (now = Date.now()) => loadTrees(ESPECIAL_FILES, now);
+
+// Calibradas NBA: lo mismo y el parte de lesionados de ESPN de ahora (null si no se pudo leer).
+export async function loadCalibradas(now = Date.now()) {
+  const injuries = fetch(ESPN_INJURIES, { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(10000) })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((json) => (json?.injuries?.length ? parseInjuries(json) : null))
+    .catch(() => null);
+  return { ...(await loadTrees(CALIBRADAS_FILES, now)), injuries: await injuries };
 }
 
 // ---- Subir lo guardado en el navegador a GitHub ----
