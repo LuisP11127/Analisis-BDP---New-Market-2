@@ -12,6 +12,7 @@ on:
       - tests/**
       - extension/sources/**
       - scripts/collect-data.mjs
+      - reloj/**
 
 permissions:
   contents: read

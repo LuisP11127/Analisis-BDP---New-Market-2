@@ -1,0 +1,12 @@
+// Reloj de los proyectos de análisis (reloj.js). Se sube aparte de la página:
+//   npx wrangler deploy -c reloj/wrangler.jsonc
+// El secreto GITHUB_TOKEN se guarda en Cloudflare y no cambia al subirlo (ver README, «Reloj»).
+{
+  "name": "reloj-analisis-bdp",
+  "main": "reloj.js",
+  "compatibility_date": "2026-10-01",
+  // La dirección muestra el horario y si la clave funciona; no lanza nada.
+  "workers_dev": true,
+  "preview_urls": false,
+  "triggers": { "crons": ["0,30,41 0,3,6,8,9,12,15,18,21 * * *"] }
+}
