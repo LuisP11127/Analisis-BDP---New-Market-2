@@ -7,6 +7,9 @@ name: Archivo diario
 # Apuesta Total antes de cada uno (de la caché de la publicación de cada hora) y sus
 # estadísticas (scripts/historico/archivo-diario.mjs); después calibra los mercados sin
 # calibrar con ese archivo (scripts/historico/calibracion.mjs).
+# Lo lanza a las 3:41 de Lima el reloj de Cloudflare (reloj/). El horario de GitHub,
+# que se atrasa varias horas, queda de respaldo: esa segunda corrida solo completa lo
+# que faltaba.
 on:
   schedule:
     - cron: '41 8 * * *'

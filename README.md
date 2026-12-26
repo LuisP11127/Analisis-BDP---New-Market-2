@@ -531,8 +531,8 @@ las redes, *Entrenar redes*):
 - **Calibradas NBA** (`docs/data/modelo/calibradas.json`,
   `scripts/historico/calibradas.mjs`): lo que se sabe de cada jugador y equipo, los
   pesos de la mezcla con las líneas de Betano ya resueltas y la prueba de cada día sin
-  verlo. El workflow **Página** los vuelve a calcular en cada publicación, sin guardarlos,
-  para que el análisis de la mañana ya cuente los partidos de la noche anterior.
+  verlo. El workflow **Página** los vuelve a calcular en cada publicación, sin guardarlos:
+  desde la 1:30 el análisis ya cuenta los partidos de esa noche.
 - **Archivo de Flashscore con las cuotas de Apuesta Total**
   (`data/historico/flashscore/<deporte>/<año>/<mes-día>.json`,
   `scripts/historico/archivo-diario.mjs`): los partidos terminados de fútbol,
@@ -773,8 +773,8 @@ personas autorizadas. El workflow **Página** (`.github/workflows/pagina.yml`)
 copia `docs/`, le suma los datos automáticos y la sube con Wrangler
 (`wrangler.jsonc`) cada 3 horas y cada vez que cambia la página en `main`. Es cada
 3 horas y no cada hora porque en un repositorio privado GitHub Actions da 2000
-minutos al mes y cada publicación tarda unos 5; además, GitHub a veces atrasa o
-se salta corridas programadas. Para publicar en el momento: **Actions → Página →
+minutos al mes y cada publicación tarda unos 5. La lanza el **reloj** (ver abajo),
+porque GitHub atrasa o se salta corridas programadas. Para publicar en el momento: **Actions → Página →
 Run workflow**. Si Flashscore devuelve muchos menos partidos que la corrida
 anterior (bloqueo, firma o formato nuevos) o falla con algún deporte de hoy o
 mañana (aun después de un segundo intento), no se publica: queda la página
@@ -795,6 +795,28 @@ Configuración (una vez):
    en **Workers & Pages → analisis-bdp → Access → Protect this Worker behind
    Access**, elige **All traffic** y la política **Cloudflare account** (solo los
    miembros de la cuenta).
+
+### Reloj
+
+GitHub atrasa horas los workflows programados, pero los que se lanzan a mano empiezan en
+segundos. El Worker de Cloudflare `reloj-analisis-bdp` (`reloj/reloj.js`) los lanza a su
+hora de Lima:
+
+| Workflow | Horas |
+|---|---|
+| **Archivo diario** | 3:41 |
+| **Página** | cada 3 horas, desde la 1:30 |
+| **Página** del repositorio Analisis-BDP | cada 3 horas, desde la 1:00 |
+
+El horario de cada workflow en GitHub queda de respaldo. Usa una sola regla de horario: el
+plan gratuito de Cloudflare permite 5 por cuenta, así que si agregas una hora que la regla no
+cubre hay que cambiarla en `reloj/wrangler.jsonc`. No se sube con la página:
+`npx wrangler deploy -c reloj/wrangler.jsonc`.
+
+Necesita el secreto `GITHUB_TOKEN` en ese Worker (**Settings → Variables and Secrets**): una
+clave *fine-grained* de GitHub con acceso a los dos repositorios y el permiso **Actions: Read
+and write**. `reloj-analisis-bdp.marcaoficialf.workers.dev` muestra el horario y si la clave
+puede lanzar cada workflow; abrirla no lanza nada.
 
 ## Estructura
 
@@ -828,6 +850,7 @@ scripts/              recolección de datos y prueba de las fuentes (GitHub Acti
   historico/          descarga de partidos históricos, archivo diario, reproducción, ajustes y entrenamiento
 tests/                pruebas unitarias y de punta a punta
 wrangler.jsonc        publicación en Cloudflare Workers (workflow Página)
+reloj/                Worker que lanza los workflows a su hora
 ```
 
 ## Pruebas

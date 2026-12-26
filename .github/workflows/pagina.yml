@@ -3,9 +3,10 @@ name: Página
 # Publica la página (docs/ → Cloudflare Workers, ver wrangler.jsonc) con los datos
 # automáticos al día: partidos y resultados de Flashscore, cuotas de Apuesta Total y
 # xG de Understat (scripts/collect-data.mjs → data/fuente/). Corre cada 3 horas (en
-# un repositorio privado los minutos de GitHub Actions son limitados; GitHub a veces
-# atrasa o se salta corridas programadas) para que la página funcione en el celular y
-# en la PC sin la extensión.
+# un repositorio privado los minutos de GitHub Actions son limitados) para que la página
+# funcione en el celular y en la PC sin la extensión. La lanza a su hora el reloj de
+# Cloudflare (reloj/); el horario de GitHub, que se atrasa y se salta corridas, queda de
+# respaldo.
 # Solo despliega si están el secreto CLOUDFLARE_API_TOKEN y la variable
 # CLOUDFLARE_ACCOUNT_ID (Settings → Secrets and variables → Actions; ver README).
 on:
@@ -50,9 +51,9 @@ jobs:
           key: datos-${{ github.run_id }}
           restore-keys: datos-
 
-      # Calibradas NBA (Selector) con los partidos terminados hasta ahora: el Archivo diario
-      # suele correr después del análisis de la mañana. Solo para esta publicación (no se
-      # guarda en el repositorio); si falla, sale lo último guardado.
+      # Calibradas NBA (Selector) con los partidos terminados hasta ahora: la publicación de
+      # la 1:30 ya cuenta la noche de la NBA, antes del Archivo diario. Solo para esta
+      # publicación (no se guarda en el repositorio); si falla, sale lo último guardado.
       - name: Datos de Calibradas NBA
         continue-on-error: true
         timeout-minutes: 3
