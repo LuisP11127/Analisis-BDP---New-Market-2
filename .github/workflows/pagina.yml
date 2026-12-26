@@ -5,7 +5,8 @@ name: Página
 # xG de Understat (scripts/collect-data.mjs → data/fuente/). Corre cada 8 horas (3:30,
 # 11:30 y 19:30 de Lima, como Analisis-BDP) para que la página funcione en el celular y
 # en la PC sin la extensión. La lanza a su hora el reloj de Cloudflare (reloj/); el
-# horario de GitHub, que se atrasa horas, queda de respaldo (ver «toca»).
+# horario de GitHub, que se atrasa horas, queda de respaldo (ver «toca»). Un cambio en la
+# página se publica con los datos de la última recolección (scripts/datos-recientes.mjs).
 # Solo despliega si están el secreto CLOUDFLARE_API_TOKEN y la variable
 # CLOUDFLARE_ACCOUNT_ID (Settings → Secrets and variables → Actions; ver README).
 on:
@@ -20,7 +21,7 @@ on:
       - .github/workflows/pagina.yml
       - wrangler.jsonc
   schedule:
-    - cron: "30 0,8,16 * * *" # UTC
+    - cron: "30 20 * * *" # UTC: 15:30 en Lima, entre dos publicaciones del reloj
   workflow_dispatch:
 
 permissions:
@@ -28,8 +29,9 @@ permissions:
 
 concurrency:
   group: pages
-  # El respaldo espera a que termine la publicación en curso; las demás la reemplazan.
-  cancel-in-progress: ${{ github.event_name != 'schedule' }}
+  # La del reloj (o a mano) reemplaza a la que esté en curso, porque vuelve a recolectar. Un
+  # cambio en la página y el respaldo esperan: si cortaran la del reloj, sus datos se perderían.
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
 
 jobs:
   # Solo para el horario de GitHub: publica si en 8 horas no publicaron ni el reloj ni un
@@ -68,13 +70,6 @@ jobs:
         with:
           node-version: 22
 
-      # Caché de la recolección (partidos terminados, que no cambian): tarda menos.
-      - uses: actions/cache@v4
-        with:
-          path: .cache
-          key: datos-${{ github.run_id }}
-          restore-keys: datos-
-
       # Calibradas NBA (Selector) con los partidos terminados hasta ahora: la publicación de
       # las 3:30 cuenta la noche de la NBA aunque falle el Archivo diario. Solo para esta
       # publicación (no se guarda en el repositorio); si falla, sale lo último guardado.
@@ -97,10 +92,37 @@ jobs:
           grep -q "js/app.js?v=$v" site/index.html
           if grep -rnE "(from|import) '\.\.?/[^']+\.js'" site/js; then echo "::error::Hay importes sin versión"; exit 1; fi
 
-      - name: Recolectar datos
+      # Un cambio en la página no vuelve a bajar los datos si los últimos tienen menos de 6
+      # horas y la recolección no cambió.
+      - name: Datos de la última recolección
+        if: github.event_name == 'push'
+        uses: actions/cache/restore@v4
+        with:
+          path: .publicado
+          key: publicado-
+          restore-keys: publicado-
+      - name: Usar los datos de la última recolección
+        id: recientes
+        if: github.event_name == 'push'
         run: |
+          if node scripts/datos-recientes.mjs usar site; then echo "listos=true" >> "$GITHUB_OUTPUT"; fi
+
+      # Caché de la recolección (partidos terminados, que no cambian): tarda menos.
+      - name: Caché de la recolección
+        if: steps.recientes.outputs.listos != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache
+          key: datos-${{ github.run_id }}
+          restore-keys: datos-
+
+      - name: Recolectar datos
+        if: steps.recientes.outputs.listos != 'true'
+        run: |
+          rm -rf site/data/fuente
           node scripts/collect-data.mjs site
           du -sh site/data/fuente
+          node scripts/datos-recientes.mjs guardar site || echo "::warning::No se guardaron los datos para la próxima publicación"
 
       # Sube site/ (wrangler.jsonc); solo manda los archivos que cambiaron.
       - name: Publicar en Cloudflare
@@ -109,3 +131,16 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           WRANGLER_SEND_METRICS: 'false'
         run: npx --yes wrangler@4.148.0 deploy
+
+      - name: Guardar la caché de la recolección
+        if: steps.recientes.outputs.listos != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .cache
+          key: datos-${{ github.run_id }}
+      - name: Guardar los datos publicados
+        if: steps.recientes.outputs.listos != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .publicado
+          key: publicado-${{ github.run_id }}
