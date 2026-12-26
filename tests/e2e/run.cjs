@@ -177,6 +177,12 @@ async function fixtures() {
   return { DAY, files };
 }
 
+// Parte de lesionados de ESPN (lo lee Calibradas NBA cuando hay partidos de la NBA).
+const espnMock = (context) =>
+  context.route('https://site.api.espn.com/**', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ injuries: [{ injuries: [{ status: 'Out', date: `${DAY}T12:00Z`, athlete: { links: [{ href: 'https://www.espn.com/nba/player/_/id/1/prueba' }] }, details: { fantasyStatus: { description: 'OUT' } } }] }] }) }),
+  );
+
 // API de contenidos de GitHub en memoria.
 const BIG_FILE = 3000; // en la prueba, los archivos de más de 3 KB se tratan como los de más de 1 MB
 function githubMock(context) {
@@ -234,6 +240,7 @@ const BUILD_FOLDS = () => new MutationObserver(() => document.querySelectorAll('
 async function withoutExtension(browser, errors) {
   const { DAY, files } = await fixtures();
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'es-PE', timezoneId: 'America/Lima', isMobile: true, hasTouch: true });
+  await espnMock(context);
   await context.clock.install({ time: NOW });
   await context.addInitScript(LOW_THRESHOLDS);
   await context.addInitScript(BUILD_FOLDS);
@@ -917,10 +924,16 @@ async function selectorScenario(browser, errors) {
   // Especial NBA es un extra: sin partidos de la NBA queda vacía y no toca a las otras.
   const esBlock = (await page.textContent('#tab-analisis .sel-section.especial')).replace(/\s+/g, ' ');
   check('Especial NBA: sin partidos de la NBA no elige nada ni da error, y no hay rastro de la IA', /Ninguna apuesta de tapones/.test(esBlock) && !day.selector.especial && !(await page.$('input[name="geminiKey"]')), esBlock);
+  const calBlock = (await page.textContent('#tab-analisis .sel-section.calibradas')).replace(/\s+/g, ' ');
+  check('Calibradas NBA: sin partidos de la NBA queda vacía, sin error', /Ninguna apuesta de tapones/.test(calBlock) && !/No se pudo/.test(calBlock) && !day.selector.calibradas, calBlock);
   await page.locator('#tab-analisis .selector-block').screenshot({ path: path.join(OUT, '14-celular-selector-analisis.png') });
   // Pestaña Selector: el día con sus apuestas, las reglas de hoy y sin desplazamiento horizontal.
   const tabs = await page.$$eval('.tabs button', (els) => els.map((e) => e.dataset.tab));
   await page.click('.tabs button[data-tab="selector"]');
+  await page.waitForSelector('#tab-selector .sel-sections');
+  const firstSection = await page.textContent('#tab-selector .sel-sections button.active');
+  check('Selector: abre en Calibradas NBA', firstSection === 'Calibradas NBA' && (await page.$$('#tab-selector .day-head')).length === 0, firstSection);
+  await page.click('#tab-selector .sel-sections button:has-text("General")');
   await page.waitForSelector('#tab-selector .day-head');
   await page.click('#tab-selector .day-head');
   await page.waitForSelector('#tab-selector .day-body li');
@@ -949,6 +962,12 @@ async function selectorScenario(browser, errors) {
   withPlayer.selector.especial = [
     { ...esBase, key: 'OU.pl_sb#Jugador NBA|under|1.5', market: 'OU.pl_sb#Jugador NBA', line: 1.5, label: 'Jugador NBA: Menos de 1.5 robos + tapones', status: 'lost', odds: 1.6, p: 0.71, q: 0.58, main: false },
     { ...esBase, key: 'OU.pl_blk#Jugador NBA|under|0.5', market: 'OU.pl_blk#Jugador NBA', line: 0.5, label: 'Jugador NBA: Menos de 0.5 tapones', status: 'won', odds: 1.52, p: 0.78, q: 0.61, main: true },
+  ];
+  // Calibradas NBA: una de cada grupo (75 % o más y 70 a 75 %).
+  const { main: _main, ...calBase } = withPlayer.selector.especial[1];
+  withPlayer.selector.calibradas = [
+    { ...calBase, key: 'OU.pl_tov#Otro NBA|under|2.5', market: 'OU.pl_tov#Otro NBA', line: 2.5, label: 'Otro NBA: Menos de 2.5 pérdidas', status: 'lost', odds: 1.55, p: 0.72, q: 0.6, min: 17 },
+    { ...calBase, status: 'won', p: 0.79, min: 24 },
   ];
   repo.set(`docs/data/historial/${DAY}.json`, { text: JSON.stringify(withPlayer), sha: 'pl1' });
   // Resultados: las inversas aciertan cuando la original pierde.
@@ -1013,11 +1032,24 @@ async function selectorScenario(browser, errors) {
     return { bets: q('.day-body .sel-bet'), heads: q('.day-body .sel-part-head'), rows: q('tbody tr'), note: q('.sel-star-note')[0], fits: document.documentElement.scrollWidth <= window.innerWidth + 1 };
   });
   check(
-    'Especial NBA: tercera sección del Selector, con las principales, las otras del mismo jugador y sus aciertos',
-    sections.join() === 'General,Por línea,Especial NBA,Jugadores,Jugadores (últimos 5)' && es.bets.length === 2 && /Ganada.*Menos de 0.5 tapones.*Nuestro modelo 78%.*la casa 61%/.test(es.bets[0]) && /Perdida.*robos \+ tapones/.test(es.bets[1]) && /Principales1\/1/.test(es.heads[0]) && /Otras del mismo jugador0\/1/.test(es.heads[1]) && es.rows.length === 3 && /110\/151/.test(es.note) && es.fits,
+    'Especial NBA: con las principales, las otras del mismo jugador y sus aciertos',
+    sections.join() === 'Calibradas NBA,General,Por línea,Especial NBA,Jugadores,Jugadores (últimos 5)' && es.bets.length === 2 && /Ganada.*Menos de 0.5 tapones.*Nuestro modelo 78%.*la casa 61%/.test(es.bets[0]) && /Perdida.*robos \+ tapones/.test(es.bets[1]) && /Principales1\/1/.test(es.heads[0]) && /Otras del mismo jugador0\/1/.test(es.heads[1]) && es.rows.length === 3 && /110\/151/.test(es.note) && es.fits,
     JSON.stringify(es),
   );
   await page.screenshot({ path: path.join(OUT, '17b-celular-selector-especial.png'), fullPage: true });
+  // Calibradas NBA: por probabilidad, con lo que da la casa y los minutos con los que cuenta.
+  await page.click('#tab-selector .sel-sections button:text-is("Calibradas NBA")');
+  await page.waitForSelector('#tab-selector .day-body .sel-bet');
+  const cal = await page.evaluate(() => {
+    const q = (s) => [...document.querySelectorAll(`#tab-selector ${s}`)].map((e) => e.textContent.replace(/\s+/g, ' '));
+    return { bets: q('.day-body .sel-bet'), heads: q('.day-body .sel-part-head'), rows: q('tbody tr'), note: q('.sel-star-note')[0], rules: q('.sel-rules').length, fits: document.documentElement.scrollWidth <= window.innerWidth + 1 };
+  });
+  check(
+    'Calibradas NBA: primera sección, por probabilidad, con los minutos esperados y sin las reglas de Core',
+    cal.bets.length === 2 && /Ganada.*Menos de 0.5 tapones.*Nuestro modelo 79%.*la casa 61%.*jugaría 24 min/.test(cal.bets[0]) && /Perdida.*pérdidas/.test(cal.bets[1]) && /75% o más1\/1/.test(cal.heads[0]) && /70 a 75%0\/1/.test(cal.heads[1]) && cal.rows.length === 3 && /63\/82/.test(cal.note) && cal.rules === 0 && cal.fits,
+    JSON.stringify(cal),
+  );
+  await page.screenshot({ path: path.join(OUT, '17d-celular-selector-calibradas.png'), fullPage: true });
   await context.close();
 }
 
@@ -1128,6 +1160,7 @@ async function betanoTabs(browser) {
 // La página con la extensión simulada (PC), y al final en el celular.
 async function mainScenario(browser, errors) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'es-PE', timezoneId: 'America/Lima' });
+  await espnMock(context);
   await context.clock.install({ time: NOW });
   await context.addInitScript(LOW_THRESHOLDS);
   await context.addInitScript(BUILD_FOLDS);

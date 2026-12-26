@@ -55,6 +55,17 @@ jobs:
       - name: Guardar datos de Especial NBA
         run: scripts/historico/guardar.sh "Datos diarios de Especial NBA" docs/data/modelo/especial-nba.json
 
+      # Calibradas NBA (Selector): jugadores y equipos de hoy, y los pesos con las líneas de
+      # Betano ya resueltas del historial. Si falla, lo demás sigue; la sección avisa cuando
+      # sus datos tienen más de 3 días.
+      - name: Datos de Calibradas NBA
+        id: calibradas
+        continue-on-error: true
+        run: node scripts/historico/calibradas.mjs
+      - name: Guardar datos de Calibradas NBA
+        if: steps.calibradas.outcome == 'success'
+        run: scripts/historico/guardar.sh "Datos diarios de Calibradas NBA" docs/data/modelo/calibradas.json
+
       - name: Partidos de Flashscore con cuotas de Apuesta Total
         run: node scripts/historico/archivo-diario.mjs
       - name: Guardar archivo

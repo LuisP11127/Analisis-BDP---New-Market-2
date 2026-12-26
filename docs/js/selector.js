@@ -14,7 +14,8 @@
 // hay línea y la apuesta queda solo en General.
 // Los % se comparan redondeados como se ven en Core (2/3 = 67%).
 import { byLeague, byLine, byType, coreBets, corePlayerBets, coreStats, hitOf, resolvedOf, SIDE_PAIRS, sideName } from './core.js';
-import { especialPicks } from './analysis/especial-nba.js';
+import { calibradasPicks } from './analysis/calibradas.js';
+import { especialPicks, isNba } from './analysis/especial-nba.js';
 import { compactAnalysis, coreLeagueOf, countsInStats, marketTypeOf, playerOf, storedLeg } from './history.js';
 
 export const MIN_RESOLVED = 10;
@@ -175,19 +176,28 @@ export function selectBets(results, rules, plRules = []) {
 // también en otras secciones, y no cambia los picks ni sus niveles. load: lee los datos del
 // modelo, solo si hay partidos de la NBA.
 export async function especialBets(results, load, { now = Date.now() } = {}) {
-  const r = results.find((x) => x?.candidates?.length);
-  if (!r || !Object.values(r.events || {}).some((ev) => /^NBA\b/i.test(ev?.league || ''))) return [];
+  const r = nbaResult(results);
+  if (!r) return [];
   const { state, model } = await load();
-  return especialPicks(r.candidates, r.events, state, model, { now }).map(({ c, p, q, odds, source, main }) => ({
-    ...storedLeg(c, r.events),
-    ...coreLeagueOf(r.events[c.eventId]),
-    p,
-    q,
-    odds,
-    source,
-    main,
-    run: r.run || r.created,
-  }));
+  return especialPicks(r.candidates, r.events, state, model, { now }).map(({ c, main, ...b }) => ({ ...modelBet(c, b, r), main }));
+}
+
+// El análisis con sus opciones, si trae partidos de la NBA.
+const nbaResult = (results) => results.find((x) => x?.candidates?.length && Object.values(x.events || {}).some(isNba));
+// Lo que se guarda de una apuesta elegida por un modelo: p, la suya; q, la de la casa.
+const modelBet = (c, { p, q, odds, source, ...rest }, r) => ({ ...storedLeg(c, r.events), ...coreLeagueOf(r.events[c.eventId]), p, q, odds, source, ...rest, run: r.run || r.created });
+
+// ---- Calibradas NBA ----
+//
+// Las mejores del día en tapones, robos, pérdidas y tiros libres de la NBA con cuota de
+// Betano (analysis/calibradas.js). También aparte: puede repetir apuestas de otras
+// secciones. load: lee los datos del modelo y el parte de lesionados.
+export async function calibradasBets(results, load, { now = Date.now() } = {}) {
+  const r = nbaResult(results);
+  if (!r) return { bets: [] };
+  const { state, model, injuries } = await load();
+  const bets = calibradasPicks(r.candidates, r.events, state, model, { now, injuries: injuries || {} }).map(({ c, ...b }) => modelBet(c, b, r));
+  return { bets, note: injuries ? null : 'No se pudo leer el parte de lesionados de ESPN: las bajas de última hora no están descontadas.' };
 }
 
 // ---- Jugadores ----

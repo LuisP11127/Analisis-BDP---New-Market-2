@@ -97,8 +97,8 @@ const app = {
     errores: { n: 10, venue: 'all', level: 'media' },
     // Pestaña Core: sección, división de cada sección, día y deporte; days: listas de Core por fecha.
     core: { section: 'global', div: { global: 'mercado', errores: 'liga', valor: 'liga', pct: 'general', jugadores: 'mercado' }, plOrigin: 'picks', plSort: 'n', plQuery: '', plTeam: '', plShown: 8, method: 'ambos', bins: 'grupo', date: 'todos', sport: 'todos', split: [], splitAll: false, days: null, loading: false, progress: '' },
-    // Pestaña Selector: sección (General o Por línea) y días abiertos; run: lo que eligió en el último análisis.
-    selector: { section: 'general', open: new Set(), run: null },
+    // Pestaña Selector: sección (SELECTOR_SECTIONS) y días abiertos; run: lo que eligió en el último análisis.
+    selector: { section: 'calibradas', open: new Set(), run: null },
     randomN: LS.get('bdp:random-n', 5), // cuántas apuestas sortea Random Bets (Historial)
     settings: savedSettings(),
   },
@@ -545,12 +545,16 @@ app.selectorFor = async (results) => {
   const rules = selector.rulesFromCore(app.state.core.days || {});
   const plRules = selector.playerRulesFromCore(app.state.core.days || {});
   const run = { date: results[0]?.date, created: results[0]?.created, rules: rules.length, plRules: plRules.length, ...selector.selectBets(results, rules, plRules) };
-  // Especial NBA: un extra con su propio modelo. Si falla, lo demás del Selector sigue igual.
-  try {
-    run.especial = await selector.especialBets(results, history.loadEspecial);
-  } catch (e) {
-    Object.assign(run, { especial: [], especialError: e.message });
-  }
+  // Especial NBA y Calibradas NBA: extras con su propio modelo. Si uno falla, lo demás del
+  // Selector sigue igual y su sección dice por qué.
+  run.errors = {};
+  run.notes = {};
+  const [especial, cal] = await Promise.all([
+    selector.especialBets(results, history.loadEspecial).catch((e) => ((run.errors.especial = e.message), [])),
+    selector.calibradasBets(results, history.loadCalibradas).catch((e) => ((run.errors.calibradas = e.message), { bets: [] })),
+  ]);
+  Object.assign(run, { especial, calibradas: cal.bets });
+  if (cal.note) run.notes.calibradas = cal.note;
   return run;
 };
 
