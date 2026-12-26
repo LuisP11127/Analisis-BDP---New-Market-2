@@ -5,3 +5,4 @@ site/
 tests/e2e/capturas/
 .cloudflare/
 .wrangler/
+.publicado/

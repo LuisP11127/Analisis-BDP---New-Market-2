@@ -522,8 +522,8 @@ sirven para la historia de cada equipo (forma, enfrentamientos directos) y para
 la prueba retrospectiva.
 
 **Cada día** (flujo *Archivo diario*, `.github/workflows/archivo.yml`, a las 03:00
-de Lima; si termina bien, los lunes, miércoles y viernes empieza el entrenamiento de
-las redes, *Entrenar redes*):
+de Lima; si todo sale bien, los lunes, miércoles y viernes termina entrenando las
+redes; a mano, con el flujo *Entrenar redes*):
 
 - Se completan la MLB, la NBA y las ligas de ESPN con los partidos del día anterior
   (Sofascore no responde a GitHub Actions: sus ligas se siguen con el archivo de
@@ -772,8 +772,9 @@ el plan gratuito) y queda detrás de **Cloudflare Access**: solo entran las
 personas autorizadas. El workflow **Página** (`.github/workflows/pagina.yml`)
 copia `docs/`, le suma los datos automáticos y la sube con Wrangler
 (`wrangler.jsonc`) cada 8 horas (3:30, 11:30 y 19:30 de Lima, las mismas de
-Analisis-BDP) y cada vez que cambia la página en `main`. La lanza el **reloj** (ver
-abajo), porque GitHub atrasa las corridas programadas. Para publicar en el momento:
+Analisis-BDP) y cada vez que cambia la página en `main`; en ese caso, con los datos de la
+última recolección si tienen menos de 6 horas (`scripts/datos-recientes.mjs`). La lanza el
+**reloj** (ver abajo), porque GitHub atrasa las corridas programadas. Para publicar en el momento:
 **Actions → Página → Run workflow**. Si Flashscore devuelve muchos menos partidos que la corrida
 anterior (bloqueo, firma o formato nuevos) o falla con algún deporte de hoy o
 mañana (aun después de un segundo intento), no se publica: queda la página
@@ -807,8 +808,9 @@ hora de Lima:
 | **Página** | 3:30, 11:30 y 19:30 |
 | **Página** del repositorio Analisis-BDP | 3:30, 11:30 y 19:30 |
 
-El horario de cada workflow en GitHub queda de respaldo; el de **Página** solo publica si
-pasaron 8 horas sin que publicaran ni el reloj ni un cambio en la página. Usa una sola regla de horario: el
+El horario de cada workflow en GitHub queda de respaldo, una vez al día: el de **Página**
+solo publica si pasaron 8 horas sin que publicaran ni el reloj ni un cambio en la página, y
+el del **Archivo diario** solo corre si no se hizo en las últimas 20. Usa una sola regla de horario: el
 plan gratuito de Cloudflare permite 5 por cuenta, así que si agregas una hora que la regla no
 cubre hay que cambiarla en `reloj/wrangler.jsonc`. No se sube con la página:
 `npx wrangler deploy -c reloj/wrangler.jsonc`.
