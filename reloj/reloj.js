@@ -3,7 +3,7 @@
 // («workflow_dispatch») arrancan en segundos. Este Worker lanza cada workflow a su hora; el horario que cada uno tiene
 // en GitHub queda de respaldo.
 // Usa un solo Cron Trigger, porque el plan gratuito de Cloudflare permite 5 por cuenta:
-// 0,30,41 0,3,6,8,9,12,15,18,21 * * * (UTC). Se activa a todas las horas de la tabla y en cada una lanza lo que toca.
+// 0,30 0,8,16 * * * (UTC). Se activa a todas las horas de la tabla y en cada una lanza lo que toca.
 // Si agregas una hora que la regla no cubre, hay que cambiar también la regla.
 // Necesita el secreto GITHUB_TOKEN: una clave fine-grained de GitHub con acceso a los dos repositorios y el permiso
 // Actions: Read and write.
@@ -11,11 +11,12 @@ const NOMBRE = "reloj-analisis-bdp";
 
 // Horas de Lima (UTC-5 todo el año).
 const TAREAS = [
-  { repo: "LuisP11127/Analisis-BDP---New-Market-2", workflow: "archivo.yml", horas: ["03:41"] },
-  // Cada 3 horas. La de la 1:30 ya encuentra terminada la noche de la NBA; la de las 4:30, el archivo diario.
-  { repo: "LuisP11127/Analisis-BDP---New-Market-2", workflow: "pagina.yml", horas: ["01:30", "04:30", "07:30", "10:30", "13:30", "16:30", "19:30", "22:30"] },
-  // Cada 3 horas, media hora antes que New Market 2: los dos leen las mismas fuentes.
-  { repo: "LuisP11127/Analisis-BDP", workflow: "pagina.yml", horas: ["01:00", "04:00", "07:00", "10:00", "13:00", "16:00", "19:00", "22:00"] },
+  // Media hora antes de la página, que así ya sale con el archivo del día y las redes recién entrenadas (entre los dos
+  // tardan unos 10 minutos).
+  { repo: "LuisP11127/Analisis-BDP---New-Market-2", workflow: "archivo.yml", horas: ["03:00"] },
+  // Las dos páginas, cada 8 horas y a la misma hora.
+  { repo: "LuisP11127/Analisis-BDP---New-Market-2", workflow: "pagina.yml", horas: ["03:30", "11:30", "19:30"] },
+  { repo: "LuisP11127/Analisis-BDP", workflow: "pagina.yml", horas: ["03:30", "11:30", "19:30"] },
 ];
 
 const RAMA = "main";

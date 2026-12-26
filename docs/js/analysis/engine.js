@@ -3,7 +3,7 @@
 //     cuotas de referencia, vía la extensión) o de los datos automáticos que
 //     publica GitHub Actions (partidos "fs:" de Flashscore: últimos partidos y H2H).
 //  2) Cuotas de Apuesta Total y Betano (emparejando cada partido). Sin la
-//     extensión se usan las cuotas de Apuesta Total publicadas cada 3 horas.
+//     extensión se usan las cuotas de Apuesta Total publicadas cada 8 horas.
 //  3) xG de Understat (fútbol, 5 grandes ligas).
 //  4) Solo los mercados de picks.MARKETS y, en cada casa, su línea .5 más
 //     pareja (la de menos diferencia entre sus dos cuotas).

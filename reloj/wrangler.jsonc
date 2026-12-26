@@ -8,5 +8,5 @@
   // La dirección muestra el horario y si la clave funciona; no lanza nada.
   "workers_dev": true,
   "preview_urls": false,
-  "triggers": { "crons": ["0,30,41 0,3,6,8,9,12,15,18,21 * * *"] }
+  "triggers": { "crons": ["0,30 0,8,16 * * *"] }
 }

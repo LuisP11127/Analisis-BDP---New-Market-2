@@ -4,12 +4,12 @@ name: Archivo diario
 # de las redes): completa los
 # históricos (MLB, NBA y las ligas de ESPN) y guarda en data/historico/flashscore los
 # partidos terminados de los últimos días de Flashscore con la última cuota de
-# Apuesta Total antes de cada uno (de la caché de la publicación de cada hora) y sus
+# Apuesta Total antes de cada uno (de la caché de la publicación de la página) y sus
 # estadísticas (scripts/historico/archivo-diario.mjs); después calibra los mercados sin
 # calibrar con ese archivo (scripts/historico/calibracion.mjs).
-# Lo lanza a las 3:41 de Lima el reloj de Cloudflare (reloj/). El horario de GitHub,
-# que se atrasa varias horas, queda de respaldo: esa segunda corrida solo completa lo
-# que faltaba.
+# Lo lanza a las 3:00 de Lima el reloj de Cloudflare (reloj/), media hora antes de la
+# página, que así ya sale con todo esto. El horario de GitHub, que se atrasa varias
+# horas, queda de respaldo: esa segunda corrida solo completa lo que faltaba.
 on:
   schedule:
     - cron: '41 8 * * *'
