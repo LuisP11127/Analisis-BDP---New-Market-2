@@ -13,7 +13,7 @@ autorizadas).
   - **Automático** (celular y PC, sin instalar nada): partidos de hoy y mañana de
     Flashscore con los mercados analizados de Apuesta Total, últimos partidos, H2H
     y estadísticas promedio de cada equipo (córners, tarjetas, tiros...) y xG de
-    Understat/Flashscore. GitHub Actions los actualiza **cada 3 horas**. Los
+    Understat/Flashscore. GitHub Actions los actualiza **cada 8 horas**. Los
     partidos con cuotas llevan la marca *cuotas*.
   - **Sofascore** (PC con la extensión): cualquier día, con forma, bajas y votos
     de Sofascore. Al analizar, la extensión suma las estadísticas de equipo de
@@ -521,7 +521,7 @@ tiempo de GitHub Actions); la MLB usa todas las temporadas. Los años viejos
 sirven para la historia de cada equipo (forma, enfrentamientos directos) y para
 la prueba retrospectiva.
 
-**Cada día** (flujo *Archivo diario*, `.github/workflows/archivo.yml`, a las 03:41
+**Cada día** (flujo *Archivo diario*, `.github/workflows/archivo.yml`, a las 03:00
 de Lima; si termina bien, los lunes, miércoles y viernes empieza el entrenamiento de
 las redes, *Entrenar redes*):
 
@@ -532,7 +532,7 @@ las redes, *Entrenar redes*):
   `scripts/historico/calibradas.mjs`): lo que se sabe de cada jugador y equipo, los
   pesos de la mezcla con las líneas de Betano ya resueltas y la prueba de cada día sin
   verlo. El workflow **Página** los vuelve a calcular en cada publicación, sin guardarlos:
-  desde la 1:30 el análisis ya cuenta los partidos de esa noche.
+  desde las 3:30 el análisis ya cuenta los partidos de esa noche.
 - **Archivo de Flashscore con las cuotas de Apuesta Total**
   (`data/historico/flashscore/<deporte>/<año>/<mes-día>.json`,
   `scripts/historico/archivo-diario.mjs`): los partidos terminados de fútbol,
@@ -541,7 +541,7 @@ las redes, *Entrenar redes*):
   tiempo, tarjetas, remates, tiros al arco, faltas, posesión, xG) y los jugadores
   del básquet con Más/Menos de jugador. Cada partido lleva **la línea y la cuota
   real de Apuesta Total** de todos sus mercados en la última publicación antes del
-  inicio: cada publicación (cada 3 horas) las guarda en su caché
+  inicio: cada publicación (cada 8 horas) las guarda en su caché
   (`scripts/historico/archivo.mjs`) y el archivo diario las junta con el resultado.
   Mismo formato que los históricos de ESPN y de la Euroliga (`k`: cuotas reales,
   `ka`: cuándo se leyeron). Se revisan los últimos 3 días: un partido que terminó
@@ -735,7 +735,7 @@ python3 scripts/historico/calibradas-entrenar.py /tmp/cal 2026  # y los árboles
    los partidos analizados se desmarcan; los que ya empezaron o terminaron también
    se desmarcan solos (no se pueden analizar).
 4. Al día siguiente, en **Historial**, pulsa **Actualizar resultados**. Los
-   partidos automáticos se liquidan con los resultados publicados (cada 3 horas);
+   partidos automáticos se liquidan con los resultados publicados (cada 8 horas);
    los de Sofascore necesitan la extensión.
 
 ### Guardar en GitHub
@@ -771,15 +771,14 @@ La página se publica en **Cloudflare Workers** (solo archivos estáticos, entra
 el plan gratuito) y queda detrás de **Cloudflare Access**: solo entran las
 personas autorizadas. El workflow **Página** (`.github/workflows/pagina.yml`)
 copia `docs/`, le suma los datos automáticos y la sube con Wrangler
-(`wrangler.jsonc`) cada 3 horas y cada vez que cambia la página en `main`. Es cada
-3 horas y no cada hora porque en un repositorio privado GitHub Actions da 2000
-minutos al mes y cada publicación tarda unos 5. La lanza el **reloj** (ver abajo),
-porque GitHub atrasa o se salta corridas programadas. Para publicar en el momento: **Actions → Página →
-Run workflow**. Si Flashscore devuelve muchos menos partidos que la corrida
+(`wrangler.jsonc`) cada 8 horas (3:30, 11:30 y 19:30 de Lima, las mismas de
+Analisis-BDP) y cada vez que cambia la página en `main`. La lanza el **reloj** (ver
+abajo), porque GitHub atrasa las corridas programadas. Para publicar en el momento:
+**Actions → Página → Run workflow**. Si Flashscore devuelve muchos menos partidos que la corrida
 anterior (bloqueo, firma o formato nuevos) o falla con algún deporte de hoy o
 mañana (aun después de un segundo intento), no se publica: queda la página
 anterior y la corrida sale en rojo (GitHub avisa por correo). Si faltan cuotas de
-Apuesta Total, se publica con un aviso. La página avisa cuando los datos tienen 4
+Apuesta Total, se publica con un aviso. La página avisa cuando los datos tienen 9
 horas o más.
 
 Configuración (una vez):
@@ -804,11 +803,12 @@ hora de Lima:
 
 | Workflow | Horas |
 |---|---|
-| **Archivo diario** | 3:41 |
-| **Página** | cada 3 horas, desde la 1:30 |
-| **Página** del repositorio Analisis-BDP | cada 3 horas, desde la 1:00 |
+| **Archivo diario** (y las redes, los lunes, miércoles y viernes) | 3:00 |
+| **Página** | 3:30, 11:30 y 19:30 |
+| **Página** del repositorio Analisis-BDP | 3:30, 11:30 y 19:30 |
 
-El horario de cada workflow en GitHub queda de respaldo. Usa una sola regla de horario: el
+El horario de cada workflow en GitHub queda de respaldo; el de **Página** solo publica si
+pasaron 8 horas sin que publicaran ni el reloj ni un cambio en la página. Usa una sola regla de horario: el
 plan gratuito de Cloudflare permite 5 por cuenta, así que si agregas una hora que la regla no
 cubre hay que cambiarla en `reloj/wrangler.jsonc`. No se sube con la página:
 `npx wrangler deploy -c reloj/wrangler.jsonc`.

@@ -2,11 +2,10 @@ name: Página
 
 # Publica la página (docs/ → Cloudflare Workers, ver wrangler.jsonc) con los datos
 # automáticos al día: partidos y resultados de Flashscore, cuotas de Apuesta Total y
-# xG de Understat (scripts/collect-data.mjs → data/fuente/). Corre cada 3 horas (en
-# un repositorio privado los minutos de GitHub Actions son limitados) para que la página
-# funcione en el celular y en la PC sin la extensión. La lanza a su hora el reloj de
-# Cloudflare (reloj/); el horario de GitHub, que se atrasa y se salta corridas, queda de
-# respaldo.
+# xG de Understat (scripts/collect-data.mjs → data/fuente/). Corre cada 8 horas (3:30,
+# 11:30 y 19:30 de Lima, como Analisis-BDP) para que la página funcione en el celular y
+# en la PC sin la extensión. La lanza a su hora el reloj de Cloudflare (reloj/); el
+# horario de GitHub, que se atrasa horas, queda de respaldo (ver «toca»).
 # Solo despliega si están el secreto CLOUDFLARE_API_TOKEN y la variable
 # CLOUDFLARE_ACCOUNT_ID (Settings → Secrets and variables → Actions; ver README).
 on:
@@ -21,7 +20,7 @@ on:
       - .github/workflows/pagina.yml
       - wrangler.jsonc
   schedule:
-    - cron: "13 */3 * * *"
+    - cron: "30 0,8,16 * * *" # UTC
   workflow_dispatch:
 
 permissions:
@@ -29,12 +28,37 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  # El respaldo espera a que termine la publicación en curso; las demás la reemplazan.
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
 
 jobs:
+  # Solo para el horario de GitHub: publica si en 8 horas no publicaron ni el reloj ni un
+  # cambio en la página. Si GitHub no contesta, publica.
+  toca:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      publicar: ${{ steps.toca.outputs.publicar }}
+    steps:
+      - id: toca
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ultima=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pagina.yml/runs?status=success&per_page=30" \
+            --jq '[.workflow_runs[] | select(.event != "schedule") | .run_started_at][0] // empty' || true)
+          if [ -n "$ultima" ] && [ $(($(date +%s) - $(date -d "$ultima" +%s))) -lt 28800 ]; then
+            echo "publicar=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Sin publicar::La página ya se publicó hace menos de 8 horas."
+          else
+            echo "publicar=true" >> "$GITHUB_OUTPUT"
+          fi
+
   deploy:
+    needs: toca
     # Sin la cuenta de Cloudflare configurada no corre (y no gasta minutos).
-    if: vars.CLOUDFLARE_ACCOUNT_ID != ''
+    if: ${{ !cancelled() && vars.CLOUDFLARE_ACCOUNT_ID != '' && needs.toca.outputs.publicar != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -44,7 +68,7 @@ jobs:
         with:
           node-version: 22
 
-      # Caché de los H2H (no cambian mucho en el día): la recolección tarda menos.
+      # Caché de la recolección (partidos terminados, que no cambian): tarda menos.
       - uses: actions/cache@v4
         with:
           path: .cache
@@ -52,7 +76,7 @@ jobs:
           restore-keys: datos-
 
       # Calibradas NBA (Selector) con los partidos terminados hasta ahora: la publicación de
-      # la 1:30 ya cuenta la noche de la NBA, antes del Archivo diario. Solo para esta
+      # las 3:30 cuenta la noche de la NBA aunque falle el Archivo diario. Solo para esta
       # publicación (no se guarda en el repositorio); si falla, sale lo último guardado.
       - name: Datos de Calibradas NBA
         continue-on-error: true

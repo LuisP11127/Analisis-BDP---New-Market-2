@@ -1,5 +1,5 @@
 // Recolecta los datos que usa la página sin extensión. Corre en GitHub Actions
-// cada 2 horas y escribe en <salida>/data/fuente/:
+// cada 8 horas y escribe en <salida>/data/fuente/:
 //   indice.json                     cuándo se generó y cuántos partidos hay
 //   AAAA-MM-DD/<deporte>.json       partidos de hoy y mañana (fútbol, básquet y béisbol) con últimos
 //                                   resultados, H2H, cuotas de Apuesta Total y xG
@@ -74,7 +74,7 @@ const DATA_FOOT_MS = 4 * 60000; // remates de cada jugador de fútbol (Flashscor
 const DATA_FOOT_MAX = 1500; // partidos de fútbol nuevos por corrida (dos pedidos cada uno)
 const DATA_QUARTER_MS = 4 * 60000; // 1.er cuarto de los jugadores (jugada a jugada de ESPN; queda en caché)
 const DATA_QUARTER_MAX = 300; // partidos nuevos por corrida
-const CACHE_HOURS = 12;
+const CACHE_HOURS = 7; // menos que las 8 horas entre publicaciones: la de las 3:30 ya trae los partidos de la noche
 const CONSENSUS_MS = 2 * 60000; // consenso de las otras casas (comparación de cuotas de Flashscore)
 const CONSENSUS_SPORTS = new Set(['football', 'basketball']);
 const AHEAD = [0, 1];
@@ -115,7 +115,7 @@ async function readPregame(id) {
 
 const hasLast = (d) => Boolean(d?.lastHome?.length || d?.lastAway?.length);
 
-// H2H con caché (no cambia mucho en el día). fetch = false: solo el de la caché (o null).
+// H2H con caché (para dos publicaciones seguidas). fetch = false: solo el de la caché (o null).
 async function h2hCached(ev, { fetch = true } = {}) {
   const fsId = ev.id.slice(3);
   const file = path.join(CACHE, `${fsId}.json`);

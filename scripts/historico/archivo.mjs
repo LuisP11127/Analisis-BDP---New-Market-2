@@ -1,5 +1,5 @@
 // Archivo diario de partidos (data/historico/flashscore): lo comparten la publicación
-// de cada hora (scripts/collect-data.mjs guarda la última cuota de Apuesta Total de
+// de la página (scripts/collect-data.mjs guarda la última cuota de Apuesta Total de
 // cada partido antes de que empiece) y el flujo "Archivo diario"
 // (scripts/historico/archivo-diario.mjs, que la junta con el resultado y las
 // estadísticas del partido terminado).

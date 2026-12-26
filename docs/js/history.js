@@ -1197,7 +1197,7 @@ export async function updateResults({ onProgress = () => {} } = {}) {
   // registro. Sin marcador conocido el partido no se da por terminado: así solo
   // se liquidan las de jugador y las demás esperan su resultado.
   const attachPlayers = (id, players, boxScore = null) => (results[id] = withPlayers(results[id], players, sports.get(id), boxScore));
-  // Partidos automáticos (Flashscore): resultados publicados cada 3 horas.
+  // Partidos automáticos (Flashscore): resultados publicados cada 8 horas.
   const auto = list.filter(provider.isAuto);
   const starts = new Map();
   for (const day of dayFiles) for (const leg of legsOfDay(day)) starts.set(leg.eventId, leg.start);
