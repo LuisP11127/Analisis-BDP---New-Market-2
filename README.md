@@ -531,7 +531,8 @@ las redes, *Entrenar redes*):
 - **Calibradas NBA** (`docs/data/modelo/calibradas.json`,
   `scripts/historico/calibradas.mjs`): lo que se sabe de cada jugador y equipo, los
   pesos de la mezcla con las líneas de Betano ya resueltas y la prueba de cada día sin
-  verlo.
+  verlo. El workflow **Página** los vuelve a calcular en cada publicación, sin guardarlos,
+  para que el análisis de la mañana ya cuente los partidos de la noche anterior.
 - **Archivo de Flashscore con las cuotas de Apuesta Total**
   (`data/historico/flashscore/<deporte>/<año>/<mes-día>.json`,
   `scripts/historico/archivo-diario.mjs`): los partidos terminados de fútbol,

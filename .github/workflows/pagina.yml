@@ -50,6 +50,16 @@ jobs:
           key: datos-${{ github.run_id }}
           restore-keys: datos-
 
+      # Calibradas NBA (Selector) con los partidos terminados hasta ahora: el Archivo diario
+      # suele correr después del análisis de la mañana. Solo para esta publicación (no se
+      # guarda en el repositorio); si falla, sale lo último guardado.
+      - name: Datos de Calibradas NBA
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          node scripts/historico/descargar.mjs nba
+          node scripts/historico/calibradas.mjs
+
       # Versión del commit en app.js, app.css y cada import: el navegador guarda los
       # archivos hasta 10 minutos, y un index.html nuevo con un .js viejo de la caché
       # deja la página a medias (p. ej. una pestaña nueva vacía).
